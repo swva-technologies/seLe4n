@@ -70,6 +70,28 @@ theorem of_schedLinkFrame {st st' : SystemState} (hF : SchedLinkFrame st st')
     (h : schedContextBindingPair st) : schedContextBindingPair st' :=
   of_bindingLinksAgree hF.binding h
 
+/-- A step whose every thread after it was one before with the same binding,
+and whose every context keeps its bound thread, keeps the binding pair. -/
+theorem of_back {st st' : SystemState}
+    (hT : sameSchedContextBindings st st')
+    (hS : ∀ s, (st'.getSchedContext? s).map (·.boundThread) =
+      (st.getSchedContext? s).map (·.boundThread))
+    (h : schedContextBindingPair st) : schedContextBindingPair st' := by
+  refine ⟨fun t tcb' s hT' hb => ?_, holdersNameTheirContexts.of_back (fun s sc' hs => ?_)
+    (fun t x' hx => ?_) h.2⟩
+  · obtain ⟨tcb, h0, e⟩ := hT t tcb' hT'
+    obtain ⟨sc, hsc, hbt⟩ := h.1 t tcb s h0 (by rw [e]; exact hb)
+    have hP := hS s
+    rw [(SystemState.getSchedContext?_eq_some_iff st s sc).mpr hsc] at hP
+    obtain ⟨sc', hs', e'⟩ := Option.map_eq_some_iff.mp hP
+    exact ⟨sc', (SystemState.getSchedContext?_eq_some_iff _ s sc').mp hs', e'.trans hbt⟩
+  · have e := hS s
+    rw [hs] at e
+    obtain ⟨sc, hsc, esc⟩ := Option.map_eq_some_iff.mp e.symm
+    exact ⟨sc, hsc, esc⟩
+  · obtain ⟨x, h0, e⟩ := hT t x' ((SystemState.getTcb?_eq_some_iff _ _ _).mp hx)
+    exact ⟨x, (SystemState.getTcb?_eq_some_iff _ _ _).mpr h0, by rw [e]⟩
+
 end schedContextBindingPair
 
 namespace bindingLinksAgree
@@ -384,6 +406,56 @@ theorem stageDeliveredMessage_scIdLinksAgree (st : SystemState) (tid : SeLe4n.Th
       | some msg => exact scIdLinksAgree.updateTcb st tid _ hObjInv (fun _ => rfl)
     · simp only [hReady, ite_false]; exact .refl st
 
+/-- **The reply's tail keeps the binding pair**: the consumed count's restart
+keeps every context's bound thread, the removal writes run links, the timeout
+Call lends nothing (no binding moves, no context is written), and the frame
+staging and the fault record write registers and the record. -/
+theorem schedContextBindingPair.replyTimeoutTail {ctx : LabelingContext} {c : CoreId} {st : SystemState}
+    {t : SeLe4n.ThreadId} {a : Bool} (hInv : st.objects.invExt)
+    (h : schedContextBindingPair st) :
+    schedContextBindingPair (SeLe4n.Kernel.replyTimeoutTail ctx c st t a) := by
+  rcases replyTimeoutTail_shape ctx c st t a with e | ⟨scId, sc, f, fctx, -, -, e⟩ <;> rw [e]
+  · exact h
+  have hI1 := SystemState.updateSchedContext_preserves_objects_invExt st scId
+    SchedContext.updateConsumed hInv
+  have h1 : schedContextBindingPair (st.updateSchedContext scId SchedContext.updateConsumed) :=
+    schedContextBindingPair.of_scIdLinksAgree ⟨fun y => by rw [SystemState.updateSchedContext_getTcb? _ _ _ hInv], fun s => by
+      by_cases hs : scId.toObjId = s.toObjId
+      · have : scId = s := SeLe4n.SchedContextId.toObjId_injective _ _ hs
+        subst this
+        rw [SystemState.updateSchedContext_getSchedContext?_self _ _ _ hInv, Option.map_map]
+        rfl
+      · rw [SystemState.updateSchedContext_getSchedContext?_ne _ _ _ hInv _ hs]⟩ h
+  have h2 := schedContextBindingPair.of_bindingLinksAgree (bindingLinksAgree.of_agreeOffRunLinks
+    (descheduleAtPlacement_objectsAgreeOffRunLinks
+      (st.updateSchedContext scId SchedContext.updateConsumed) t)) h1
+  have hI2 := descheduleAtPlacement_preserves_objects_invExt _ t hI1
+  generalize descheduleAtPlacement (st.updateSchedContext scId SchedContext.updateConsumed) t
+    = X at h2 hI2
+  have hC : ∀ ep payload, schedContextBindingPair (endpointCallWithCapsOnCore ep t payload c X).1 :=
+    fun ep payload => schedContextBindingPair.of_back (endpointCallWithCapsOnCore_sameSchedContextBindings ep t payload c X hI2)
+      (fun s => by rw [endpointCallWithCapsOnCore_getSchedContext? ep t payload c X hI2 s]) h2
+  rcases timeoutFaultDeliverOnCore_shape X t f fctx c with
+    e | ⟨tgt, -, ⟨st', er, hc, e⟩ | ⟨st', sm, sg, hc, e⟩⟩ <;> rw [e]
+  · exact h2
+  · have := hC tgt.endpoint (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply)
+    rw [hc] at this; exact this
+  · have h3 := hC tgt.endpoint (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply)
+    have hI3 := endpointCallWithCapsOnCore_preserves_objects_invExt tgt.endpoint t
+      (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c X hI2
+    rw [hc] at h3 hI3
+    dsimp only at h3 hI3
+    have hI4 := stageWokenDelivery_preserves_objects_invExt st'
+      ((X.getEndpoint? tgt.endpoint).bind (·.recvHead)) sm.capInfo hI3
+    have h4 : schedContextBindingPair (Architecture.stageWokenDelivery st'
+        ((X.getEndpoint? tgt.endpoint).bind (·.recvHead)) sm.capInfo) := by
+      cases (X.getEndpoint? tgt.endpoint).bind (·.recvHead) with
+      | none => exact h3
+      | some w =>
+        rw [Architecture.stageWokenDelivery_some]
+        exact schedContextBindingPair.of_scIdLinksAgree (stageDeliveredMessage_scIdLinksAgree _ _ _ hI3) h3
+    exact schedContextBindingPair.of_scIdLinksAgree (scIdLinksAgree.updateTcb _ t _ hI4 fun _ => rfl) h4
+
 /-- The fault reply's outcome: the restart frame installed, or the thread
 abandoned (descheduled and `.Inactive`). -/
 theorem faultReplyApplyOnCore_scIdLinksAgree (st : SystemState) (faulted : SeLe4n.ThreadId)
@@ -421,14 +493,14 @@ theorem faultReplyOnCore_bindingPair (replier faulted : SeLe4n.ThreadId) (mi : M
 
 /-- **The checked reply transfer keeps the binding pair**, on both of its
 branches. -/
-theorem replyTransferOnCoreChecked_bindingPair {ctx : LabelingContext}
+theorem replyDeliverOnCoreChecked_bindingPair {ctx : LabelingContext}
     {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo}
     {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool} {c : CoreId}
     {st st' : SystemState} (hObjInv : st.objects.invExt) (hP : schedContextBindingPair st)
     {keep : Bool}
-    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep = .ok ((), st')) :
+    (h : replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st keep = .ok ((), st')) :
     schedContextBindingPair st' := by
-  unfold replyTransferOnCoreChecked at h
+  unfold replyDeliverOnCoreChecked at h
   split at h
   · have hF := faultReplyOnCore_bindingPair replier callerTid mi regs c st hObjInv hP keep
     revert h hF
@@ -479,6 +551,19 @@ state is the one the donation writes (`replyTransferOnCoreChecked_homeCoresKept`
 /-- **Every thread keeps its home core.** -/
 def homeCoresKept (st st' : SystemState) : Prop :=
   ∀ x : SeLe4n.ThreadId, determineTargetCore st' x = determineTargetCore st x
+
+/-- **The checked reply transfer keeps the binding pair**: its delivery and the
+tail. -/
+theorem replyTransferOnCoreChecked_bindingPair {ctx : LabelingContext}
+    {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo}
+    {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool} {c : CoreId}
+    {st st' : SystemState} (hObjInv : st.objects.invExt) (hP : schedContextBindingPair st)
+    {keep : Bool}
+    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep = .ok ((), st')) :
+    schedContextBindingPair st' := by
+  obtain ⟨s1, h1, rfl⟩ := replyTransferOnCoreChecked_ok_iff.mp h
+  exact schedContextBindingPair.replyTimeoutTail (replyDeliverOnCoreChecked_objects_invExt hObjInv h1)
+    (replyDeliverOnCoreChecked_bindingPair hObjInv hP h1)
 
 namespace homeCoresKept
 
@@ -688,13 +773,13 @@ theorem faultReplyOnCore_homeCoresKept (replier faulted : SeLe4n.ThreadId) (mi :
 
 /-- **The checked reply transfer keeps every home core**, on both of its
 branches. -/
-theorem replyTransferOnCoreChecked_homeCoresKept {ctx : LabelingContext}
+theorem replyDeliverOnCoreChecked_homeCoresKept {ctx : LabelingContext}
     {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo}
     {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool} {c : CoreId}
     {st st' : SystemState} (hObjInv : st.objects.invExt) {keep : Bool}
-    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep = .ok ((), st')) :
+    (h : replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st keep = .ok ((), st')) :
     homeCoresKept st st' := by
-  unfold replyTransferOnCoreChecked at h
+  unfold replyDeliverOnCoreChecked at h
   split at h
   · have hF := faultReplyOnCore_homeCoresKept replier callerTid mi regs c st hObjInv keep
     revert h hF
@@ -736,6 +821,55 @@ theorem replyTransferOnCoreChecked_homeCoresKept {ctx : LabelingContext}
 
 /-! ### The notifications' context words across a reply -/
 
+/-- **The reply's tail keeps every home core**: the consumed count's restart
+writes a context, the removal writes run links, and no store of the timeout
+Call, the frame staging or the fault record writes an affinity. -/
+theorem homeCoresKept.replyTimeoutTail {ctx : LabelingContext} {c : CoreId} {st : SystemState}
+    {t : SeLe4n.ThreadId} {a : Bool} (hInv : st.objects.invExt) :
+    homeCoresKept st (SeLe4n.Kernel.replyTimeoutTail ctx c st t a) := by
+  rcases replyTimeoutTail_shape ctx c st t a with e | ⟨scId, sc, f, fctx, -, -, e⟩ <;> rw [e]
+  · exact homeCoresKept.refl st
+  have hI1 := SystemState.updateSchedContext_preserves_objects_invExt st scId
+    SchedContext.updateConsumed hInv
+  have h1 : homeCoresKept st (st.updateSchedContext scId SchedContext.updateConsumed) :=
+    fun x => determineTargetCore_congr_getTcb? _ _ x
+      (SystemState.updateSchedContext_getTcb? _ _ _ hInv x)
+  have h2 := h1.trans (homeCoresKept.of_offRunLinks (descheduleAtPlacement_objectsAgreeOffRunLinks
+      (st.updateSchedContext scId SchedContext.updateConsumed) t))
+  have hI2 := descheduleAtPlacement_preserves_objects_invExt _ t hI1
+  generalize descheduleAtPlacement (st.updateSchedContext scId SchedContext.updateConsumed) t
+    = X at h2 hI2
+  have hC : ∀ ep payload, homeCoresKept X (endpointCallWithCapsOnCore ep t payload c X).1 :=
+    fun ep payload x => endpointCallWithCapsOnCore_determineTargetCore ep t payload c X hI2 x
+  rcases timeoutFaultDeliverOnCore_shape X t f fctx c with
+    e | ⟨tgt, -, ⟨st', er, hc, e⟩ | ⟨st', sm, sg, hc, e⟩⟩ <;> rw [e]
+  · exact h2
+  · have := hC tgt.endpoint (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply)
+    rw [hc] at this; exact h2.trans this
+  · have h3 := hC tgt.endpoint (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply)
+    have hI3 := endpointCallWithCapsOnCore_preserves_objects_invExt tgt.endpoint t
+      (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c X hI2
+    rw [hc] at h3 hI3
+    dsimp only at h3 hI3
+    have hI4 := stageWokenDelivery_preserves_objects_invExt st'
+      ((X.getEndpoint? tgt.endpoint).bind (·.recvHead)) sm.capInfo hI3
+    have h4 : homeCoresKept st' (Architecture.stageWokenDelivery st'
+        ((X.getEndpoint? tgt.endpoint).bind (·.recvHead)) sm.capInfo) :=
+      fun x => stageWokenDelivery_determineTargetCore _ _ _ hI3 x
+    exact ((h2.trans h3).trans h4).trans (homeCoresKept.updateTcb _ t _ hI4 fun _ => rfl)
+
+/-- **The checked reply transfer keeps every home core**: its delivery and the
+tail. -/
+theorem replyTransferOnCoreChecked_homeCoresKept {ctx : LabelingContext}
+    {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo}
+    {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool} {c : CoreId}
+    {st st' : SystemState} (hObjInv : st.objects.invExt) {keep : Bool}
+    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep = .ok ((), st')) :
+    homeCoresKept st st' := by
+  obtain ⟨s1, h1, rfl⟩ := replyTransferOnCoreChecked_ok_iff.mp h
+  exact (replyDeliverOnCoreChecked_homeCoresKept hObjInv h1).trans
+    (homeCoresKept.replyTimeoutTail (replyDeliverOnCoreChecked_objects_invExt hObjInv h1))
+
 /-- **A step that keeps, and creates, no notification keeps every context
 word.** -/
 theorem ntfnContextsAgree.of_notificationsAndBindingsKept {st st' : SystemState}
@@ -763,58 +897,17 @@ theorem notificationContext?_congr {st st' : SystemState} (h : ntfnContextsAgree
   cases h1 : st'.getNotification? n <;> cases h2 : st.getNotification? n <;>
     rw [h1, h2] at e <;> simp_all
 
-/-- **The checked reply transfer keeps the object store's extension invariant**,
-on both of its branches. -/
+/-- **The checked reply transfer keeps the object store's extension invariant**:
+its delivery and the tail. -/
 theorem replyTransferOnCoreChecked_objects_invExt {ctx : LabelingContext}
     {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo}
     {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool} {c : CoreId}
     {st st' : SystemState} (hObjInv : st.objects.invExt) {keep : Bool}
     (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep = .ok ((), st')) :
     st'.objects.invExt := by
-  unfold replyTransferOnCoreChecked at h
-  split at h
-  · have hF := faultReplyOnCore_preserves_objects_invExt replier callerTid mi regs c st hObjInv keep
-    revert h hF
-    generalize faultReplyOnCore replier callerTid mi regs c st keep = r
-    obtain ⟨s, res⟩ := r
-    cases res with
-    | error _ => intro h _; cases h
-    | ok _ => intro h hF; cases h; exact hF
-  · have hI : (endpointReplyCrossCoreDispatchChecked ctx replier callerTid msg c st keep).1.objects.invExt := by
-      unfold endpointReplyCrossCoreDispatchChecked
-      split
-      · exact endpointReplyCrossCoreDispatch_preserves_objects_invExt _ _ _ _ _ hObjInv keep
-      · exact hObjInv
-    revert h hI
-    generalize endpointReplyCrossCoreDispatchChecked ctx replier callerTid msg c st keep = r
-    obtain ⟨s, res⟩ := r
-    cases res with
-    | error _ => intro h _; cases h
-    | ok _ =>
-      intro h hI
-      simp only [] at h
-      cases hX : replyTransferCaps st replier callerTid grant s with
-      | error _ => rw [hX] at h; cases h
-      | ok p =>
-        obtain ⟨summary, sX⟩ := p
-        rw [hX] at h
-        cases h
-        have hIX : sX.objects.invExt := by
-          unfold replyTransferCaps at hX
-          obtain ⟨stR, caps, hO, -, -, hOr⟩ := receiveTransferCaps_frame hX
-          rcases hOr with rfl | ⟨rtcb, slot?, hU⟩
-          · exact hO ▸ hI
-          · exact ipcUnwrapCaps_preserves_objects_invExt caps none rtcb slot? stR sX summary
-              (hO ▸ hI) hU
-        exact stageDeliveredMessage_objects_invExt _ _ _ hIX
-
-/-! ### The notifications' context words across a receive's busy-reply cancel
-
-seL4-MCS `receiveIPC` cancels the busy reply's holder before it reads the bound
-notification; the cancel unlinks the holder from whatever it waits on and
-writes no notification's context word.  So the
-donation guard read on the receive's entry state reads the same notification
-context as the guard read after the cancel. -/
+  obtain ⟨s1, h1, rfl⟩ := replyTransferOnCoreChecked_ok_iff.mp h
+  exact replyTimeoutTail_objects_invExt ctx c s1 callerTid _
+    (replyDeliverOnCoreChecked_objects_invExt hObjInv h1)
 
 namespace ntfnContextsAgree
 

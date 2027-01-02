@@ -609,7 +609,10 @@ mod tests {
 
     #[test]
     fn retired_lifecycle_retype_number_is_reserved() {
-        assert_eq!(OperationId::RETIRED, [8, 11, 12, 13, 30, 31, 32, 33, 34, 37]);
+        assert_eq!(
+            OperationId::RETIRED,
+            [8, 11, 12, 13, 30, 31, 32, 33, 34, 37]
+        );
         assert!(OperationId::from_u64(8).is_none());
     }
 

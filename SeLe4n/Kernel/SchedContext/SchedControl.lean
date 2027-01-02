@@ -660,8 +660,11 @@ theorem migrateSchedContextReplenishment_releaseCoresMoveOnlyTo (st : SystemStat
   split
   · exact .refl st _
   · dsimp only
-    have hR : releaseCoresMoveOnlyTo (st.releaseRemoveOn fromCore scId) st toCore :=
-      releaseCoresMoveOnlyTo.of_objects (releaseCoresMoveOnlyTo.releaseUnlinkOn st _ _ _) rfl
+    have hR : releaseCoresMoveOnlyTo (st.releaseRemoveOn fromCore scId) st toCore := by
+      unfold SystemState.releaseRemoveOn
+      split
+      · exact releaseCoresMoveOnlyTo.of_objects (releaseCoresMoveOnlyTo.releaseUnlinkOn st _ _ _) rfl
+      · exact .refl st _
     have hI : ∀ (a : SystemState) t, releaseCoresMoveOnlyTo (a.releaseInsertOn toCore scId t) a
         toCore := fun a t => by
       unfold SystemState.releaseInsertOn

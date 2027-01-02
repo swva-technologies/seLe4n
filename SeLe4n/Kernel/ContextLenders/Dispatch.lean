@@ -9,7 +9,7 @@
 
 import SeLe4n.Kernel.ContextLenders.Receive
 import SeLe4n.Kernel.ContextLenders.Fault
-import SeLe4n.Kernel.ContextLenders.Reply
+import SeLe4n.Kernel.ContextLenders.ReplyTimeoutTail
 import SeLe4n.Kernel.KernelRecords.Dispatch
 import SeLe4n.Kernel.QueueLabels.Dispatch
 
@@ -189,11 +189,11 @@ reply leg, then the completion on the replier the reply leg left `.ready`. -/
 theorem LendersStep.replyRecvCompletesSignalArm {ctx : LabelingContext}
     {tid prevCaller : SeLe4n.ThreadId} {label : Nat} {msg : IpcMessage} {grant : Bool}
     {c : CoreId} {st st' : SystemState} (hInv : st.objects.invExt)
-    (hLink : replyCallerLinkageReciprocal st)
+    (hLink : replyCallerLinkageReciprocal st) (hChain : donationChainWellFormed st)
     (h : SeLe4n.Kernel.replyRecvCompletesSignalArm ctx tid prevCaller label msg grant c st
       = .ok ((), st')) : LendersStep ctx st st' := by
   obtain ⟨st1, hR, hOr⟩ := replyRecvCompletesSignalArm_split h
-  have F := LendersStep.replyTransferOnCoreChecked hInv hLink hR
+  have F := LendersStep.replyTransferOnCoreChecked hInv hLink hChain hR
   rcases hOr with rfl | ⟨_, ⟨t, hT, hReady⟩, hC⟩
   · exact F
   · exact F.andThen fun hI => LendersStep.completeSignalArm hI

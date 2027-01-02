@@ -254,7 +254,11 @@ theorem releaseLinkIn_ledger (st : SystemState) (c k t) :
   rfl
 theorem releaseRemoveOn_ledger (st : SystemState) (c k) :
     (recordPhysicalWrites st ws).releaseRemoveOn c k = recordPhysicalWrites (st.releaseRemoveOn c k) ws := by
-  unfold SystemState.releaseRemoveOn; rw [releaseUnlinkOn_ledger]; rfl
+  unfold SystemState.releaseRemoveOn SystemState.releaseRemoveQueued
+  show (if st.releaseQueuedOn c k then _ else _) = _
+  split
+  · rw [releaseUnlinkOn_ledger]; rfl
+  · rfl
 theorem releaseInsertOn_ledger (st : SystemState) (c k t) :
     (recordPhysicalWrites st ws).releaseInsertOn c k t = recordPhysicalWrites (st.releaseInsertOn c k t) ws := by
   unfold SystemState.releaseInsertOn

@@ -133,9 +133,8 @@ counterparts, and their checks:
   `decodeBindNotification`, `decodeIRQHandlerInvocation` and
   `decodeSetTimeoutEndpoint` check only for an extra capability, and its
   absence is `.truncatedMessage` where the arm reads it (WS-SX SX6.4, SX68.1);
-* `mintReplyCap` 2, `auditRead` 3, `auditDrain` 1:
-  model calls with no seL4 counterpart, held to their decodes' word counts as
-  every invocation is.
+* `mintReplyCap` 2: a model call with no seL4 counterpart, held to its decode's
+  word count as every invocation is.
 
 Each figure is the number of words its decode reads, and the decode reads
 exactly words `0, …, n - 1` after checking `n`: `#assert_decoder_arities`, in
@@ -458,15 +457,12 @@ noncomputable def pagePermissionsOfWords (rights attr : UInt64) : PagePermission
     on the word before it is made a number.  The rights and attributes words
     are masked by the invoked frame capability's rights first
     (`maskedPageMapRights`, `maskedPageMapAttr`, WS-SX SX44), as seL4 masks
-    them.  Then this kernel's W^X layer at the ABI (`VSpaceBoot`'s first
-    layer): a writable and executable mapping is refused `.policyDenied`
-    before any capability is resolved for the frame, the answer
-    `vspaceMapPage`'s own layer gives. -/
+    them.  A writable and executable mapping is admitted, as seL4 admits it:
+    keeping a page from being writable and executable at once is user
+    space's policy. -/
 @[inline] def vspaceMapArgsOfWords (words : PageMapArgs) (capRead capWrite : Bool) (asid : ASID)
     (frame : CPtr) : Except KernelError VSpaceMapArgs :=
   if !wordLtNat words.vaddr VAddr.canonicalBound then .error (.invalidArgument 0)
-  else if !(pagePermissionsOfWords (maskedPageMapRights words.rights capRead capWrite)
-      (maskedPageMapAttr words.attr capRead)).wxCompliant then .error .policyDenied
   else .ok { asid  := asid
              vaddr := VAddr.ofWord words.vaddr
              frame := frame
@@ -814,7 +810,6 @@ theorem validateVSpaceMapPermsForMemoryKind_ok_eq
 /-- Encode `seL4_ARM_Page_Map`'s three words.  Inverse of `decodePageMapArgs`. -/
 @[inline] def encodePageMapArgs (args : PageMapArgs) : Array RegValue :=
   #[⟨args.vaddr⟩, ⟨args.rights⟩, ⟨args.attr⟩]
-
 
 /-- Encode a cache maintenance invocation's arguments into message registers.
     Inverse of `decodeCacheFlushArgs`. -/
@@ -1542,7 +1537,6 @@ noncomputable def decodeSetMCPriorityArgs (decoded : SyscallDecodeResult)
 @[inline] def encodeSetMCPriorityArgs (args : SetMCPriorityArgs) : Array RegValue :=
   #[RegValue.ofNat (args.newMCP)]
 
-
 -- ============================================================================
 -- D3-B: IPC buffer configuration decode
 -- ============================================================================
@@ -1588,7 +1582,6 @@ noncomputable def decodeSetIPCBufferArgs (decoded : SyscallDecodeResult)
 /-- D3-B: Encode setIPCBuffer arguments into message registers. -/
 @[inline] def encodeSetIPCBufferArgs (args : SetIPCBufferArgs) : Array RegValue :=
   #[⟨args.bufferAddr.word⟩]
-
 
 -- ============================================================================
 -- WS-SM SM5.H.4: CPU-affinity configuration decode (`tcbSetAffinity`)
@@ -1636,7 +1629,6 @@ theorem decodeSetAffinityArgs_roundtrip (args : SetAffinityArgs) :
 -- ============================================================================
 -- WS-SM SM9.A.10: audit-trail read and drain arguments
 -- ============================================================================
-
 
 -- ============================================================================
 -- WS-BP BP7.1 (`v0.36.11`): thread-space configuration decode (`tcbSetSpace`)

@@ -16,14 +16,13 @@ import SeLe4n.Kernel.Lifecycle.TcbRegisters.Theorems
 
 /-! # The dispatchers keep the mappings recorded
 
-The capability-only dispatch, the capability dispatch with its IPC, audit and
-declassification arms, and the checked syscall dispatch are `MappingStage`s:
-each arm is one (`Kernel/MappingRecordStage/*.lean`), the capability resolution
-reads, and the taint pass writes the taint ledger alone.  The map, the unmap,
-the deletes and the space set read the capability invariants and the teardown's
-well-formedness off the dispatcher's state (`MappingArmPremises`): the arm runs
-on the state the dispatcher is handed, since its lookups and decodes write
-nothing.
+The capability-only dispatch, the capability dispatch with its IPC arms, and the
+checked syscall dispatch are `MappingStage`s: each arm is one
+(`Kernel/MappingRecordStage/*.lean`), and the capability resolution reads. The
+map, the unmap, the deletes and the space set read the capability invariants and
+the teardown's well-formedness off the dispatcher's state
+(`MappingArmPremises`): the arm runs on the state the dispatcher is handed,
+since its lookups and decodes write nothing.
 -/
 
 namespace SeLe4n.Kernel
@@ -105,7 +104,6 @@ theorem schedContextBindNotification_mappingStage {vScId : SeLe4n.ValidObjId}
   exact (updateSchedContext_mappingStage st _ _).trans
     (SystemState.MappingStage.insert (pre := .notification ntfn) rfl h1 rfl
       (by simp [KernelObject.objectType]))
-
 
 /-- WS-ZA ZA6.32: **the handler issue keeps the mappings recorded**: it writes
 the line's state, which no object holds, then installs a handler capability,
@@ -1195,8 +1193,7 @@ theorem receiveResolvedArm_mappingStage {ctx : LabelingContext} {decoded : Sysca
       (stageDeliveredMessage_mappingStage _ _ _)))
 
 /-- **Every arm `dispatchWithCapChecked` routes keeps the mappings recorded**,
-the capability-only arms it delegates, the IPC arms, the audit read and drain
-and the declassification included. -/
+the capability-only arms it delegates, the IPC arms included. -/
 theorem dispatchWithCapChecked_mappingStage (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate) (cap : Capability)
@@ -1305,8 +1302,7 @@ theorem dispatchWithCapChecked_mappingStage (ctx : LabelingContext)
 
 /-- **The checked syscall dispatch keeps the mappings recorded**: the yield, the
 capability resolution (a read, so the arm runs on the dispatcher's state and
-reads its premises there), the routed arm, and the taint pass, which writes the
-taint ledger alone. -/
+reads its premises there) and the routed arm. -/
 theorem dispatchSyscallChecked_mappingStage (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (st st' : SystemState) (P : MappingArmPremises st)

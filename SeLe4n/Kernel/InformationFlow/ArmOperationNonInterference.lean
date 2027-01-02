@@ -16,9 +16,7 @@ import SeLe4n.Kernel.TableRecordLifecycle
 # Set-of-cores arms, stated over their operations
 
 Projection theorems over the operations of arms that had only the set-of-cores
-statement (WS-SX SX52): `.declassify` (`declassifyObjectFromCore`, an audit
-write no view reads), `.auditDrain` (`auditDrainVisiblePrefix` and the
-returned count), `.schedContextConsumed` (`schedContextConsumedOnCore`, the
+statement (WS-SX SX52): `.schedContextConsumed` (`schedContextConsumedOnCore`, the
 context's consumed reading and the caller's message word) and
 `.schedContextUnbindObject` (the notification branch's unbind, and the thread
 branch's per-core unbind, its bound thread hidden under equal binding labels)
@@ -122,20 +120,18 @@ theorem vspaceMapPage_roots_offRoot {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
     simp only at h
     split at h
     · cases h
-    · split at h
-      · cases h
-      · cases hMp : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr paddr perms with
-        | none => rw [hMp] at h; cases h
-        | some root' =>
-          rw [hMp] at h
-          simp only at h
-          obtain ⟨stS, hS, hW⟩ := Architecture.storeThenWriteEntry_ok h
-          have hInvS := storeObject_preserves_objects_invExt (Architecture.recordPhysicalWrites st _)
-            _ _ _ hObjInv hS
-          refine ⟨rootId, root, rfl, fun oid r hK hO => ?_⟩
-          rw [Architecture.writeSlotEntry_deep_root_iff (by decide) hInvS hW,
-            storeObject_objects_ne (Architecture.recordPhysicalWrites st _) _ _ _ _ hK hObjInv hS] at hO
-          exact hO
+    · cases hMp : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr paddr perms with
+      | none => rw [hMp] at h; cases h
+      | some root' =>
+        rw [hMp] at h
+        simp only at h
+        obtain ⟨stS, hS, hW⟩ := Architecture.storeThenWriteEntry_ok h
+        have hInvS := storeObject_preserves_objects_invExt (Architecture.recordPhysicalWrites st _)
+          _ _ _ hObjInv hS
+        refine ⟨rootId, root, rfl, fun oid r hK hO => ?_⟩
+        rw [Architecture.writeSlotEntry_deep_root_iff (by decide) hInvS hW,
+          storeObject_objects_ne (Architecture.recordPhysicalWrites st _) _ _ _ _ hK hObjInv hS] at hO
+        exact hO
 
 /-- **A page-table unmap rewrites one root**, the one its ASID resolves to (WS-SX
 SX53.3 part 3.5.2: beside it, the leaf table's entry). -/
@@ -380,13 +376,13 @@ frame: the root's epoch table, the page's leaf entry, written with the epoch in
 its second word in a leaf table that carries the root's label
 (`tableLabelsFollowRoots`), and the frame's counter. -/
 theorem tagFrameMapping_preserves_projection {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    {frameId : SeLe4n.ObjId} {perms : PagePermissions} {st st' : SystemState} {e : UInt64}
+    {frameId : SeLe4n.ObjId} {st st' : SystemState} {e : UInt64}
     (hRootHigh : ∀ rootId root, Architecture.resolveAsidRoot st asid = some (rootId, root) →
       objectObservable ctx observer rootId = false)
     (hFrameHigh : objectObservable ctx observer frameId = false)
     (hLabels : tableLabelsFollowRoots ctx st)
     (hObjInv : st.objects.invExt)
-    (h : tagFrameMapping asid vaddr frameId perms st = .ok (e, st')) :
+    (h : tagFrameMapping asid vaddr frameId st = .ok (e, st')) :
     projectState ctx observer st' = projectState ctx observer st := by
   obtain ⟨f, rootId, root, st1, stW, hR, hRo, -, -, -, h1, hW, h2, -, hIW, -⟩ :=
     tagFrameMapping_ok_objects asid vaddr frameId hObjInv h
@@ -504,7 +500,7 @@ theorem vspaceMapFromFrameCap_preserves_projection {tid : SeLe4n.ThreadId} {ec :
           obtain ⟨u1, st1⟩ := p1; cases u1
           rw [hM] at h
           simp only at h
-          cases hT : tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) args.perms
+          cases hT : tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap)
               st1 with
           | error e => rw [hT] at h; cases h
           | ok p2 =>

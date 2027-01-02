@@ -597,8 +597,8 @@ theorem completeSignalArm_donation_bankFrame {e e' : CoreId} {c0 : SeLe4n.Thread
 
 /-- WS-ZA ZA6.28: **every arm `dispatchWithCapChecked` routes keeps the executing
 core's agreement**: the capability-only arms by
-`dispatchCapabilityOnly_bankAgree`; every IPC, notification, CSpace, registry,
-declassification and audit arm is covered at another core, whose census it
+`dispatchCapabilityOnly_bankAgree`; every IPC, notification and CSpace
+arm is covered at another core, whose census it
 keeps up to its staging into the caller, and that staging writes the caller's
 return window alone. -/
 theorem dispatchWithCapChecked_bankAgree {ctx : LabelingContext}
@@ -761,7 +761,7 @@ theorem dispatchWithCapChecked_bankAgree {ctx : LabelingContext}
     repeat' split at h
     all_goals first | (cases h; done) | skip
     exact (hW (replyTransferOnCoreChecked_stepCovers e' hInv h).1
-      (replyTransferOnCoreChecked_savedRegsWrittenFree P.dequeued hRT hBNR hInv h)).bankAgree hA
+      (replyTransferOnCoreChecked_savedRegsWrittenFree P.dequeued hRT hBNR hInv P.refined P.rings h)).bankAgree hA
   case none.cspaceMint.object cnodeId =>
     repeat' split at h
     all_goals first | (cases h; done) | skip
@@ -856,7 +856,7 @@ theorem dispatchWithCapChecked_bankAgree {ctx : LabelingContext}
       obtain ⟨st1, hR, hOr⟩ := replyRecvCompletesSignalArm_cases h
       obtain ⟨hC1, hI1⟩ := replyTransferOnCoreChecked_stepCovers e' hInv hR
       have w1 := replyTransferOnCoreChecked_savedRegsWrittenFree (e := e') P.dequeued hRT hBNR
-        hInv hR
+        hInv P.refined P.rings hR
       rcases hOr with rfl | ⟨st2, badge, _, _, hWt, _, rfl⟩
       · exact (hW hC1 w1).bankAgree hA
       · obtain ⟨hS, -⟩ := stepCovers_of_pair_eq
@@ -877,7 +877,7 @@ theorem dispatchWithCapChecked_bankAgree {ctx : LabelingContext}
       hBNR hInv hRR
     exact ((hW hS w).trans (bankFrame.stageDeliveredMessage_caller _ i)).bankAgree hA
 
-/-! ### The yield, the taint pass and the checked dispatch -/
+/-! ### The yield and the checked dispatch -/
 
 /-- **The yield establishes the executing core's match**: its charge keeps the
 store well formed and ends in the budget-aware scheduler, which restores its
@@ -896,8 +896,7 @@ theorem yieldOnCore_contextMatchesCurrentOnCore {st st' : SystemState} {e : Core
 
 /-- WS-ZA ZA6.28: **the checked syscall dispatch keeps the executing core's
 agreement**: the yield establishes the match, the capability resolution is a
-read, every routed arm keeps the agreement (`dispatchWithCapChecked_bankAgree`),
-and the taint pass writes taint words alone. -/
+read, and every routed arm keeps the agreement (`dispatchWithCapChecked_bankAgree`). -/
 theorem dispatchSyscallChecked_bankAgree {ctx : LabelingContext}
     {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {e : CoreId} {st st' : SystemState}
     (P : SyscallArmPremises st e tid) (hRT : st.residentsHaveTcbs)

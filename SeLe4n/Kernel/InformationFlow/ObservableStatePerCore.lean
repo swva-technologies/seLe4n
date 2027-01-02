@@ -27,8 +27,8 @@ the missing structure around it:
 
 * **The observer itself** (§1).  `(c, L)` becomes a value
   (`PerCoreObserver`), not a convention spread across two argument
-  positions, so SM8.B's `crossCoreNonInterference` and SM8.C's per-core
-  declassification audit quantify over one thing.
+  positions, so SM8.B's `crossCoreNonInterference` quantifies over one
+  thing.
 * **The shared / per-core field partition** (§3).  `ObservableState`'s
   eleven components split into five that the observer sees identically
   from every core and six that are restricted to core `c`.  The partition

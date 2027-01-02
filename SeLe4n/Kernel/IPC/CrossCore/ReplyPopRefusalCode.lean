@@ -473,7 +473,8 @@ theorem replyTransferOnCoreChecked_popRefused (ctx : LabelingContext)
         (st, .error (popRefusalError (replyPopRefusalCode st rid c))) := fun m hm =>
     endpointReplyCrossCoreDispatch_popRefused st replier c ct ep rid rp m core keep _ cv hm
       hTo hIpc hRO hCRes hLC hRo hcv hE
-  unfold replyTransferOnCoreChecked
+  rw [replyTransferOnCoreChecked_error_iff]
+  unfold replyDeliverOnCoreChecked
   split
   · next hF =>
     unfold faultReplyOnCore

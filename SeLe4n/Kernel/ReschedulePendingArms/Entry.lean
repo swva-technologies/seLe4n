@@ -38,11 +38,6 @@ theorem faultSuspendOnCore_stepCovers (e : CoreId) (st : SystemState) (tid : SeL
     (f := fun tcb => { tcb with threadState := .Inactive }) (fun _ => rfl) (removeRunnableOnCore_objects_invExt st tid c hInv)
   exact ⟨stepCovers_trans (removeRunnableOnCore_stepCovers e st tid c) hF.stepCovers, hF.2.2⟩
 
-theorem recordPendingFault_keyFrame (st : SystemState) (tid : SeLe4n.ThreadId) (tf : ThreadFault)
-    (hInv : st.objects.invExt) : capabilityKeyFrame st (recordPendingFault st tid tf) :=
-  updateTcb_keyFrame st tid (f := fun tcb => { tcb.setPendingFault (some tf) with ipcFaultSend := true }) (fun _ => rfl)
-    hInv
-
 theorem writeFaultRegistersToTcb_keyFrame (st : SystemState) (tid : SeLe4n.ThreadId)
     (w : FaultRegisterWindow) (hInv : st.objects.invExt) :
     capabilityKeyFrame st (writeFaultRegistersToTcb st tid w) :=
@@ -52,9 +47,8 @@ theorem writeFaultRegistersToTcb_keyFrame (st : SystemState) (tid : SeLe4n.Threa
 /-! ### The entry's writes keep the residency record
 
 What `resident_frame` reads through the fault and ABI entries' writes
-(`machine_chain`): each rewrites a TCB, the refusal ledger or the physical-write
-ledger (an error's fifth payload word), never a core's
-residency record. -/
+(`machine_chain`): each rewrites a TCB or the physical-write ledger (an error's
+fifth payload word), never a core's residency record. -/
 
 theorem recordPendingFault_machine (st : SystemState) (tid : SeLe4n.ThreadId) (tf : ThreadFault) :
     (recordPendingFault st tid tf).machine = st.machine :=
@@ -225,7 +219,6 @@ theorem replyRecvTransferStoppedState_stepCovers (e : CoreId) {epId : SeLe4n.Obj
     (fun s t h => receiveReturnSchedContext_stepCovers e true s t h)
     (fun s t h => descheduleAtPlacement_stepCovers e s t h) hInv
 
-
 /-- The state a refusal of the checked entry reports (`cancelReceiveBusyReply`)
 covers: the state itself, its busy reply's holder cancelled, or a
 reply-receive's stopped state. -/
@@ -261,8 +254,7 @@ theorem cancelReceiveBusyReply_stepCovers (e : CoreId) (ctx : LabelingContext)
       (fun _ _ _ _ _ _ _ _ _ hs hT => replyTransferOnCoreChecked_stepCovers e hs hT) hInv
 
 /-- **The ABI dispatch covers** on the executing core: the argument spill moves
-no key, the checked entry covers, a capability fault is a covered delivery, and
-a refusal record touches the refusal ledger alone. -/
+no key, the checked entry covers, and a capability fault is a covered delivery. -/
 theorem syscallDispatchFromAbi_stepCovers {ctx : LabelingContext} {e : CoreId}
     {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome}

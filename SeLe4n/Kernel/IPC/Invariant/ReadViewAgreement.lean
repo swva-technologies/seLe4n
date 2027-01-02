@@ -17,7 +17,7 @@ import SeLe4n.Model.ReadsOnly
 Two states agree on the **IPC read view** when every object the IPC invariant
 bundle reads is the same on both sides once each thread's scheduler state (its
 run-queue links, its `threadState`, and the per-send capability
-record), its taint words and its bound-notification code are cleared; the
+record) and its bound-notification code are cleared; the
 binding is compared on its own (`sameNotificationBindings`).  This file holds the relation and its transport of every
 conjunct of `ipcInvariantFull`.  It needs only the invariant definitions and the
 scheduler-link frames, so the single-core preservation proofs below the

@@ -1389,12 +1389,12 @@ def runWSH11Checks : IO Unit := do
     |>.withMappableRoot vspaceOid asid
     |>.withLifecycleObjectType vspaceOid .vspaceRoot).buildChecked
 
-  -- H-02: W^X violation must be rejected
+  -- A writable and executable mapping is admitted, as seL4 admits it: keeping
+  -- a page from being writable and executable at once is user space's policy.
   let wxPerms : PagePermissions := { write := true, execute := true }
-  expectErr "W^X violation rejected"
-    ((SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (fixtureUserVAddr 4096) (SeLe4n.PAddr.ofNat 8192) wxPerms) st)
-    .policyDenied
-  IO.println "negative check passed [WS-H11 W^X violation correctly rejected]"
+  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (fixtureUserVAddr 4096) (SeLe4n.PAddr.ofNat 8192) wxPerms) st with
+  | .ok _ => IO.println "positive check passed [WS-H11 writable and executable mapping admitted, as seL4]"
+  | .error e => throw <| IO.userError s!"writable and executable mapping refused: {repr e}"
 
   -- A-05: Address bounds violation must be rejected (vspaceMapPageChecked)
   let hugeAddr : SeLe4n.PAddr := (SeLe4n.PAddr.ofNat (2^48 + 1))
@@ -1679,19 +1679,14 @@ def runWSH15PlatformChecks : IO Unit := do
 
   IO.println "all WS-H15 platform contract checks passed"
 
-/-- The kernel heap's capacity (seL4's `seL4_NotEnoughMemory`): a carve the
-modelled heap cannot hold (`MachineState.kernelHeapFreeBytes` below
-`CarveRequest.heapBytes`) is refused with `untypedRegionExhausted` before any
-write and after every other check, answered in the state it was handed; the
-same carve at exactly its need,
-and on the default capacity (the whole arena), succeeds; a CNode's need
-grows with its slots; and a child id with no slot of the object store is not
-admitted.  The refusal's payload is the issuing untyped's own bytes
-left (seL4's `memoryLeft`), never the heap's free bytes: the heap is shared by
-every security label, so its count must not reach a caller
-(`runRetypeHeapPayloadChecks`). -/
-def runRetypeHeapCapacityChecks : IO Unit := do
-  IO.println "=== retype kernel-heap capacity checks ==="
+/-- The carve's last admission check after WS-UC UC11, when the kernel heap's
+capacity check retired: a child id with no slot of the object store is not
+admitted, since no kernel path grows the store, and is refused with
+`untypedRegionExhausted` carrying the issuing untyped's own bytes left
+(seL4's `memoryLeft`), before any write and in the state it was handed; the
+next free id is carved. -/
+def runRetypeStoreSlotChecks : IO Unit := do
+  IO.println "=== retype object-store slot checks ==="
   let utId : SeLe4n.ObjId := ⟨153⟩
   let cnId : SeLe4n.ObjId := ⟨154⟩
   let slotAt (n : Nat) : SeLe4n.Kernel.CSpaceAddr := { cnode := cnId, slot := SeLe4n.Slot.ofNat n }
@@ -1705,109 +1700,23 @@ def runRetypeHeapCapacityChecks : IO Unit := do
       |>.withLifecycleObjectType utId .untyped
       |>.withLifecycleObjectType cnId .cnode
       |>.buildChecked)
-  let carve (st : SystemState) :=
-    SeLe4n.Kernel.untypedRetypeObject (slotAt 0) ⟨155⟩ (slotAt 1) .notification st
-  let need := (SeLe4n.Kernel.CarveRequest.windowHeapBytesW (SeLe4n.Kernel.CarveRequest.kindWord .notification) (SeLe4n.Kernel.CarveRequest.sizeWord .notification) 1)
-  let low := roomy.withKernelHeapFreeBytes 4096
-  expectCond "heap" "the default capacity is the whole arena"
-    (roomy.machine.kernelHeapFreeBytes == kernelHeapArenaBytes.toUInt64)
-  -- The untyped's whole region is left (no child, so the carve starts at 0).
-  expectErr "carve the kernel heap cannot hold" (carve low) (.untypedRegionExhausted 0x4000)
-  expectErr "carve one byte short of its need"
-    (carve (roomy.withKernelHeapFreeBytes (need - 1).toUInt64)) (.untypedRegionExhausted 0x4000)
-  -- The heap is asked last, as seL4 checks the capability first: through an
-  -- empty slot the refusal is the capability's, not the heap's.
-  expectErr "the capability lookup precedes the heap refusal"
-    (SeLe4n.Kernel.untypedRetypeObject (slotAt 3) ⟨155⟩ (slotAt 1) .notification low)
-    (.invalidCapability 0)
-  expectCond "heap" "the refusal is answered in the state it was handed"
-    (match RefusalCarrying.ofKernel carve low with
+  let carve (child : SeLe4n.ObjId) (st : SystemState) :=
+    SeLe4n.Kernel.untypedRetypeObject (slotAt 0) child (slotAt 1) .notification st
+  let past : SeLe4n.ObjId := .ofNat roomy.objects.capacity
+  expectCond "store slot" "the id past the store's capacity has no slot"
+    (roomy.objects.fits ⟨155⟩ && !roomy.objects.fits past)
+  expectErr "a child id past the store's capacity" (carve past roomy) (.untypedRegionExhausted 0x4000)
+  expectCond "store slot" "the refusal is answered in the state it was handed"
+    (match RefusalCarrying.ofKernel (carve past) roomy with
      | .error (e, s) => e == (.untypedRegionExhausted 0x4000) &&
-         s.objectIds == low.objectIds &&
-         s.machine.kernelHeapFreeBytes == low.machine.kernelHeapFreeBytes &&
-         (s.objects[(⟨155⟩ : SeLe4n.ObjId)]?).isNone
+         s.objectIds == roomy.objectIds
      | .ok _ => false)
-  expectCond "heap" "the split carve's compiled admission refuses it too"
-    (!SeLe4n.Kernel.untypedRetypeAdmittedCode low (slotAt 0) (slotAt 1) ⟨155⟩
+  expectCond "store slot" "the split carve's compiled admission refuses it too"
+    (!SeLe4n.Kernel.untypedRetypeAdmittedCode roomy (slotAt 0) (slotAt 1) past
       (SeLe4n.Kernel.CarveRequest.kindWord .notification)
       (SeLe4n.Kernel.CarveRequest.sizeWord .notification))
-  expectCond "heap" "the carve at exactly its need succeeds"
-    (match carve (roomy.withKernelHeapFreeBytes need.toUInt64) with
-     | .ok _ => true
-     | .error _ => false)
-  expectCond "heap" "the carve on the default capacity succeeds"
-    (match carve roomy with
-     | .ok _ => true
-     | .error _ => false)
-  expectCond "heap" "a CNode's need grows with its slots"
-    ((SeLe4n.Kernel.CarveRequest.windowHeapBytesW (SeLe4n.Kernel.CarveRequest.kindWord (.cnode 4 (by decide))) (SeLe4n.Kernel.CarveRequest.sizeWord (.cnode 4 (by decide))) 1) <
-      (SeLe4n.Kernel.CarveRequest.windowHeapBytesW (SeLe4n.Kernel.CarveRequest.kindWord (.cnode 8 (by decide))) (SeLe4n.Kernel.CarveRequest.sizeWord (.cnode 8 (by decide))) 1))
-  -- WS-UC UC6: a child id with no slot of the object store is not admitted,
-  -- since no kernel path grows the store; the next free id is.
-  expectCond "heap" "a child id past the store's capacity is not admitted"
-    (SeLe4n.Kernel.CarveRequest.heapAdmittedW roomy ⟨155⟩ (SeLe4n.Kernel.CarveRequest.kindWord .notification) (SeLe4n.Kernel.CarveRequest.sizeWord .notification) &&
-      !SeLe4n.Kernel.CarveRequest.heapAdmittedW roomy (.ofNat (4 * roomy.objects.capacity)) (SeLe4n.Kernel.CarveRequest.kindWord .notification) (SeLe4n.Kernel.CarveRequest.sizeWord .notification))
-  -- WS-UC UC7: an ASID pool is charged 8 KiB of its untyped, while its heap
-  -- cells measure 8,248 bytes until UC10 carves them into the pool's range.
-  -- The heap is still asked for all of them, so a pool the heap cannot hold
-  -- is refused, one byte short included, whatever its region is charged.
-  let poolNeed := (SeLe4n.Kernel.CarveRequest.windowHeapBytesW (SeLe4n.Kernel.CarveRequest.kindWord (.asidPool 0)) (SeLe4n.Kernel.CarveRequest.sizeWord (.asidPool 0)) 1)
-  expectCond "heap" "a pool's heap need covers its measured cells, not only its charged region"
-    (8248 ≤ poolNeed - SeLe4n.Kernel.retypeHeapReserveBytes)
-  let carvePool (st : SystemState) :=
-    SeLe4n.Kernel.untypedRetypeObject (slotAt 0) ⟨155⟩ (slotAt 1) (.asidPool 0) st
-  expectErr "a pool one byte short of its heap need"
-    (carvePool (roomy.withKernelHeapFreeBytes (poolNeed - 1).toUInt64)) (.untypedRegionExhausted 0x4000)
-  expectCond "heap" "a pool at exactly its heap need is carved"
-    (match carvePool (roomy.withKernelHeapFreeBytes poolNeed.toUInt64) with
-     | .ok _ => true
-     | .error _ => false)
-
-/-- A heap refusal's payload is the issuing untyped's own bytes left (seL4's
-`memoryLeft`) and does not read the kernel heap's free bytes: after one carve
-advances the untyped's free index, two states that differ only in
-`MachineState.kernelHeapFreeBytes`, both too small for the next carve, answer
-the same refusal, carrying the region past the free index — for the single
-carve and for the window alike. -/
-def runRetypeHeapPayloadChecks : IO Unit := do
-  IO.println "=== retype heap-refusal payload checks ==="
-  let utId : SeLe4n.ObjId := ⟨153⟩
-  let cnId : SeLe4n.ObjId := ⟨154⟩
-  let slotAt (n : Nat) : SeLe4n.Kernel.CSpaceAddr := { cnode := cnId, slot := SeLe4n.Slot.ofNat n }
-  let roomy : SystemState :=
-    (BootstrapBuilder.empty
-      |>.withObject utId (.untyped
-          { regionBase := SeLe4n.PAddr.ofNat 0x40000, regionSizeWord := 0x4000 })
-      |>.withObject cnId (.cnode (CNode.ofList 3 [
-          (SeLe4n.Slot.ofNat 0, (Capability.of (.object utId) (AccessRightSet.ofList [.read, .write, .retype])))
-        ]))
-      |>.withLifecycleObjectType utId .untyped
-      |>.withLifecycleObjectType cnId .cnode
-      |>.buildChecked)
-  let (_, carved) ← expectOkSt "the first carve advances the free index"
-    (SeLe4n.Kernel.untypedRetypeObject (slotAt 0) ⟨155⟩ (slotAt 1) .notification roomy)
-  let freeIndex := ((SystemState.lookupSlotCap carved (slotAt 0)).map (·.freeIndex)).getD 0
-  expectCond "heap payload" "the carve left a nonzero free index" (freeIndex > 0)
-  let left : UInt64 := (0x4000 - freeIndex).toUInt64
-  let carveAt (free : UInt64) :=
-    SeLe4n.Kernel.untypedRetypeObject (slotAt 0) ⟨156⟩ (slotAt 2) .notification
-      (carved.withKernelHeapFreeBytes free)
-  let need := (SeLe4n.Kernel.CarveRequest.windowHeapBytesW (SeLe4n.Kernel.CarveRequest.kindWord .notification) (SeLe4n.Kernel.CarveRequest.sizeWord .notification) 1)
-  expectErr "heap refusal at 4096 free bytes" (carveAt 4096) (.untypedRegionExhausted left)
-  expectErr "heap refusal one byte short" (carveAt (need - 1).toUInt64) (.untypedRegionExhausted left)
-  expectErr "heap refusal with no free bytes" (carveAt 0) (.untypedRegionExhausted left)
-  expectCond "heap payload" "two heap refusals differing only in the heap's free bytes agree"
-    (match carveAt 4096, carveAt (need - 1).toUInt64 with
-     | .error e1, .error e2 => e1 == e2
-     | _, _ => false)
-  let windowAt (free : UInt64) :=
-    SeLe4n.Kernel.untypedRetypeWindow (slotAt 0) (slotAt 2) .notification 1
-      ((withNextObjId carved 156).withKernelHeapFreeBytes free)
-  expectErr "window heap refusal at 4096 free bytes" (windowAt 4096) (.untypedRegionExhausted left)
-  expectErr "window heap refusal with no free bytes" (windowAt 0) (.untypedRegionExhausted left)
-  -- The refusals were the heap's: on the whole arena the same window succeeds.
-  expectCond "heap payload" "the window on the default capacity succeeds"
-    (match windowAt kernelHeapArenaBytes.toUInt64 with
+  expectCond "store slot" "the next free id is carved"
+    (match carve ⟨155⟩ roomy with
      | .ok _ => true
      | .error _ => false)
 
@@ -1875,7 +1784,6 @@ def runObjectStoreCapacityBoundaryChecks : IO Unit := do
       (match RefusalCarrying.ofKernel next full with
        | .error (e, s) => e == .objectStoreCapacityExceeded &&
            s.objectIds.length == full.objectIds.length &&
-           s.machine.kernelHeapFreeBytes == full.machine.kernelHeapFreeBytes &&
            s.idPools.toArray.size == full.idPools.toArray.size &&
            (s.getCNode? cnId).map (fun cn => (cn.lookup (SeLe4n.Slot.ofNat 2)).isNone)
              == some true
@@ -2469,18 +2377,14 @@ private def runWSKGLifecycleVSpaceChecks : IO Unit := do
     (SeLe4n.Kernel.Architecture.SyscallArgDecode.decodePageMapArgs twoRegDecode)
     .invalidMessageInfo
 
-  -- K-G-NEG-12: vspaceMapPageChecked with W^X violation (perms = write+execute)
+  -- K-G-NEG-12 (a writable and executable map refused) went with the user-page
+  -- W^X check: seL4 admits that map, as the positive check above shows.
   let vspaceAsid : SeLe4n.ASID := ⟨5⟩
   let vspaceState : SystemState :=
     (BootstrapBuilder.empty
       |>.withObject ⟨400⟩ (.vspaceRoot { asid := vspaceAsid })
       |>.withLifecycleObjectType ⟨400⟩ .vspaceRoot
       |>.buildChecked)
-  let wxPerms := PagePermissions.ofNat 6  -- bits 1+2 = write+execute
-  expectErr "K-G-NEG-12 vspaceMap W^X violation"
-    ((SeLe4n.Kernel.Architecture.vspaceMapPageChecked vspaceAsid (SeLe4n.VAddr.ofNat 4096) (SeLe4n.PAddr.ofNat 8192) wxPerms) vspaceState)
-    .policyDenied
-
   -- K-G-NEG-13: vspaceUnmapPage with no existing mapping → translationFault
   expectErr "K-G-NEG-13 vspaceUnmap no mapping"
     ((SeLe4n.Kernel.Architecture.vspaceUnmapPage vspaceAsid (SeLe4n.VAddr.ofNat 4096)) vspaceState)
@@ -4211,8 +4115,7 @@ def main : IO Unit := do
   SeLe4n.Testing.runWSH15Checks
   SeLe4n.Testing.runWSH15PlatformChecks
   SeLe4n.Testing.runWSH16LifecycleChecks
-  SeLe4n.Testing.runRetypeHeapCapacityChecks
-  SeLe4n.Testing.runRetypeHeapPayloadChecks
+  SeLe4n.Testing.runRetypeStoreSlotChecks
   SeLe4n.Testing.runObjectStoreCapacityBoundaryChecks
   SeLe4n.Testing.runWSJ1DecodeChecks
   SeLe4n.Testing.runWSKGChecks

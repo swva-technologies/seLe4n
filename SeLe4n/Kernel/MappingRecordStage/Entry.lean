@@ -335,7 +335,6 @@ theorem replyRecvTransferStoppedState_mappingStage {epId : SeLe4n.ObjId} {tid : 
     (fun s t _ => receiveReturnSchedContext_mappingStage true s t)
     (fun s t _ => descheduleAtPlacement_mappingStage s t) hInv hInv
 
-
 /-- The state a refusal of the checked entry reports
 (`cancelReceiveBusyReply`) keeps the mappings recorded: the state itself, its
 busy reply's holder cancelled, or a reply-receive's stopped state. -/
@@ -396,7 +395,7 @@ theorem recordErrorOverflow_pageStep (s : SystemState) (t : SeLe4n.ThreadId) (k 
 
 /-- **The ABI dispatch keeps the mappings recorded**: the argument spill (a
 register write, which keeps the premises), then the checked entry, a
-capability-fault delivery, or a refusal record. -/
+capability-fault delivery, or a refusal. -/
 theorem syscallDispatchFromAbi_mappingStage_of_premises {ctx : LabelingContext} {e : CoreId}
     {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome} (P : MappingArmPremises st)

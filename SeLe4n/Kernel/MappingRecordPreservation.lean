@@ -66,36 +66,34 @@ theorem vspaceMapPage_ok_objects {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
     simp only at h
     split at h
     · cases h
-    · split at h
-      · cases h
-      · cases hMpF : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr paddr perms with
-        | none => rw [hMpF] at h; cases h
-        | some root' =>
-          rw [hMpF] at h
-          have hMp := Architecture.mapPage_of_mapPageFresh hMpF
-          simp only at h
-          obtain ⟨s1, hS, hW⟩ := Architecture.storeThenWriteEntry_ok h
-          have hI0 : (Architecture.recordPhysicalWrites st
-              (Architecture.descriptorStore? st rootId vaddr (Architecture.userPageDescriptorValue paddr perms)).toList).objects.invExt := hObjInv
-          have hI1 := storeObject_preserves_objects_invExt (Architecture.recordPhysicalWrites st _)
-            _ _ _ hI0 hS
-          have hAt1 := storeObject_objects_eq (Architecture.recordPhysicalWrites st _) _ _ _ hI0 hS
-          have hNe1 : ∀ k, k ≠ rootId → s1.objects[k]? = st.objects[k]? := fun k hk =>
-            storeObject_objects_ne (Architecture.recordPhysicalWrites st _) _ _ k _ hk hI0 hS
-          refine ⟨rootId, root, root', rfl, hMp,
-            Architecture.writeSlotEntry_preserves_objects_invExt hI1 hW,
-            (Architecture.writeSlotEntry_deep_root_iff (by decide) hI1 hW rootId root').2 hAt1,
-            fun k hk hX => ?_, fun k t hT => ?_⟩
-          · rw [Architecture.writeSlotEntry_deep_eq_of_not_table (by decide) hI1 hW
-              (fun t h => hX t ((hNe1 k hk).symm.trans h))]
-            exact hNe1 k hk
-          · have hk : k ≠ rootId := fun e => by
-              subst e
-              obtain ⟨-, hO, -⟩ := Architecture.resolveAsidRoot_some_implies_obj st asid k root hRes
-              rw [hO] at hT; cases hT
-            rcases Architecture.writeSlotEntry_deep_objects (by decide) hI1 hW k with hE | ⟨t1, -, hT1⟩
-            · exact ⟨t, hE.trans ((hNe1 k hk).trans hT)⟩
-            · exact ⟨_, hT1⟩
+    · cases hMpF : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr paddr perms with
+      | none => rw [hMpF] at h; cases h
+      | some root' =>
+        rw [hMpF] at h
+        have hMp := Architecture.mapPage_of_mapPageFresh hMpF
+        simp only at h
+        obtain ⟨s1, hS, hW⟩ := Architecture.storeThenWriteEntry_ok h
+        have hI0 : (Architecture.recordPhysicalWrites st
+            (Architecture.descriptorStore? st rootId vaddr (Architecture.userPageDescriptorValue paddr perms)).toList).objects.invExt := hObjInv
+        have hI1 := storeObject_preserves_objects_invExt (Architecture.recordPhysicalWrites st _)
+          _ _ _ hI0 hS
+        have hAt1 := storeObject_objects_eq (Architecture.recordPhysicalWrites st _) _ _ _ hI0 hS
+        have hNe1 : ∀ k, k ≠ rootId → s1.objects[k]? = st.objects[k]? := fun k hk =>
+          storeObject_objects_ne (Architecture.recordPhysicalWrites st _) _ _ k _ hk hI0 hS
+        refine ⟨rootId, root, root', rfl, hMp,
+          Architecture.writeSlotEntry_preserves_objects_invExt hI1 hW,
+          (Architecture.writeSlotEntry_deep_root_iff (by decide) hI1 hW rootId root').2 hAt1,
+          fun k hk hX => ?_, fun k t hT => ?_⟩
+        · rw [Architecture.writeSlotEntry_deep_eq_of_not_table (by decide) hI1 hW
+            (fun t h => hX t ((hNe1 k hk).symm.trans h))]
+          exact hNe1 k hk
+        · have hk : k ≠ rootId := fun e => by
+            subst e
+            obtain ⟨-, hO, -⟩ := Architecture.resolveAsidRoot_some_implies_obj st asid k root hRes
+            rw [hO] at hT; cases hT
+          rcases Architecture.writeSlotEntry_deep_objects (by decide) hI1 hW k with hE | ⟨t1, -, hT1⟩
+          · exact ⟨t, hE.trans ((hNe1 k hk).trans hT)⟩
+          · exact ⟨_, hT1⟩
 
 section
 open SeLe4n.Kernel.Architecture
@@ -290,14 +288,13 @@ theorem vspaceMapFromFrameCap_preserves_liveMappingsRecorded (tid : SeLe4n.Threa
     (hReady : Architecture.asidTranslationReady st args.asid args.vaddr = true)
     (h : vspaceMapFromFrameCap tid ec args st = .ok ((), st')) :
     st'.liveMappingsRecorded := by
-  obtain ⟨frameSlot, frameCap, frame, st1, hR, hAdm, hLive, -, hMap, epoch, st2, hT, hRec⟩ :=
+  obtain ⟨frameSlot, frameCap, frame, st1, hR, -, hLive, -, hMap, epoch, st2, hT, hRec⟩ :=
     vspaceMapFromFrameCap_ok tid ec args st st' h
   have hBnd : frame.base.toNat < 2 ^ 48 := Nat.lt_of_lt_of_le
     (vspaceMapPageCheckedWithShootdownFromStatePerCore_ok_bound _ _ _ _ _ st st1 hMap)
     (Nat.pow_le_pow_right (by decide) hPA)
   obtain ⟨_, fid, _, _, hTgt, hGF, -, hSlotCap⟩ :=
     resolveVSpaceMapFrame_ok_authorised tid args st frameSlot frameCap frame hR
-  have hMode := frameMappingAdmissible_mode _ _ _ hAdm
   have hFid : frameCapObjId frameCap = fid := by simp [frameCapObjId, hTgt]
   rw [hFid] at hT
   have hFr : st.objects[fid]? = some (.frame frame) := (SystemState.getFrame?_eq_some_iff _ _ _).1 hGF
@@ -306,11 +303,6 @@ theorem vspaceMapFromFrameCap_preserves_liveMappingsRecorded (tid : SeLe4n.Threa
   obtain ⟨stB, hB, hO1⟩ :=
     vspaceMapPageCheckedWithShootdownFromStatePerCore_ok_objects _ _ _ _ _ st st1 hMap
   obtain ⟨rootId, root, root', hRes, hMp, hIB, hAtB, hNeB, hTabB⟩ := vspaceMapPage_ok_objects hW.1 hB
-  have hWx : args.perms.wxCompliant = true := by
-    unfold VSpaceRoot.mapPage at hMp
-    cases hc : args.perms.wxCompliant
-    · rw [hc] at hMp; simp at hMp
-    · rfl
   obtain ⟨rid0, root0, root0', hRes0, -, hAlV, hAlP, hDB, hKeepB⟩ :=
     Architecture.vspaceMapPage_ok_leaf hW.1 hL.2.2.1 hReady hB
   rw [hRes] at hRes0
@@ -422,7 +414,7 @@ theorem vspaceMapFromFrameCap_preserves_liveMappingsRecorded (tid : SeLe4n.Threa
         some (.cnode (cn.insert frameSlot.slot (cap.withMapping
           (some { asid := args.asid, vaddr := args.vaddr, epoch := frame.mapEpoch + 1 }))))
       else if k = fid then some (.frame
-        { frame with mapEpoch := frame.mapEpoch + 1, writeMode := frame.writeMode || args.perms.write, executeMode := frame.executeMode || args.perms.execute })
+        { frame with mapEpoch := frame.mapEpoch + 1 })
       else if k = rootId then some (.vspaceRoot
         (((root.withMappings (·.insert args.vaddr (frame.base, args.perms))).withEpochs
           (·.erase args.vaddr)).withEpochs (·.insert args.vaddr (frame.mapEpoch + 1))))
@@ -542,8 +534,8 @@ theorem vspaceMapFromFrameCap_preserves_liveMappingsRecorded (tid : SeLe4n.Threa
   · have hAddr := CNode.slotAddressable_of_lookup cn _ _ hLk
     refine ⟨frameSlot, cap.withMapping
       (some { asid := args.asid, vaddr := args.vaddr, epoch := frame.mapEpoch + 1 }), fid,
-      { frame with mapEpoch := frame.mapEpoch + 1, writeMode := frame.writeMode || args.perms.write, executeMode := frame.executeMode || args.perms.execute },
-      ?_, ?_, ?_, rfl, FrameObject.modeAdmits_withMappingMode hMode hWx, ?_⟩
+      { frame with mapEpoch := frame.mapEpoch + 1 },
+      ?_, ?_, ?_, rfl, ?_⟩
     · rw [SystemState.slotCapAt_eq_bind, hObj _ (fun t h => by rw [hCnPre] at h; cases h), ite_eq_left rfl]
       exact CNode.lookup_insert_eq cn _ _ (CNode.slotsUnique_holds cn) hAddr
     · rw [← hTgt]; rfl
@@ -574,12 +566,12 @@ theorem vspaceMapFromFrameCap_preserves_liveMappingsRecorded (tid : SeLe4n.Threa
     · rw [h1, hCnPre] at hg; cases hg
     rw [ite_eq_right h1]
     by_cases h2 : k = fid
-    · rw [ite_eq_left h2]; rw [h2, hFr] at hg; cases hg; exact ⟨_, rfl, rfl, FrameObject.modeLe_withMappingMode hMode hWx⟩
+    · rw [ite_eq_left h2]; rw [h2, hFr] at hg; cases hg; exact ⟨_, rfl, rfl⟩
     rw [ite_eq_right h2]
     by_cases h3 : k = rootId
     · rw [h3, hRoot] at hg; cases hg
     rw [ite_eq_right h3]
-    exact ⟨g, hg, rfl, FrameObject.modeLe_refl _⟩
+    exact ⟨g, hg, rfl⟩
   · intro k t' sl c hT hc
     rw [hObj k (hNT k _ hT (fun t h => by cases h))] at hT
     by_cases h1 : k = frameSlot.cnode
@@ -693,7 +685,7 @@ theorem VSpaceFall.live {st st' : SystemState} (h : VSpaceFall st st')
         · rw [hT] at hc; simp [KernelObject.slotCap] at hc, rfl, rfl⟩)
       (fun fid f hf => by
         rcases h.kinds fid with e | ⟨⟨R, hR⟩, -⟩ | ⟨⟨T, hT⟩, -⟩
-        · exact ⟨f, e.trans hf, rfl, FrameObject.modeLe_refl _⟩
+        · exact ⟨f, e.trans hf, rfl⟩
         · rw [hR] at hf; cases hf
         · rw [hT] at hf; cases hf))
     (fun tid t' s cap hT hC => by
@@ -987,7 +979,7 @@ theorem liveMappingsRecorded_of_epochlessRootStore {st st' : SystemState} {k : S
   · subst hr
     rw [Architecture.leafEntryLive_of_top_clear hK hTop] at hE; cases hE
   · have hR0 := hPost rid _ hr hR (by simp [KernelObject.objectType])
-    obtain ⟨r, cap, fid, f, hc, ht, hf, hb, hq, hm⟩ := h.1 rid root0 v p perms e hR0
+    obtain ⟨r, cap, fid, f, hc, ht, hf, hb, hm⟩ := h.1 rid root0 v p perms e hR0
       (hA _ _ hB hr)
       (Architecture.leafTranslationAt?_of_fall (Architecture.leafWordsFall_of_objectsFall hFall rid) hM)
       (Architecture.leafEntryLive_of_fall
@@ -998,7 +990,7 @@ theorem liveMappingsRecorded_of_epochlessRootStore {st st' : SystemState} {k : S
       simp [KernelObject.slotCap] at hc
     have hfK : fid ≠ k := by intro hx; rw [hx, hPre] at hf; cases hf
     refine ⟨r, cap, fid, f, ?_, ht,
-      (hPre' fid _ hfK hf (by simp [KernelObject.objectType])).trans hf, hb, hq, hm⟩
+      (hPre' fid _ hfK hf (by simp [KernelObject.objectType])).trans hf, hb, hm⟩
     have hcE : st'.objects[r.cnode]? = st.objects[r.cnode]? := by
       rcases hNe r.cnode hcK with e | ⟨⟨p0, hp⟩, -⟩
       · exact e

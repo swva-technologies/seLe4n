@@ -155,7 +155,7 @@ los puntos siguientes remiten a ella.
   de seL4), cuyo acuerdo con el árbol está demostrado; el borrado, la
   revocación (el bucle `cteRevoke` de seL4) y la transferencia de ranuras
   recorren los enlaces
-- **VSpace** — tablas de páginas ARMv8 con W^X impuesto por marco y
+- **VSpace** — tablas de páginas ARMv8 con
   comprobaciones del tipo de memoria que rechazan un alias sin caché de la RAM
 
 ### Seguridad y verificación
@@ -360,7 +360,7 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Priority wait rings, donation, faults, cross-core IPC
 │   ├── Lifecycle/               Untyped retype, carve and reset, thread suspend/resume
-│   ├── Architecture/            VSpace (W^X), page tables, TLB/cache, decode, AArch64 primitives
+│   ├── Architecture/            VSpace, page tables, TLB/cache, decode, AArch64 primitives
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
@@ -397,7 +397,7 @@ por archivo, véase el mapa del código.
 | **Flujo de información** | No interferencia intransitiva entre las particiones de un sistema configurado | Política configurable de N dominios, una frontera de aplicación fijada por `enforcementBoundaryExtended_count`, un teorema de no interferencia por paso y una traza de auditoría controlada por capacidad para cada desclasificación autorizada |
 | **Latencia acotada** | Sin cota WCRT formal | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, demostrada sobre los módulos de vivacidad |
 | **Almacén de objetos** | Objetos en direcciones físicas, en la memoria de su untyped | Un arreglo indexado por identificador de objeto: una búsqueda o escritura es una celda; los CNodes son arreglos planos de ranuras como en seL4; hilos, endpoints, notificaciones, replies, contextos de planificación y CNodes se construyen en el rango de su untyped, y las demás clases siguen en WS-UC |
-| **Mapeo de memoria** | W^X no impuesto por el núcleo | W^X impuesto por marco como invariante; las comprobaciones del tipo de memoria rechazan un alias sin caché de la RAM |
+| **Mapeo de memoria** | W^X no impuesto por el núcleo | Las comprobaciones del tipo de memoria rechazan un alias sin caché de la RAM |
 | **Pruebas** | Isabelle/HOL, sobre el C por refinamiento | Lean 4, junto a las transiciones ejecutables; cero sorry/axiom (recuento en la tabla anterior) |
 | **Plataforma** | HAL a nivel de C | Clase de tipos `PlatformBinding` con contratos de frontera tipados; una capa de hardware en Rust cuyas instrucciones pasan a Lean (`AArch64Primitives`) |
 

@@ -5,7 +5,10 @@
   This is free software, and you are welcome to redistribute it
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
-import SeLe4n.Kernel.IPC.CrossCore.Fault
+import SeLe4n.Kernel.IPC.Operations.Fault
+import SeLe4n.Kernel.IPC.CrossCore.EndpointCallDispatch
+import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyDispatch
+import SeLe4n.Kernel.InformationFlow.Policy
 
 /-!
 # WS-SX SX69.1 — seL4-MCS timeout-fault delivery

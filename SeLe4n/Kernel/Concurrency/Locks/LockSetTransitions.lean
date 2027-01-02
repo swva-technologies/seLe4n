@@ -3926,7 +3926,7 @@ noncomputable def permittedKinds (sid : OperationId) : List LockKind :=
   -- that can target a queued thread to declare the same lock, which is the
   -- `queueOwner` member those footprints now carry.  Its kind is whatever owns
   -- the queue, and `QueueOwner.lock_kind` says that is exactly one of these
-  -- two — so this is a two-kind widening rather than the `.declassify`
+  -- two — so this is a two-kind widening, not an
   -- admit-everything shape.  The by-kind ladder is unaffected for the reason
   -- given there: acquisition order is `LockKind.level`, a total order over all
   -- ten kinds, so a wider admission cannot introduce a cycle.
@@ -4729,8 +4729,8 @@ theorem lockSet_consistent_base_plus_seventeen_opts
 has kind in `permittedKinds .send`.
 
 **WS-RR RR7.7**: stated over **every** `destCnode`, not only the capless
-default.  Leaving it partially applied is the same defect the round-6
-`.declassify` and round-8 `.receive` fixes closed — a consistency claim
+default.  Leaving it partially applied is the same defect the round-8
+`.receive` fix closed — a consistency claim
 checked against one argument value while a fine-lock consumer acquires the
 footprint carrying the other. -/
 theorem lockSet_consistent_send (callerTid : ThreadId)
@@ -4766,7 +4766,7 @@ theorem lockSet_consistent_send (callerTid : ThreadId)
 /-- WS-SM SM3.B.4 for `.receive`.
 
 PR #873 round 8: stated over **every** `installsCaps`, not only the default.
-Leaving it at the default would repeat the round-6 `.declassify` error — a
+Leaving it at the default would be a
 consistency claim checked against one of the argument values while the resolved
 footprint a fine-lock consumer acquires carries the other. -/
 theorem lockSet_consistent_receive (callerTid : ThreadId)

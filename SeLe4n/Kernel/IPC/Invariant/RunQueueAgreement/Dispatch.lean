@@ -3,6 +3,7 @@ Copyright (c) 2026 seLe4n contributors. All rights reserved.
 Released under GPL-3.0-or-later license as described in the file LICENSE.
 -/
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.Scheduling
+import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.ReplyTimeoutTail
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.SuspendHolders
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.SuspendRings
 import SeLe4n.Kernel.ReschedulePendingArms.Dispatch
@@ -1344,11 +1345,12 @@ consumption, then the badge register written. -/
 theorem replyRecvCompletesSignalArm_runQueueEntryStage {ctx : LabelingContext}
     {tid prevCaller : SeLe4n.ThreadId} {label : Nat} {msg : IpcMessage} {grant : Bool}
     {c : Concurrency.CoreId} {st st' : SystemState}
-    (hInv : st.objects.invExt) (hD : st.currentDequeuedUnique)
+    (hInv : st.objects.invExt) (hRf : st.runQueueRefined) (hD : st.currentDequeuedUnique)
+    (hRings : waitRingsConsistent st)
     (h : replyRecvCompletesSignalArm ctx tid prevCaller label msg grant c st = .ok ((), st')) :
     SystemState.RunQueueEntryStage st st' := by
   obtain ⟨st1, hR, hOr⟩ := replyRecvCompletesSignalArm_cases h
-  have hS := replyTransferOnCoreChecked_runQueueEntryStage hInv hD hR
+  have hS := replyTransferOnCoreChecked_runQueueEntryStage hInv hRf hD hRings hR
   rcases hOr with rfl | ⟨st2, badge, _, _, hW, _, rfl⟩
   · exact hS
   · exact ((hS.trans (notificationWaitOnCore_consumed_runQueueStage
@@ -1720,7 +1722,7 @@ theorem dispatchWithCapChecked_runQueueEntryStage (ctx : LabelingContext)
   case none.reply.replyCap rid =>
     repeat' split at h
     all_goals first | (cases h; done) | skip
-    exact replyTransferOnCoreChecked_runQueueEntryStage P.objInv P.dequeued h
+    exact replyTransferOnCoreChecked_runQueueEntryStage P.objInv P.refined P.dequeued P.rings h
   case none.cspaceMint.object cnodeId =>
     repeat' split at h
     all_goals first | (cases h; done) | skip
@@ -1790,7 +1792,7 @@ theorem dispatchWithCapChecked_runQueueEntryStage (ctx : LabelingContext)
     repeat' split at h
     -- WS-SX SX33: a refused reply runs the receive alone, as the skip does
     all_goals first | (cases h; done) | (exact receiveResolvedArm_runQueueEntryStage ctx decoded tid executingCore gate epId st st' P h) | skip
-    · exact replyRecvCompletesSignalArm_runQueueEntryStage P.objInv P.dequeued h
+    · exact replyRecvCompletesSignalArm_runQueueEntryStage P.objInv P.refined P.dequeued P.rings h
     rename_i summ stR hRR
     cases h
     replace hRR := (replyRecvTransferOnCore_ok hRR).2
@@ -1826,8 +1828,8 @@ theorem dispatchWithCapChecked_runQueueEntryStageOn (ctx : LabelingContext)
       P hNY h).toOn _
 
 /-- **The checked syscall dispatch keeps the run queues in agreement with the
-threads' links**: the yield, the capability resolution (a read), the routed arm,
-and the taint pass, which writes the taint table and the taint words alone.  The one premise is the
+threads' links**: the yield, the capability resolution (a read) and the routed
+arm.  The one premise is the
 retype arm's detached target. -/
 theorem dispatchSyscallChecked_runQueueEntryStage (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)

@@ -93,13 +93,13 @@ theorem retireFinalObject_preserves_liveMappingsRecorded (ec : Concurrency.CoreI
     SeLe4n.Kernel.Architecture.tableRefsRecorded_of_objectsFall hL.2.2.1 hFall
       (fun id pt hp => ⟨pt, hPtF id pt hp, rfl⟩),
     SeLe4n.Kernel.Architecture.clearTablesInvalid_of_tablesKept hL.2.2.2 hPtB⟩
-  obtain ⟨s, cap, fid, f, hc, ht, hf, hb, hq, hmap⟩ := hL.1 rid r' v p perms e (hRoot rid r' hR)
+  obtain ⟨s, cap, fid, f, hc, ht, hf, hb, hmap⟩ := hL.1 rid r' v p perms e (hRoot rid r' hR)
     (retireFinalObject_asidLookup_sub ec target finalWord st hInv _ _ hB)
     (SeLe4n.Kernel.Architecture.leafTranslationAt?_of_fall
       (SeLe4n.Kernel.Architecture.leafWordsFall_of_objectsFall hFall rid) hM)
     (SeLe4n.Kernel.Architecture.leafEntryLive_of_fall
       (SeLe4n.Kernel.Architecture.leafWordsFall_of_objectsFall hFall rid) hE)
-  refine ⟨s, cap, fid, f, ?_, ht, ?_, hb, hq, hmap⟩
+  refine ⟨s, cap, fid, f, ?_, ht, ?_, hb, hmap⟩
   · rw [retireFinalObject_slotCapAt ec target finalWord st hInv]; exact hc
   · rcases retireFinalObject_keeps_frame ec target finalWord st hInv hf with hk | ⟨hT, hx⟩
     · exact hk
@@ -221,7 +221,7 @@ theorem threadSlotCopied_preserves_liveMappingsRecorded {st : SystemState}
       rw [ite_eq_left hm] at hNone; cases hNone
   · have hne : fid ≠ tid.toObjId := by intro e; rw [e, hPre] at hf; cases hf
     rcases hFar fid hne with e | ⟨cn, cn', h1, h2, hw⟩ | ⟨t0, t0', h1, h2, hw⟩
-    · exact ⟨f, e.trans hf, rfl, FrameObject.modeLe_refl _⟩
+    · exact ⟨f, e.trans hf, rfl⟩
     · rw [hf] at h1; cases h1
     · rw [hf] at h1; cases h1
 

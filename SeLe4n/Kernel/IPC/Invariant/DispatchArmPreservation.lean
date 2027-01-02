@@ -162,13 +162,6 @@ theorem writeReturnFrameToTcb_preserves_ipcInvariantFull
       exact ipcInvariantFull_of_tcbFieldUpdate st _ tid.toObjId tcb (tcb.withReturnFrame frame)
         hInv hPre hAt hFrame rfl rfl rfl rfl rfl rfl
 
-/-- **WS-ZA ZA4.7**: the delivery write keeps the object-store invariant. -/
-theorem writeDeliveredFrameToTcb_preserves_objects_invExt
-    (st : SystemState) (tid : SeLe4n.ThreadId) (frame : Architecture.SyscallReturnFrame)
-    (hObjInv : st.objects.invExt) :
-    (Architecture.writeDeliveredFrameToTcb st tid frame).objects.invExt :=
-  SystemState.updateTcb_preserves_objects_invExt st tid _ hObjInv
-
 /-- **WS-ZA ZA4.7**: the delivery write on a `.ready` thread keeps the bundle.  It
 rewrites the saved registers, which no conjunct reads, and drops the message,
 which no conjunct asks of a ready thread (`pendingMessageReadAgrees_ready_none`). -/
@@ -1475,10 +1468,10 @@ theorem writeSlotEntry_preserves_ipcInvariantFull {rootId : SeLe4n.ObjId} {level
 it stores back one VSpace root, one page table's leaf entry (WS-SX SX53.3 part
 3.5.4) and one frame, kinds the bundle never reads. -/
 theorem tagFrameMapping_preserves_ipcInvariantFull
-    (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (frameId : SeLe4n.ObjId) {perms : PagePermissions}
+    (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (frameId : SeLe4n.ObjId)
     (st st' : SystemState) (e : UInt64)
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
-    (hStep : tagFrameMapping asid vaddr frameId perms st = .ok (e, st')) :
+    (hStep : tagFrameMapping asid vaddr frameId st = .ok (e, st')) :
     ipcInvariantFull st' ∧ st'.objects.invExt := by
   obtain ⟨f, rootId, root, st1, stW, -, hRootPre, -, -, -, h1, hW, h2, hInv1Obj, hInvW, hFrameW⟩ :=
     tagFrameMapping_ok_objects asid vaddr frameId hObjInv hStep
@@ -1488,7 +1481,7 @@ theorem tagFrameMapping_preserves_ipcInvariantFull
     (fun cn h => KernelObject.noConfusion h) h1
   have hInvW' := writeSlotEntry_preserves_ipcInvariantFull hInv1Obj hInv1 hW
   exact ⟨storeObject_inertNonCNode_preserves_ipcInvariantFull stW st' frameId
-      (.frame { f with mapEpoch := f.mapEpoch + 1, writeMode := f.writeMode || perms.write, executeMode := f.executeMode || perms.execute }) hInvW hInvW' (Or.inr (by rw [hFrameW]; trivial)) trivial
+      (.frame { f with mapEpoch := f.mapEpoch + 1 }) hInvW hInvW' (Or.inr (by rw [hFrameW]; trivial)) trivial
       (fun cn h => KernelObject.noConfusion h) h2,
     storeObject_preserves_objects_invExt stW st' _ _ hInvW h2⟩
 
@@ -4787,35 +4780,6 @@ theorem stageWokenDelivery_preserves_ipcInvariantFull
   | some tid =>
       rw [Architecture.stageWokenDelivery_some]
       exact stageDeliveredMessage_preserves_ipcInvariantFull st tid capInfo hObjInv hInv
-
-/-- Review round (PR #887): the delivered-message staging is a single
-`writeReturnFrameToTcb` insert or the identity, so it preserves the
-object-store invariant. -/
-theorem stageDeliveredMessage_objects_invExt
-    (st : SystemState) (tid : SeLe4n.ThreadId) (capInfo : Nat)
-    (hObjInv : st.objects.invExt) :
-    (Architecture.stageDeliveredMessage st tid capInfo).objects.invExt := by
-  unfold Architecture.stageDeliveredMessage
-  cases st.getTcb? tid with
-  | none => exact hObjInv
-  | some tcb =>
-      dsimp only
-      split
-      · cases tcb.pendingMessage with
-        | none => exact hObjInv
-        | some msg => exact writeDeliveredFrameToTcb_preserves_objects_invExt st tid _ hObjInv
-      · exact hObjInv
-
-/-- Review round (PR #887): and so does the woken-delivery wrapper. -/
-theorem stageWokenDelivery_preserves_objects_invExt
-    (st : SystemState) (woken? : Option SeLe4n.ThreadId) (capInfo : Nat)
-    (hObjInv : st.objects.invExt) :
-    (Architecture.stageWokenDelivery st woken? capInfo).objects.invExt := by
-  cases woken? with
-  | none => exact hObjInv
-  | some tid =>
-      rw [Architecture.stageWokenDelivery_some]
-      exact stageDeliveredMessage_objects_invExt st tid capInfo hObjInv
 
 /-- **WS-RM (`v0.35.6`)**: a return-frame writeback carries no chain data.  Its
 one write is a `.tcb` at a key that already held one (`getTcb?` is what selects

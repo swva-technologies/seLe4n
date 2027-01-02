@@ -59,13 +59,11 @@ const NORMAL_BASE: u64 = DESC_VALID | AF | SH_INNER | ATTR_IDX_NORMAL | UXN;
 /// writable page is executable at EL1.
 ///
 /// **WS-BP BP2.6**: this was the only Normal descriptor, and it carried no
-/// PXN, so the kernel's own text was mapped writable.  `SCTLR_EL1.WXN` (set by
-/// [`compute_sctlr_el1_bitmap`]) makes every EL1-writable region execute-never
-/// at EL1, so the first instruction fetched after `enable_mmu` would have taken
-/// a permission fault.  No image has run past that instruction yet, which is
-/// why it never showed.  The text now has a descriptor of its own
-/// ([`BLOCK_KERNEL_TEXT`]); the PXN here states for data what WXN already
-/// enforces, so the two cannot disagree.
+/// PXN, so the kernel's own text was mapped writable.  The text now has a
+/// descriptor of its own ([`BLOCK_KERNEL_TEXT`]), and the PXN here is what
+/// keeps the kernel's writable pages from executing: `SCTLR_EL1.WXN` is clear,
+/// as seL4 leaves it, so that a user page is mapped with the rights its
+/// mapping asks for.
 const BLOCK_NORMAL: u64 = NORMAL_BASE | AP_RW_EL1 | PXN;
 
 /// Block descriptor for the kernel's text: read-only, executable at EL1.
@@ -366,9 +364,9 @@ const TCR_VALUE: u64 = tcr_el1_value(CORTEX_A76_PHYSICAL_ADDRESS_SIZE.ips);
 // The prior implementation OR'd only `M | C | I` into the reset value of
 // SCTLR_EL1. On an ARMv8-A reset the reset value is IMPLEMENTATION DEFINED
 // except for bits that must be 1 (reserved-1) and those enumerated below —
-// relying on "whatever reset gave us" leaves WXN=0 (HW does not enforce
-// W^X), SA=0 (no EL1 SP-alignment check), EOS=0 (no exception-exit
-// serialization), and is dependent on bits a warm-reset may not clear.
+// relying on "whatever reset gave us" leaves WXN, SA (EL1 SP-alignment
+// check) and EOS (exception-exit serialization) to chance, and is dependent
+// on bits a warm-reset may not clear.
 //
 // `compute_sctlr_el1_bitmap` produces the EXACT value seLe4n wants running,
 // so we write it directly instead of OR-accumulating onto whatever the CPU
@@ -391,11 +389,16 @@ const TCR_VALUE: u64 = tcr_el1_value(CORTEX_A76_PHYSICAL_ADDRESS_SIZE.ips);
 /// | Bit | Name    | Excluded because                                                 |
 /// |-----|---------|-------------------------------------------------------------------|
 /// | 1   | A       | Alignment checks on data-memory accesses would false-fault on    |
-/// |     |         | kernel byte-wise `memcpy` sequences; SA/SA0/WXN cover the SP     |
-/// |     |         | and write-execute cases which are the security-relevant ones.   |
+/// |     |         | kernel byte-wise `memcpy` sequences; SA/SA0 cover the SP case,   |
+/// |     |         | which is the security-relevant one.                             |
 /// | 5   | CP15BEN | AArch32-only; seLe4n runs EL0/EL1 in AArch64.                    |
 /// | 6   | NAA     | We WANT unaligned-access faults preserved (0 = default).         |
 /// | 9   | UMA     | Related to FEAT_PAN which seLe4n does not use.                   |
+/// | 19  | WXN     | Clear, as seL4 leaves it: set, it makes every writable page     |
+/// |     |         | execute-never at EL0 too, so a user page mapped writable and     |
+/// |     |         | executable (which seL4's `Page_Map` admits) could not execute.  |
+/// |     |         | The kernel's own pages are write-or-execute exclusive by their   |
+/// |     |         | descriptors (`BLOCK_NORMAL` is PXN).                             |
 /// | 25  | EE      | EL1 little-endian (default); flipping this corrupts all kernel   |
 /// |     |         | memory accesses.                                                  |
 mod sctlr_bits {
@@ -412,7 +415,7 @@ mod sctlr_bits {
     pub const UMA: u64 = 1 << 9; // User Mask Access (PAN-related)
     pub const EOS: u64 = 1 << 11; // Exception Exit Serialization (EL1, RES1)
     pub const I: u64 = 1 << 12; // Instruction cache enable
-    pub const WXN: u64 = 1 << 19; // Write permission implies XN (HW W^X)
+    pub const WXN: u64 = 1 << 19; // Write permission implies XN (left clear, as seL4)
     /// Bit 20 — architecturally RES1 on ARMv8.0-A; defined as IESB (Implicit
     /// Error Synchronization Barrier) in ARMv8.2-A+. Cortex-A76 implements
     /// ARMv8.2, so setting this to 1 also enables the implicit ESB on
@@ -440,7 +443,6 @@ mod sctlr_bits {
 /// | 8    | SED   | 1     | AArch64 RES1 (no AArch32 SETEND support)             |
 /// | 11   | EOS   | 1     | Exception-exit serialization (RES1)                  |
 /// | 12   | I     | 1     | Enable I-cache                                       |
-/// | 19   | WXN   | 1     | **HW W^X** — writable regions are non-executable     |
 /// | 20   | -     | 1     | RES1 on v8.0-A; IESB on v8.2-A+ (Cortex-A76)         |
 /// | 22   | EIS   | 1     | Exception-entry serialization (RES1)                 |
 /// | 23   | SPAN  | 1     | RES1 (seLe4n does not use FEAT_PAN)                  |
@@ -449,18 +451,14 @@ mod sctlr_bits {
 ///
 /// All other bits are 0. No read-modify-write — the bitmap is the complete
 /// target state. Reserved bits that must be 1 on ARMv8.0-A are covered by
-/// the RES1 entries above.
-///
-/// Defense-in-depth (four-layer W^X with AK3-B):
-/// - L1: `fromPagePermissions` rejects W+X at the VSpace wrapper layer
-/// - L2: `VSpaceBackend.mapPage` enforces `wxCompliant` at the backend
-/// - L3: Page table descriptor encode strips `EL1XN` when `AP` is writable
-/// - L4: SCTLR_EL1.WXN=1 at the HW layer (this bit)
+/// the RES1 entries above.  `WXN` (bit 19) is clear, as seL4 leaves it: a
+/// user page's rights are its mapping's, and the kernel's own pages are
+/// write-or-execute exclusive by their descriptors.
 #[inline(always)]
 pub const fn compute_sctlr_el1_bitmap() -> u64 {
     use sctlr_bits::*;
     // Active functional bits.
-    let functional = M | C | I | SA | WXN | EOS | EIS;
+    let functional = M | C | I | SA | EOS | EIS;
     // Reserved-1 bits per ARM ARM D17.2.120 (ARMv8.0-A SCTLR_EL1).
     // Linux's `SCTLR_EL1_RES1` macro uses bits 11, 20, 22, 28, 29; seL4
     // adds 23 (SPAN) when PAN is not supported, and 4 (SA0), 7 (ITD), 8
@@ -2265,8 +2263,8 @@ pub fn set_up_core_range(cores: u64) -> usize {
 /// 4. DSB ISH + ISB —
 ///    Serialize the configuration writes.
 /// 5. `msr SCTLR_EL1, compute_sctlr_el1_bitmap()` —
-///    Write the full bitmap (AK5-C: M|C|I|SA|SA0|WXN|EOS|EIS|RES1) so
-///    WXN, SP-alignment, and exception serialization are all enabled
+///    Write the full bitmap (AK5-C: M|C|I|SA|SA0|EOS|EIS|RES1) so
+///    SP-alignment and exception serialization are enabled
 ///    atomically with the MMU.
 /// 6. ISB —
 ///    Serialize the SCTLR write per ARM ARM D8.11 so subsequent fetches
@@ -2338,7 +2336,7 @@ fn enable_mmu() {
     barriers::isb();
 
     // Step 5: Enable MMU + caches via the AK5-C full bitmap (M|C|I|SA|SA0|
-    //         WXN|EOS|EIS|RES1). This replaces the prior read-modify-write
+    //         EOS|EIS|RES1). This replaces the prior read-modify-write
     //         pattern which inherited the reset value's undefined bits.
     crate::registers::write_sctlr_el1(compute_sctlr_el1_bitmap());
 
@@ -2964,14 +2962,14 @@ mod tests {
     }
 
     #[test]
-    fn sctlr_bitmap_has_wxn() {
-        // AK5-C: Bit 19 (WXN) MUST be set — HW layer of the four-layer
-        // W^X defense-in-depth.
+    fn sctlr_bitmap_leaves_wxn_clear() {
+        // Bit 19 (WXN) is clear, as seL4 leaves it: set, it would keep a user
+        // page mapped writable and executable from executing.
         let sctlr = compute_sctlr_el1_bitmap();
-        assert_ne!(
+        assert_eq!(
             sctlr & (1 << 19),
             0,
-            "SCTLR_EL1.WXN is zero — HW W^X defeated"
+            "SCTLR_EL1.WXN is set — a user W+X page could not execute"
         );
     }
 
@@ -4172,22 +4170,22 @@ mod boot_map_tests {
 
     /// **WS-BP BP2.6**: the finding the section permissions close.  Every
     /// Normal page used to be mapped with one descriptor — writable, and
-    /// executable at EL1 — while `SCTLR_EL1.WXN` makes every EL1-writable page
-    /// execute-never, so the kernel's first fetch after the enable would have
-    /// faulted.  No page of the new map is writable and executable, the text is
-    /// executable, and the retired descriptor is exactly the one WXN forbids to
-    /// execute from.
+    /// executable at EL1.  No page of the kernel's map is writable and
+    /// executable, and the text is executable.  `SCTLR_EL1.WXN` is clear, as
+    /// seL4 leaves it, so the descriptors alone keep the kernel's pages
+    /// write-or-execute exclusive: the retired descriptor, W and X, would be
+    /// executable now.
     #[test]
     fn no_page_is_writable_and_executable_and_the_text_executes() {
-        assert_ne!(
+        assert_eq!(
             compute_sctlr_el1_bitmap() & sctlr_bits::WXN,
             0,
-            "WXN is set"
+            "WXN is clear"
         );
         let retired = DESC_VALID | AF | SH_INNER | ATTR_IDX_NORMAL | AP_RW_EL1 | UXN;
         assert!(
             writable(retired) && executable(retired),
-            "the retired descriptor is W and X, which WXN turns into XN"
+            "the retired descriptor is W and X"
         );
         for layout in &LAYOUTS {
             let (tables, base_pa) = build(layout);

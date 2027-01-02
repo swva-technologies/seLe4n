@@ -607,8 +607,8 @@ def runSmpSurfaceAnchorChecks : IO Unit := do
      -- Round 37's widened routing gate found the fifteenth, `.tcbSetAffinity`.
      have _x := @SeLe4n.Kernel.operationEnforcementNamePerCore
      have _c := SeLe4n.Kernel.enforcementBoundaryPerCore_is_complete_crossCore
-     -- (Eight since v0.37.115: CC-9, the retype's heap admission.)
-     have _i : SeLe4n.Kernel.acceptedCovertChannelsPerCore.length = 8 :=
+     -- (Seven since CC-8 and CC-9 retired with what they described.)
+     have _i : SeLe4n.Kernel.acceptedCovertChannelsPerCore.length = 7 :=
        SeLe4n.Kernel.acceptedCovertChannel_perCoreCount
      have _l := SeLe4n.Kernel.acceptedCovertChannel_lockContention
      have _r := @SeLe4n.Kernel.endpointPolicyRestricted_perCore

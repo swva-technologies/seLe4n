@@ -3448,6 +3448,52 @@ private def toCallDecoded : SyscallDecodeResult :=
     msgInfo := { length := 0, extraCaps := 0, label := 0 },
     operation := .call, msgRegs := #[] }
 
+/-- The client as `toAfterFault` leaves it, but blocked on a user exception
+instead of its timeout fault: a fault the handler answers that is not a
+timeout, over a context whose budget is used up and waiting for its refill. -/
+private def toAfterException : SystemState :=
+  toAfterFault.updateTcb toClient fun t =>
+    t.setPendingFault (some (ThreadFault.mk (Fault.userException 0x22 0x100)
+      ((t.pendingFault.map ThreadFault.context).getD sampleCtx)))
+
+private def runReplyTimeoutRefaultChecks : IO Unit := do
+  IO.println "--- §10 timeout faults: the reply's re-fault (seL4 doReplyTransfer) ---"
+  let st := toAfterException
+  assertBool "setup: the client waits on a user exception, its context on the release queue"
+    ((st.getTcb? toClient).any (·.faultKind == 4) && st.releaseQueuedAnywhere toSc &&
+      ipcStateOf st toClient == some (.blockedOnReply toEp))
+  -- `.reply` restarting a thread whose refill is not ready raises a timeout
+  -- fault to its handler: the answered fault was not a timeout.
+  let (sR, okR) := toReplyRestart st
+  assertBool "a .reply restart on a used-up context re-faults the client to its timeout handler"
+    (okR && toFaulted sR && !dispatchableOn sR toClient c0 && sR.releaseQueuedAnywhere toSc)
+  -- An answered timeout fault never re-faults: the client waits for the refill.
+  let (sT, okT) := toReplyRestart toAfterFault
+  assertBool "a .reply answering a timeout fault waits for the refill instead"
+    (okT && !toFaulted sT && sT.releaseQueuedAnywhere toSc)
+  -- `ReplyRecv` does not run the re-fault yet: its answer waits for the refill,
+  -- and the client runs the moment the refill lands, so no thread halts or
+  -- sticks in between.
+  match SeLe4n.Testing.replyRecvAsCurrent toEp toServer toReply IpcMessage.empty false c0 st with
+  | .error e => assertBool s!"the server's ReplyRecv: {repr e}" false
+  | .ok ((), sQ) =>
+      assertBool "a ReplyRecv restart answers the client's fault without re-faulting it"
+        (!toFaulted sQ)
+      let sQt := (perCoreTimerTickTimeoutStep harnessLabelingContext sQ 0).1
+      -- The reply-receive path queues the restarted client; the scheduler does
+      -- not pick it while its context has no budget, so it is not run.
+      assertBool "…the client is not run before its refill"
+        (sQ.scheduler.currentOnCore c0 != some toClient &&
+          sQt.scheduler.currentOnCore c0 != some toClient &&
+          (toScOf sQt).any (·.budgetRemaining.word == 0))
+      assertBool "…and its context waits on the release queue"
+        (sQ.releaseQueuedAnywhere toSc)
+      let (sQ2, _) := toTickUntilReleased 30 sQ
+      let sQ3 := (perCoreTimerTickTimeoutStep harnessLabelingContext sQ2 0).1
+      assertBool "…and the tick that drains its refill runs it"
+        (!toFaulted sQ3 && (sQ2.scheduler.currentOnCore c0 == some toClient ||
+          sQ3.scheduler.currentOnCore c0 == some toClient))
+
 private def runReplyDeletionLentChecks : IO Unit := do
   IO.println "--- §10 reply deletion: the lent context back first, then the caller Inactive ---"
   match dispatchSyscallAsCurrent toCallDecoded toClient c0 (toRunning true) with
@@ -3510,6 +3556,7 @@ def runFaultHandlingChecks : IO Unit := do
   runTimeoutRefillChecks
   runTimeoutConfigureChecks
   runTimeoutQueuedContextChecks
+  runReplyTimeoutRefaultChecks
   runReplyDeletionLentChecks
   runTraceFixtureCheck
   IO.println "===================================="

@@ -276,23 +276,12 @@ theorem enforcement_sufficiency_endpointReceive
     unification of one mapped page (seL4's Page_Unify_Instruction;
     capability-only, with no information-flow policy to consult because no
     data crosses a label boundary; WS-SX SX77.1 made it `vspaceFlush`).
-    WS-SM SM8.C expanded from 38 to 39 entries with the live declassification
-    entry point (declassifyObjectFromCore — **policy-gated**, and the only
-    policy-gated entry that may complete when `securityFlowsTo` says no: it
-    consults the configured `DeclassificationPolicy` after the ordinary flow
-    check refuses, and records the downgrade in the audit trail).
-    WS-SM SM8.E.3 expanded from 39 to 40 entries with the SM3 two-phase-locking
+    WS-SM SM8.E.3 added the SM3 two-phase-locking
     bracket (withLockSet — capability-only, an internal building block used
     under an already-capability-guarded context). SM8.B classified it in a
     separate per-core list and deferred the promotion here precisely so the
     canonical count moved exactly once, in the phase that owns the
-    reconciliation.
-    WS-SM SM9.C.8 expanded from 42 to 43 entries with the data-carrying
-    declassification (notificationSignalDeclassifiedCrossCoreDispatch —
-    **policy-gated**, and the second policy-gated entry that may complete when
-    `securityFlowsTo` says no; unlike its `declassifyObjectFromCore` sibling it
-    consults the declassification policy at *two* hops, so an authorized
-    signaller aimed at an unauthorized receiver is refused at the second). -/
+    reconciliation. -/
 noncomputable abbrev enforcementBoundaryExtended : List EnforcementClass := enforcementBoundary
 
 /-- V6-L/Z8-M/D2/D3/AC4-D (L-IF-3): Completeness assertion — `enforcementBoundaryExtended`
@@ -305,9 +294,7 @@ noncomputable abbrev enforcementBoundaryExtended : List EnforcementClass := enfo
     WS-ZA ZA5.4 part 14 removed the in-place retype's two entries
     (`lifecycleRetypeObject`, `lifecycleRevokeDeleteRetype`) with the retype.
 
-    WS-SM SM9.A.11 added the two audit-trail entries (`auditReadFromCore`,
-    `auditDrainVisiblePrefix`), both capability-only; WS-SM SM9.C.8 added the
-    data-carrying declassification, policy-gated; WS-RR RR8.16 (`v0.35.190`)
+    WS-RR RR8.16 (`v0.35.190`)
     added `cspaceRevokeCdt`, the CDT-traversing revocation, which WS-ZA ZA5.3
     part 8 (`v0.36.111`) removed with the general revocation it named; WS-BP BP7.1 (`v0.36.5`) added `untypedRetypeFromCap`,
     capability-only — the live `.untypedRetype` arm's transition, the untyped
@@ -571,23 +558,6 @@ theorem enforcementSoundness_endpointReplyRecvChecked
     | true => exact ⟨rfl, (Bool.and_eq_true _ _ ▸ h2).1⟩
 
 -- ============================================================================
--- WS-H10/A-39: Declassification enforcement
--- ============================================================================
-
-/-! ## WS-H10/A-39 — Declassification Operation
-
-Controlled information downgrade from a higher security domain to a lower one,
-gated by an explicit `DeclassificationPolicy`. The `declassify` operation
-transfers a value across a security boundary that the normal flow policy
-would deny, but only when the declassification policy explicitly authorizes
-the downgrade path.
-
-The operation is modeled as a state-transparent write: it stores an object
-at the target location (simulating the information transfer) after verifying
-authorization. The key security property is that declassification is observable
-ONLY to the authorized target domain — all other domains see no change. -/
-
--- ============================================================================
 -- WS-H10: Information-flow invariant bundle
 -- ============================================================================
 
@@ -798,13 +768,8 @@ gate fails closed, and whether any gate has a third behaviour beyond
 delegate-or-deny, had no theorem for a third of them.
 
 Per the implement-the-improvement rule the remedy is the theorems, not a smaller
-claim. With these eight and the three in
-`InformationFlow/Declassification.lean`, the families cover the
-policy-gated entries of `enforcementBoundary`. The declassification contributes
-three rather than two because its denial-preservation is stated at both levels:
-`declassifyObjectFromCore`, the name `enforcementBoundary` classifies (covering
-all three of its refusal modes — an idle core, an absent target, and a declined
-decision), and `authorizeDeclassificationOnCore`, the gate that entry wraps. -/
+claim. With these eight the families cover the policy-gated entries of
+`enforcementBoundary`. -/
 
 /-- WS-SM SM8.C: `endpointCallChecked` denied → no state change.
 

@@ -15,13 +15,13 @@ import SeLe4n.Kernel.Architecture.Invariant
 import SeLe4n.Kernel.InformationFlow.Projection
 import SeLe4n.Kernel.Architecture.SyscallReturn
 
-/-! # The signal arms keep the lenders' flow
+/-! # The signal arm keeps the lenders' flow
 
 WS-SX SX8.  seL4's `sendSignal`, flow-checked (the syscall's `.notificationSignal`
-arm) and declassifying (its `.declassifySignal` arm): the wake writes thread
+arm): the wake writes thread
 records, the notification and the woken thread's endpoint queue, and the
 donation to the woken thread binds a context without touching its stack head
-(`LendersFrame.maybeDonateSchedContext`).  Neither lends a frame.  The woken
+(`LendersFrame.maybeDonateSchedContext`).  It lends no frame.  The woken
 thread carries the notification's label (`notificationLabelsAgree`, carried by
 every entry), and the notification its context's (`bindingLabelsEqual`), so the
 lend is between equal labels; the premises are the store's invariant and that
@@ -47,7 +47,6 @@ theorem notificationSignalBoundCrossCoreDispatchChecked (ctx : LabelingContext)
 end LendersStep
 
 namespace LendersFrame
-
 
 end LendersFrame
 

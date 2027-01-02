@@ -466,23 +466,31 @@ fault** (`cancelReceiveBusyReply_cases_of_fault`): nothing, a reply holder's
 cancel, or a reply-receive's after-reply stop where the fault fires
 (`ReplyRecvAfterReplyEntry.fault_stop`): the state handed in, the state the
 signal arm's reply left, or the nothing-received state after the reply step,
-each a chain of frames (WS-SX SX36.1). -/
-theorem QueueLabelsFrame.cancelReceiveBusyReply (ctx : LabelingContext) (e : CoreId)
+each a chain of frames (WS-SX SX36.1), save the signal arm's reply, whose timeout
+tail may block the answered thread at its timeout handler's endpoint's label
+(WS-SX SX69.2). -/
+theorem QueueLabelsStage.cancelReceiveBusyReply_of_fault (ctx : LabelingContext) (e : CoreId)
     (st : SystemState) (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)
     (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique) {ke : KernelError} {t : SeLe4n.ThreadId}
     {f : Fault} (hCur : st.scheduler.currentOnCore e = some t)
     (hE : syscallEntryChecked ctx SeLe4n.arm64DefaultLayout e 32 st = .error ke)
     (hF : Platform.FFI.syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout st
       (_root_.SeLe4n.Kernel.cancelReceiveBusyReply ctx e st) t ke = some f) :
-    QueueLabelsFrame st (_root_.SeLe4n.Kernel.cancelReceiveBusyReply ctx e st) := by
+    QueueLabelsStage ctx st (_root_.SeLe4n.Kernel.cancelReceiveBusyReply ctx e st) ∧
+      (_root_.SeLe4n.Kernel.cancelReceiveBusyReply ctx e st).objects.invExt ∧
+      (endpointWaitersLabelsEqual ctx st →
+        endpointWaitersLabelsEqual ctx (_root_.SeLe4n.Kernel.cancelReceiveBusyReply ctx e st)) := by
+  have ofF : ∀ {x}, QueueLabelsFrame st x → QueueLabelsStage ctx st x ∧ x.objects.invExt ∧
+      (endpointWaitersLabelsEqual ctx st → endpointWaitersLabelsEqual ctx x) :=
+    fun F => ⟨F.stage, F.invExt, F.waiters⟩
   rcases cancelReceiveBusyReply_cases_of_fault hInv hCur hE hF with hE' | ⟨_, holder, -, -, hE'⟩ | hB
-  · rw [hE']; exact QueueLabelsFrame.refl hInv
-  · rw [hE']; exact QueueLabelsFrame.cancelReplyHolder st holder hInv hRings
+  · rw [hE']; exact ofF (QueueLabelsFrame.refl hInv)
+  · rw [hE']; exact ofF (QueueLabelsFrame.cancelReplyHolder st holder hInv hRings)
   rcases hB.fault_stop hInv hCur hE hF with hS | ⟨prev, mi, regs, msg, grant, st1, hRep,
       hS⟩ | ⟨rid, prev, label, msg, grant, st1, popped, st1p, sgi, ret?, xs, hRep, hPop, hX, hS⟩ <;>
     rw [hS]
-  · exact QueueLabelsFrame.refl hInv
-  · exact QueueLabelsFrame.replyTransferOnCoreChecked hInv hR hD hRep
+  · exact ofF (QueueLabelsFrame.refl hInv)
+  · exact QueueLabelsStage.replyTransferOnCoreChecked hInv hR hD hRings hRep
   have F1 : QueueLabelsFrame st st1 := (QueueLabelsFrame.endpointReplyOnCore (replier := t)
     (target := prev) (msg := replyRecvLegMessage (replyRecvCallerFaultAnswer? st prev label msg) msg)
     (c := e) hInv hR).of_fst_eq hRep
@@ -504,7 +512,7 @@ theorem QueueLabelsFrame.cancelReceiveBusyReply (ctx : LabelingContext) (e : Cor
     | some o => exact QueueLabelsFrame.faultReplyApplyOnCore st1p prev o F3.invExt hR3
   have hR4 := ((replyRecvAnswerCaller_runQueueLinkStage
     (replyRecvCallerFaultAnswer? st prev label msg) st1p prev xs.capInfo) F3.invExt hR3).2
-  exact F4.trans (.of_frame (RecordsFrame.replyRecvNothingReceived e ret? _ F4.invExt hR4))
+  exact ofF (F4.trans (.of_frame (RecordsFrame.replyRecvNothingReceived e ret? _ F4.invExt hR4)))
 
 /-- **A refused reply-receive's legs are frames** (WS-SX SX34): every leg whose
 state it reports is a frame -- a refused receive leg reports the state the
@@ -655,8 +663,8 @@ theorem QueueLabelsStage.cancelReceiveBusyReply (ctx : LabelingContext) (e : Cor
         decoded tid e rid prevCaller replyBadge replyGrant st with hE | ⟨st1, hRep, hE⟩ | hE
     · rw [hE]; exact ⟨QueueLabelsStage.refl _, hInv⟩
     · rw [hE]
-      have F := QueueLabelsFrame.replyTransferOnCoreChecked hInv hR hD hRep
-      exact ⟨F.stage, F.invExt⟩
+      have F := QueueLabelsStage.replyTransferOnCoreChecked hInv hR hD hRings hRep
+      exact ⟨F.1, F.2.1⟩
     · rw [hE]; exact QueueLabelsStage.replyRecvTransferThenStoppedState hInv hR hD
 
 /-- **The checked syscall entry keeps the endpoint waiters' labels**: the

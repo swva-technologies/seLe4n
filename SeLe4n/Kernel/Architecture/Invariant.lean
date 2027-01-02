@@ -420,8 +420,8 @@ private theorem advanceTimerState_preserves_vspaceInvariantBundle
     (ticks : UInt64) (st : SystemState)
     (hInv : vspaceInvariantBundle st) :
     vspaceInvariantBundle (advanceTimerState ticks st) := by
-  rcases hInv with ⟨hUniq, hNonOverlap, hConsist, hWx, hBound, hCrossAsid, hCanonical⟩
-  exact ⟨by exact hUniq, by exact hNonOverlap, by exact hConsist, by exact hWx, by exact hBound, by exact hCrossAsid, by exact hCanonical⟩
+  rcases hInv with ⟨hUniq, hNonOverlap, hConsist, hBound, hCrossAsid, hCanonical⟩
+  exact ⟨by exact hUniq, by exact hNonOverlap, by exact hConsist, by exact hBound, by exact hCrossAsid, by exact hCanonical⟩
 
 /-- WS-E3/H-07: Register writes preserve VSpace invariant bundle.
 Register-only state changes do not affect the object store or ASID table. -/
@@ -429,8 +429,8 @@ private theorem writeRegisterState_preserves_vspaceInvariantBundle
     (reg : SeLe4n.RegName) (value : UInt64) (st : SystemState)
     (hInv : vspaceInvariantBundle st) :
     vspaceInvariantBundle (writeRegisterState reg value st) := by
-  rcases hInv with ⟨hUniq, hNonOverlap, hConsist, hWx, hBound, hCrossAsid, hCanonical⟩
-  exact ⟨by exact hUniq, by exact hNonOverlap, by exact hConsist, by exact hWx, by exact hBound, by exact hCrossAsid, by exact hCanonical⟩
+  rcases hInv with ⟨hUniq, hNonOverlap, hConsist, hBound, hCrossAsid, hCanonical⟩
+  exact ⟨by exact hUniq, by exact hNonOverlap, by exact hConsist, by exact hBound, by exact hCrossAsid, by exact hCanonical⟩
 
 -- ============================================================================
 -- X1-F/G: Context-switch atomic operation preserves proofLayerInvariantBundle
@@ -443,8 +443,8 @@ private theorem contextSwitchState_preserves_vspaceInvariantBundle
     (newTid : SeLe4n.ThreadId) (newRegs : SeLe4n.RegisterFile) (st : SystemState)
     (hInv : vspaceInvariantBundle st) :
     vspaceInvariantBundle (contextSwitchState newTid newRegs st) := by
-  rcases hInv with ⟨hUniq, hNonOverlap, hConsist, hWx, hBound, hCrossAsid, hCanonical⟩
-  exact ⟨hUniq, hNonOverlap, hConsist, hWx, hBound, hCrossAsid, hCanonical⟩
+  rcases hInv with ⟨hUniq, hNonOverlap, hConsist, hBound, hCrossAsid, hCanonical⟩
+  exact ⟨hUniq, hNonOverlap, hConsist, hBound, hCrossAsid, hCanonical⟩
 
 /-- X1-G: Context-switch preserves `contextMatchesCurrent` when the loaded
     registers match the new thread's saved context.
@@ -857,22 +857,6 @@ private theorem ipcSchedulerCouplingInvariantBundle_setPerCoreTlb {st : SystemSt
     (h : ipcSchedulerCouplingInvariantBundle st) :
     ipcSchedulerCouplingInvariantBundle { st with perCoreTlb := t } :=
   ⟨coreIpcInvariantBundle_setPerCoreTlb h.1, h.2.1, h.2.2.1, h.2.2.2⟩
-
-/-! ### WS-SM SM8.C.8 — `proofLayerInvariantBundle` carriage across an audit-trail write
-
-The same five-lemma shape as the `perCoreTlb` layer above, and for the same
-reason: every conjunct transports, none reading the field written. -/
-
-/-! ### WS-SM SM9.B.3 — `proofLayerInvariantBundle` carriage across a refusal-ledger write
-
-The same five-lemma shape again, for the same three conjuncts that do not
-transport definitionally.  What is *different* here is the conclusion's shape:
-the refusal ledger is bounded by its **type** — a `Vector` ring and two `Fin`
-counters — so no bundle conjunct reads it and there is no sixteenth-style
-obligation for the writer to discharge.  The carriage is therefore
-**unconditional**, and that is the whole content of "the ledger needed no
-seventeenth conjunct": not merely that none was added, but that a writer owes
-nothing to the fifteen that were already there. -/
 
 /-- **WS-SM SM7.F.5**: `proofLayerInvariantBundle` carriage across a write to
 `perCoreTlb`.

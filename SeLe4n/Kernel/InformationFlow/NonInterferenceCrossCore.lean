@@ -50,8 +50,8 @@ that transition's `*_confinedToCores` theorem from the production
 `SeLe4n.Kernel.SlotConfinement` modules: a write set computed from the
 pre-state, proved sound (every core outside it is untouched), never tight.
 The live arms' statements come first, in the order of the confinement
-modules; §6 holds the below-API instantiations, §6b the data-carrying
-declassification, §7 the coverage data.
+modules; §6 holds the below-API instantiations, §6b the live signal's
+write set, §7 the coverage data.
 -/
 
 namespace SeLe4n.Kernel
@@ -921,32 +921,17 @@ theorem wakeThread_crossCoreNonInterference_of_visible_thread (ctx : LabelingCon
     (wakeThread_confinedToCores st tid executingCore) hShared
 
 -- ============================================================================
--- §6b WS-SM SM9.C.5 / SM9.C.6 — the data-carrying declassification
+-- §6b The live signal's write set
 -- ============================================================================
 
-/-! ## The authorized effect footprint, and what it does **not** say
+/-! ## What the write set does **not** say
 
-WS-SM SM9.C is the tree's first deliberately *visible* flow: every other
-transition in this module is proven invisible to observers, and this one is
-proven to make a difference the observer may see — bounded, and recorded.
-
-That changes what a bound has to be. For an invisible transition a write set is
-a *safety* statement ("nothing outside this moved"). Here it is that **and** a
-scope statement: it says which parts of the state the syscall is permitted to
-change, so an auditor can check that a downgrade the policy authorized landed
-where the policy expected it to land and nowhere else.
-
-The distinction the sub-phase turns on, and the one
-`footprint_receiver_at_notification_label` below makes a theorem rather than a
-remark: **naming a sink in the footprint says where writes land, not that they
-are permitted.** The footprint is computed from the *state* — which
-notification, which receiver, which home core — and consults no policy at all.
-The caller's hop is a separate policy decision, and the receiver is admissible
-for a reason outside the footprint: the two-way wait and bind gates and the
-boot's label check put only threads of the notification's own label there.
-Conflating the two would be exactly the SM6.B badge-leak class one abstraction
-up: "the delivery targets this TCB" read as "the delivery to this TCB is
-allowed". -/
+**Naming a core in the write set says where writes land, not that they are
+permitted.**  It is computed from the *state* (which notification, which
+receiver, which home core) and consults no policy.  The caller's hop is a
+separate flow check, and the receiver is admissible for a reason outside the
+write set: the two-way wait and bind gates and the boot's label check put only
+threads of the notification's own label there. -/
 
 /-- WS-SX SX8.2 (**the live `.notificationSignal` arm**): seL4-MCS `sendSignal`
 (`sendSignalOnCore`) writes no core outside its write set: the wake's

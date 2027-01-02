@@ -245,6 +245,20 @@ inductive FaultDisposition where
       was descheduled and marked `.Inactive`, fail-closed. -/
   | suspended
 
+/-- WS-RR RR4.12: what a cross-core fault delivery produces alongside the
+post-state — the disposition, and the optional SGI the runtime must fire once
+the state is committed (the handler's home core, when the handler was woken on
+a core other than the faulting one). -/
+structure FaultDeliveryResult where
+  /-- Delivered to a handler endpoint, or suspended fail-closed. -/
+  disposition : FaultDisposition
+  /-- The cross-core poke to fire after the commit, if any.  `none` on the
+      suspend path: a thread that was descheduled on the core it faulted on
+      needs no remote core told about it, and the executing core's own
+      rescheduling is the trap path's business — exactly the posture the
+      `.call` chain takes for its blocked caller. -/
+  sgi : Option (Concurrency.CoreId × Concurrency.SgiKind) := none
+
 /-- WS-RR RR4: record the fault a thread is blocked on — seL4's
 `tptr->tcbFault = current_fault`, set before the fault IPC is sent so the
 reply that answers it can find it.  Total: a non-TCB target is unchanged.

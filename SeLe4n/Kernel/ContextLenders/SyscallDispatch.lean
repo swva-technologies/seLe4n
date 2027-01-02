@@ -14,8 +14,7 @@ import SeLe4n.Kernel.ContextLenders.Capability
 WS-SX SX8.  The twin of `dispatchWithCapChecked_recordsStage`
 (`KernelRecords/Dispatch.lean`) for `lendingLabelsEqual`, over every arm the
 capability dispatch routes past the capability-only table: the IPC arms, the
-signal and wait, the audit read and drain, the declassifications, and the
-capability writes the dispatch runs itself.
+signal and wait, and the capability writes the dispatch runs itself.
 
 **The premise pack** (`LendersDispatchPremises`): the reachable bundle at the
 dispatcher's state, and the chain facts each lending step reads at the state it
@@ -30,10 +29,9 @@ the dispatch checks and the waiters it is handed (`endpointWaitersLabelsEqual`
 at the dispatcher's state, SX11): the `Call`'s lend from the waiters' receivers
 and the caller's gate, the receive take and the reply-receive's from the
 receive gate and the dequeued caller's wait, `SchedContext_Bind` from its label
-gate (`schedContextBindLabelGate`), and the signals' lends (plain and
-declassified) from the woken thread's notification label
-(`notificationLabelsAgree`) and the notification's context label
-(`bindingLabelsEqual`).
+gate (`schedContextBindLabelGate`), and the signal's lend from the woken
+thread's notification label (`notificationLabelsAgree`) and the notification's
+context label (`bindingLabelsEqual`).
 -/
 
 namespace SeLe4n.Kernel
@@ -82,8 +80,8 @@ theorem clearStashStage_lendersStage {ctx : LabelingContext} {st s st' : SystemS
     exact (hS.trans F.stage).trans (hStage _ F.invExt)
 
 /-- **Every arm `dispatchWithCapChecked` routes past the capability-only table
-carries the lenders' flow**: the IPC arms, the signal and the wait, the audit
-read and drain, the declassifications, and the capability writes.  The
+carries the lenders' flow**: the IPC arms, the signal and the wait, and
+the capability writes.  The
 capability-only table's arms are `hCapOnly`'s (`dispatchCapabilityOnly`).  The
 lends read the waiters at the dispatcher's state (`hW`). -/
 theorem dispatchWithCapChecked_lendersStage_of_capabilityOnly (ctx : LabelingContext)
@@ -151,7 +149,8 @@ theorem dispatchWithCapChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
   case reply.replyCap rid =>
     repeat' split at h
     all_goals first | (cases h; done) | skip
-    exact (LendersStep.replyTransferOnCoreChecked hInv hIpc.replyCallerLinkage.1 h).stage
+    exact (LendersStep.replyTransferOnCoreChecked hInv hIpc.replyCallerLinkage.1
+      P.reach.donationChainWellFormed h).stage
   case replyRecv.object epId =>
     split at h
     · cases h
@@ -169,7 +168,8 @@ theorem dispatchWithCapChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
     repeat' split at h
     -- WS-SX SX33: a refused reply runs the receive alone, as the skip does
     all_goals first | (cases h; done) | (exact receiveResolvedArm_lendersStage ctx decoded tid ec gate epId st st' hInv hRings hCaller hW hGate (P.receive epId hT) h) | skip
-    · exact (LendersStep.replyRecvCompletesSignalArm hInv hIpc.replyCallerLinkage.1 h).stage
+    · exact (LendersStep.replyRecvCompletesSignalArm hInv hIpc.replyCallerLinkage.1
+      P.reach.donationChainWellFormed h).stage
     rename_i hX
     cases h
     have hS := replyRecvTransferOnCore_lendersStage hInv P.reach.runQueueRefined hDq
@@ -253,9 +253,9 @@ end LendersFrame
 
 /-- **The checked syscall dispatch carries the lenders' flow**: the yield, the
 capability resolution (a read, so the arm runs on the dispatcher's state and
-reads its premises there), the routed arm, and the taint pass, which writes the
-taint words alone.  The premise pack is read at the gate the dispatcher builds
-from the caller's thread record, and the waiters at the dispatcher's state. -/
+reads its premises there) and the routed arm. The premise pack is read at the
+gate the dispatcher builds from the caller's thread record, and the waiters at
+the dispatcher's state. -/
 theorem dispatchSyscallChecked_lendersStage_of_capabilityOnly (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (ec : CoreId) (st st' : SystemState)
     (hInv : st.objects.invExt)

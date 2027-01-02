@@ -481,8 +481,8 @@ the `WS-HP HP7` banner in `IPC/CrossCore/EndpointReplyDispatchInvariant.lean`. -
 theorem faultReplyOnCore_preserves_donationChainWellFormed
     (replier faulted : SeLe4n.ThreadId) (mi : MessageInfo)
     (regs : Array SeLe4n.RegValue) (c : CoreId) (st : SystemState)
-    (hObjInv : st.objects.invExt) (hChain : donationChainWellFormed st) :
-    donationChainWellFormed (faultReplyOnCore replier faulted mi regs c st).1 := by
+    (hObjInv : st.objects.invExt) (hChain : donationChainWellFormed st) (keep : Bool := false) :
+    donationChainWellFormed (faultReplyOnCore replier faulted mi regs c st keep).1 := by
   unfold faultReplyOnCore
   cases hTcb : st.getTcb? faulted with
   | none => simpa only [hTcb] using hChain
@@ -491,10 +491,10 @@ theorem faultReplyOnCore_preserves_donationChainWellFormed
     | none => simpa only [hTcb, hFault] using hChain
     | some tf =>
       have hRepChain := endpointReplyCrossCoreDispatch_preserves_donationChainWellFormed
-        replier faulted IpcMessage.empty c st hObjInv hChain
+        replier faulted IpcMessage.empty c st hObjInv hChain keep
       have hRepObj := endpointReplyCrossCoreDispatch_preserves_objects_invExt replier
-        faulted IpcMessage.empty c st hObjInv
-      rcases hStep : endpointReplyCrossCoreDispatch replier faulted IpcMessage.empty c st
+        faulted IpcMessage.empty c st hObjInv keep
+      rcases hStep : endpointReplyCrossCoreDispatch replier faulted IpcMessage.empty c st keep
         with ⟨stR, res⟩
       rw [hStep] at hRepChain hRepObj
       simp only at hRepChain hRepObj
@@ -551,15 +551,15 @@ theorem replyTransferOnCore_preserves_donationChainWellFormed
     (replier callerTid : SeLe4n.ThreadId) (mi : MessageInfo)
     (regs : Array SeLe4n.RegValue) (msg : IpcMessage) (grant : Bool) (c : CoreId)
     (st st' : SystemState) (u : Unit)
-    (hObjInv : st.objects.invExt) (hChain : donationChainWellFormed st)
-    (hStep : replyTransferOnCore replier callerTid mi regs msg grant c st = .ok (u, st')) :
+    (hObjInv : st.objects.invExt) (hChain : donationChainWellFormed st) {keep : Bool}
+    (hStep : replyTransferOnCore replier callerTid mi regs msg grant c st keep = .ok (u, st')) :
     donationChainWellFormed st' := by
   unfold replyTransferOnCore at hStep
   by_cases hF : threadHasPendingFault st callerTid
   · rw [ite_eq_left hF] at hStep
     have hChainF := faultReplyOnCore_preserves_donationChainWellFormed replier callerTid
-      mi regs c st hObjInv hChain
-    rcases hFR : faultReplyOnCore replier callerTid mi regs c st with ⟨stF, resF⟩
+      mi regs c st hObjInv hChain keep
+    rcases hFR : faultReplyOnCore replier callerTid mi regs c st keep with ⟨stF, resF⟩
     rw [hFR] at hStep hChainF
     simp only at hChainF
     cases resF with
@@ -569,10 +569,10 @@ theorem replyTransferOnCore_preserves_donationChainWellFormed
         exact hStep.2 ▸ hChainF
   · rw [ite_eq_right hF] at hStep
     have hChainR := endpointReplyCrossCoreDispatch_preserves_donationChainWellFormed
-      replier callerTid msg c st hObjInv hChain
+      replier callerTid msg c st hObjInv hChain keep
     have hObjR := endpointReplyCrossCoreDispatch_preserves_objects_invExt replier callerTid
-      msg c st hObjInv
-    rcases hRD : endpointReplyCrossCoreDispatch replier callerTid msg c st with ⟨stR, resR⟩
+      msg c st hObjInv keep
+    rcases hRD : endpointReplyCrossCoreDispatch replier callerTid msg c st keep with ⟨stR, resR⟩
     rw [hRD] at hStep hChainR hObjR
     simp only at hChainR hObjR
     cases resR with
@@ -590,5 +590,34 @@ theorem replyTransferOnCore_preserves_donationChainWellFormed
             (donationChainWellFormed_of_frame (receiveTransferCaps_donationChainFrame hObjR hX)
               hChainR)
           exact stageDeliveredMessage_donationChainFrame stX callerTid summary.capInfo hObjX
+
+/-- **The checked reply leg keeps the donation chain**: past its flow gate it is
+the unchecked transfer (`replyDeliverOnCoreChecked_eq_unchecked_of_flow_allowed`),
+and a refused gate changes nothing. -/
+theorem replyDeliverOnCoreChecked_preserves_donationChainWellFormed {ctx : LabelingContext}
+    {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo}
+    {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool} {c : CoreId}
+    {st st' : SystemState} {keep : Bool}
+    (hObjInv : st.objects.invExt) (hChain : donationChainWellFormed st)
+    (hStep : replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st keep
+      = .ok ((), st')) :
+    donationChainWellFormed st' := by
+  by_cases hA : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf callerTid) = true
+  · rw [replyDeliverOnCoreChecked_eq_unchecked_of_flow_allowed ctx _ _ _ _ _ _ _ _ hA keep] at hStep
+    exact replyTransferOnCore_preserves_donationChainWellFormed _ _ _ _ _ _ _ _ _ _ hObjInv
+      hChain hStep
+  · unfold replyDeliverOnCoreChecked at hStep
+    split at hStep
+    · rename_i hF
+      have hChainF := faultReplyOnCore_preserves_donationChainWellFormed replier callerTid
+        mi regs c st hObjInv hChain keep
+      rcases hFR : faultReplyOnCore replier callerTid mi regs c st keep with ⟨stF, resF⟩
+      rw [hFR] at hStep hChainF
+      cases resF with
+      | error e => cases hStep
+      | ok _ => cases hStep; exact hChainF
+    · unfold endpointReplyCrossCoreDispatchChecked at hStep
+      simp only [hA, Bool.false_eq_true, ↓reduceIte] at hStep
+      cases hStep
 
 end SeLe4n.Kernel

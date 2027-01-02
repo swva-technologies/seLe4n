@@ -113,7 +113,7 @@ same cut, or the seam theorem does not elaborate).
 
 A carved object's cells move from the kernel's Lean heap into its untyped's
 memory, so a carve costs its region's bytes, as seL4's `Untyped_Retype` does,
-and the heap capacity check (`CarveRequest.heapAdmitted`) retires. Rows UC1–UC12
+and the heap capacity check (`CarveRequest.heapAdmitted`) retired at `v0.38.32` (UC11). Rows UC1–UC12
 and decisions D1–D8 (D1, D3, D4 and D7 decided; D2, D5, D6 and D8 default taken) are in
 [`UNTYPED_BACKED_CELLS_PLAN.md`](../planning/UNTYPED_BACKED_CELLS_PLAN.md). It
 owns the heap-capacity row of `docs/REGISTERED_DEBT.md` table C, which UC11
@@ -140,8 +140,8 @@ follows from them since `v0.37.229`. New code that creates an
 object owning a page, maps a page or records a store must give its arm's
 `PageStep`. UC8.2 to UC12 are scheduled right after WS-SX's SX53.3 and before SX53's
 authority-policy proofs (the owner's decision, 2026-12-06, D100 of the ABI
-fidelity plan): UC11's retirement of `heapAdmitted` closes the channel the shared
-heap's free bytes open between domains. The plan was refreshed, and the object
+fidelity plan): UC11's retirement of `heapAdmitted` (`v0.38.32`) closed the channel the shared
+heap's free bytes opened between domains, and CC-9 left the covert-channel inventory. The plan was refreshed, and the object
 sizes measured against seL4's, at `v0.37.202` (plan §6); each row re-measures its
 own cells and citations as it starts. UC1 (`v0.37.2`) measured every carve's cells and bytes (plan §5), added
 the VSpace-root and child-untyped carves and deletes, made the gate derive the
@@ -182,7 +182,7 @@ and the answer-first equality (SX31), the caller's
 answer in the reply step (SX32), a refused reply letting the receive run with the pop checked first (SX33), the refused receive's report and the wrappers carrying their callee's state (SX34), the capability install checked first with the generated C's bound (SX35), ReplyRecv's receive capability resolved after the reply with the passive server current until the scheduling point (SX36, D63), the donation push's linked-frame refusal proven unreachable by freshness (SX37, D65, D67), the after-reply route allocation-free with its QEMU scenarios and the passive server's (SX38, D66), the gate on state
 held across a write (SX39, D68), specifications never compiling (SX40, D69), the composed path's
 remaining QEMU scenarios (SX41), page-table teardown with its stale frame records proven dead (SX42, D71),
-per-frame W^X, sticky (SX43, D72),
+per-frame W^X, sticky (SX43, D72; removed at `v0.38.35`, as seL4),
 per-invocation rights as `Option AccessRight` (SX44), a call answered by
 nothing resuming at its `SVC` (SX45, D73), the dead and duplicate theorems
 deleted behind a liveness gate (SX46), the Tier 3 Lean snippets read by the
@@ -200,11 +200,10 @@ claims restated over their subject (SX56),
 the code map's
 `called` resolution matched to Lean's (SX57, D77), the prose naming deleted
 theorems rewritten (SX58), the
-largest transport families made generic (SX59), the Running state per core
-on the scheduler's and the IPC paths (SX60, SX61), the boot's bound
-scheduling contexts (SX62), a thread with no scheduling context
-unschedulable (every running thread bound SX63, placement SX64, selection
-SX65), the compound syscalls' invoke phase (NBSendRecv and NBSendWait SX66,
+largest transport families made generic (SX59), the boot's bound
+scheduling contexts (SX60), every running thread bound (SX61), the Running
+state per core on the scheduler's and the IPC paths (SX62, SX63), a thread
+with no scheduling context unschedulable (placement SX64, selection SX65), the compound syscalls' invoke phase (NBSendRecv and NBSendWait SX66,
 ReplyRecv SX67), SetTimeoutEndpoint and SetSchedParams (SX68), timeout
 faults (SX69), the full CNode invocation set (SX70–SX72), seL4's error codes
 in the label (SX73), seL4's remaining invocations (SX74–SX80),
@@ -1195,9 +1194,10 @@ below); before that nothing past the extent is Normal and cache maintenance
 there fails closed.  (2) **W^X at EL1**: the text `[_start, __text_end)`
 is read-only and executable, the read-only data read-only and never executable,
 and every writable page never executable.  The retired single Normal descriptor
-was writable and PXN-clear while `SCTLR_EL1.WXN` is set — which makes a writable
+was writable and PXN-clear while `SCTLR_EL1.WXN` was set — which makes a writable
 page execute-never — so the first fetch after `enable_mmu` would have faulted,
-invisible only because no image had run.  A new mapping picks one of
+invisible only because no image had run.  (Since `v0.38.35` WXN is clear, as
+seL4 leaves it; the descriptors alone keep the kernel W^X.)  A new mapping picks one of
 `BLOCK_KERNEL_TEXT` / `BLOCK_KERNEL_RODATA` / `BLOCK_NORMAL` by what it maps;
 `no_page_is_writable_and_executable_and_the_text_executes` walks every page.
 (3) **The section boundaries are `link.ld`'s, assigned inside the sections they
@@ -1801,8 +1801,8 @@ reachable state held a frame and `.vspaceMap` succeeded on none** — the
 fail-closed cost, registered and closed by slice 2's live untyped carve (the
 next paragraph).  (4) **`decodeVSpaceMapArgsChecked`
 is retired** with the operand it bounded; the PA-width bound on the frame's
-`base` is `vspaceMapPageCheckedWithFlushFromState`'s, and W^X is refused at the
-decode (`PagePermissions.ofNat?`).  (5) **The retired reading lives in the
+`base` is `vspaceMapPageCheckedWithFlushFromState`'s (W^X was refused at the
+decode, `PagePermissions.ofNat?`, until `v0.38.35` removed it, as seL4).  (5) **The retired reading lives in the
 witness**: `tests/VSpaceCapabilityBindingSuite.lean` §5c drives a raw-address
 MR2 beside the live arm, and a frame held without address-space authority is
 still refused.

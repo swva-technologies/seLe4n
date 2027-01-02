@@ -289,10 +289,6 @@ noncomputable def projectKernelObject (ctx : LabelingContext) (observer : IfObse
                        -- are cleared, as a CNode's are: the tree they encode is
                        -- not projected.  The space capabilities stay visible.
                        spaceLinks := ⟨WordArray.zeros 40 (SeLe4n.WordArray.fits_of_lt (by decide)), WordArray.bytes_size_zeros _ _⟩,
-                       -- WS-ZA ZA5.11: the taint words are provenance about
-                       -- the content the thread holds, recorded for the
-                       -- downgrade detector, not observable state — erased as
-                       -- the table they mirror is never projected.
                        -- WS-ZA ZA6.6: the yield link (seL4-MCS's `tcbYieldTo`)
                        -- names the context the thread yielded to, whatever its
                        -- domain; erased as the binding codes are, and the

@@ -526,7 +526,7 @@ theorem crossSubsystemInvariant_composition_gap_documented
     v0.34.109).  Sixteen of `SystemState`'s twenty-seven fields were listed
     here; the other eleven — `scThreadIndex`, the two lock words, the TLB
     shootdown and per-core TLB/I-cache state, the pending I-cache maintenance,
-    and the four declassification ledgers — had no constructor, so
+    and four ledgers since removed — had no constructor, so
     `preservesFieldsOutside` could not even *state* a write to them: an
     operation that wrote `scThreadIndex` (the receive path's donation return
     did, until WS-ZA ZA5.2 retired that index for the context's own

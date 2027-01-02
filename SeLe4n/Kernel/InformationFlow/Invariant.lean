@@ -19,5 +19,5 @@ Decomposed into:
 - **Operations**: Per-operation NI proofs (service, enforcement bridges,
   scheduler compound, VSpace, CSpace CRUD, IPC endpoint operations).
 - **Composition**: NonInterferenceStep inductive bundle (30+ operations),
-  step/trace composition, declassification, preservesLowEquivalence.
+  step/trace composition, preservesLowEquivalence.
 -/

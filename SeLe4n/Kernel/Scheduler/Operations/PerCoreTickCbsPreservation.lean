@@ -483,8 +483,8 @@ theorem timerTickOnCore_of_current {P : SystemState → Prop} (st : SystemState)
       (timerTickOnCorePrepared st c).scheduler.currentOnCore c = some tid →
       timerTickBudgetOnCore (timerTickOnCorePrepared st c) c tid tcb hTcb = (st3, b) → P st3) :
     P (timerTickOnCore st c) := by
-  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, hb, h⟩ |
-      ⟨tid, tcb, hTcb, st3, hCur, hb, h⟩ <;> rw [h]
+  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, _, hb, h⟩ |
+      ⟨tid, tcb, hTcb, st3, hCur, _, hb, h⟩ <;> rw [h]
   · exact rescheduleIfPendingOnCore_of _ c hPrep (hR _ hPrep)
   · exact rescheduleIfPendingOnCore_of _ c hPrep (hR _ hPrep)
   · exact hS _ (hB tid tcb hTcb st3 true hCur hb)
@@ -744,8 +744,13 @@ theorem drainDueOnCore_establishes (c : CoreId) (now : UInt64) :
             rw [List.filter_cons, ite_eq_left (by simpa using hle), List.length_cons] at hD
             show (es.filter fun e => decide (e.2 ≤ now)).length ≤ f
             omega
+          have hq : (processOneReplenishmentOnCore st c e0.1 now).releaseQueuedOn c e0.1 = true :=
+            ((hR1 c).queued e0.1).mpr (by
+              show e0.1 ∈ (SchedulerState.replenishQueueOnCore _ c).entries.map Prod.fst
+              rw [hQ1, hE]; exact List.mem_cons_self ..)
           rw [SystemState.releasePlace_replenishQueueOnCore_self hfree
-            (hc.ne_zero e0.1 (by rw [hIds]; exact List.mem_cons_self ..)), hQ1]
+            (hc.ne_zero e0.1 (by rw [hIds]; exact List.mem_cons_self ..)),
+            SystemState.releaseDropped_of_queued hq, hQ1]
           have hGt := processOneReplenishmentOnCore_releaseKeyOf_gt st c e0.1 now hI
           cases hk : (processOneReplenishmentOnCore st c e0.1 now).releaseKeyOf e0.1 with
           | none =>

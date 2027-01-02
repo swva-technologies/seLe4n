@@ -13,8 +13,8 @@ import SeLe4n.Model.State
 # Invariants that read only what a step keeps
 
 WS-SX SX59 (decision D74).  A step's frame is a relation `R pre post`
-between the state before and the state after: the store agrees off the taint
-words, off the run-queue links, on every object the IPC bundle reads, and so on.
+between the state before and the state after: the store agrees off the
+run-queue links, on every object the IPC bundle reads, and so on.
 An invariant **reads only** what `R` keeps when it holds on every `post` that
 `R` relates to a `pre` where it held (`ReadsOnly R inv`).
 

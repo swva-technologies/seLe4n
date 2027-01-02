@@ -25,15 +25,12 @@ save, or the other core's next restore, lose that write.
   and notification arms (`*Arm_savedRegsWrittenFree`); the CSpace mint, copy
   and move, which write CNodes, a thread's space slots and the derivation tree
   (`cspaceMintWithCdt_savedRegsKept`, `cspaceCopy_savedRegsKept`,
-  `cspaceMove_savedRegsKept`); the registry, the declassification and the
-  audit read and drain, which write an endpoint's service record, the audit
-  trail and the caller's return frame.
+  `cspaceMove_savedRegsKept`).
 * **The yield** writes the caller alone: its charge writes a time slice, a
   scheduling context, the release queue, run-queue links and flags and moves
   no current thread, so the scheduling point saves the caller
   (`yieldOnCore_savedRegsWrittenFree`).
-* **The taint pass** writes taint words alone
-  (`savedRegsKeptExcept.of_objectsAgreeOffTaint`).
+
 * **The ABI dispatch** spills the arguments into the caller, then runs the
   checked entry, whose premises the register-only spill keeps, or delivers a
   capability fault to the handler endpoint's receive head, blocked at the
@@ -217,9 +214,8 @@ theorem offCoreFree_of_frame {e : CoreId} {a b : SystemState} {t : SeLe4n.Thread
 registers of no thread another core holds**: the capability-only arms by
 `dispatchCapabilityOnly_savedRegsKeptOffCore`; the IPC and notification arms
 write only threads blocked at the entry's start and the caller
-(`*Arm_savedRegsWrittenFree`); the CSpace, registry, declassification and
-audit arms write CNodes, the derivation tree, an endpoint's service record, the
-audit trail, and the caller's return frame. -/
+(`*Arm_savedRegsWrittenFree`); the CSpace arms write CNodes,
+the derivation tree and the caller's return frame. -/
 theorem dispatchWithCapChecked_savedRegsKeptOffCore {ctx : LabelingContext}
     {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {ec : CoreId} {gate : SyscallGate}
     {cap : Capability} {st st' : SystemState} (P : SyscallArmPremises st ec tid)
@@ -353,7 +349,7 @@ theorem dispatchWithCapChecked_savedRegsKeptOffCore {ctx : LabelingContext}
   case none.reply.replyCap rid =>
     repeat' split at h
     all_goals first | (cases h; done) | skip
-    exact hW (replyTransferOnCoreChecked_savedRegsWrittenFree P.dequeued hRT hBNR hInv h)
+    exact hW (replyTransferOnCoreChecked_savedRegsWrittenFree P.dequeued hRT hBNR hInv P.refined P.rings h)
   case none.cspaceMint.object cnodeId =>
     repeat' split at h
     all_goals first | (cases h; done) | skip
@@ -426,7 +422,7 @@ theorem dispatchWithCapChecked_savedRegsKeptOffCore {ctx : LabelingContext}
       -- caller's badge register.
       obtain ⟨st1, hR, hOr⟩ := replyRecvCompletesSignalArm_cases h
       have w1 := replyTransferOnCoreChecked_savedRegsWrittenFree (e := ec) P.dequeued hRT hBNR
-        hInv hR
+        hInv P.refined P.rings hR
       rcases hOr with rfl | ⟨st2, badge, _, _, hWt, _, rfl⟩
       · exact hW w1
       · have hI1 : st1.objects.invExt := (replyTransferOnCoreChecked_stepCovers ec hInv hR).2
@@ -553,13 +549,12 @@ theorem yieldOnCore_savedRegsWrittenFree {st st' : SystemState} {e : CoreId}
   cases ht
   exact offCoreFree_of_current hCur hU hN
 
-/-! ### The taint pass and the checked dispatch -/
+/-! ### The checked dispatch -/
 
 /-- WS-ZA ZA6.26: **the checked syscall dispatch writes the saved registers of no
 thread another core holds**: the yield writes the caller alone, the capability
-resolution is a read, every routed arm writes no other core's thread
-(`dispatchWithCapChecked_savedRegsKeptOffCore`), and the taint pass writes taint
-words alone.  The coverage frames are the dispatch's own
+resolution is a read, and every routed arm writes no other core's thread
+(`dispatchWithCapChecked_savedRegsKeptOffCore`).  The coverage frames are the dispatch's own
 (`dispatchSyscallChecked_stepCovers`, `dispatchWithCapChecked_stepCovers`). -/
 theorem dispatchSyscallChecked_savedRegsKeptOffCore {ctx : LabelingContext}
     {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {e : CoreId} {st st' : SystemState}
@@ -697,13 +692,6 @@ end registerWrite
 
 /-! ### The capability-fault delivery and the ABI dispatch -/
 
-/-- The fault record writes a thread's pending fault and its fault-send bit. -/
-theorem recordPendingFault_savedRegsKeptExcept (s : SystemState) (tid : SeLe4n.ThreadId)
-    (tf : ThreadFault) (hInv : s.objects.invExt) :
-    savedRegsKeptExcept (fun _ => False) s (recordPendingFault s tid tf) := by
-  unfold recordPendingFault
-  exact .updateTcb _ _ _ hInv fun _ => rfl
-
 /-- WS-ZA ZA6.26: **the fault delivery writes only the woken handler**: the
 suspend and the fault record write a thread's state and its pending fault, the
 fault's call writes no saved register (WS-SX SX45: a fault sender's `Inactive`
@@ -756,7 +744,7 @@ entry (`syscallEntryChecked_savedRegsKeptOffCore`, its premises carried across
 the spill, which writes registers alone), or on a refused capability the fault
 window's spill into the caller and the fault delivery, which writes only the
 handler endpoint's receive head, blocked at the entry's start
-(`faultDeliverOnCoreChecked_savedRegsWrittenFree`), or a refusal record, which
+(`faultDeliverOnCoreChecked_savedRegsWrittenFree`), or a refusal, which
 writes no object.  The coverage frames are the dispatch's own
 (`syscallDispatchFromAbi_stepCovers`, `syscallEntryChecked_stepCovers`).  An arm
 that wrote the saved registers of a thread current or resident on another core
@@ -846,7 +834,7 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
         · rw [h0]; exact ⟨.refl _, iW⟩
         · rw [h1]
           exact ⟨(replyTransferOnCoreChecked_savedRegsWrittenFree E1.dequeued hRT1 hBNR1 iW
-            hR).rebase hBase, replyTransferOnCoreChecked_objects_invExt iW hR⟩
+            E1.refined E1.rings hR).rebase hBase, replyTransferOnCoreChecked_objects_invExt iW hR⟩
         · rw [h2]
           obtain ⟨w, i⟩ := replyRecvTransferThenStoppedState_savedRegsWrittenFree E1.dequeued hRT1
             hBNR1 iW
@@ -891,7 +879,13 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
           hS⟩ | ⟨rid, prev, label, msg, grant, st1, popped, st1p, sgi, ret?, xs, hR, hPop, hX, hS⟩ <;>
         rw [hS]
       · exact hBack _ fun _ _ h => h
-      · exact hBack _ (replyTransferOnCoreChecked_endpoint_backward iW hR)
+      · -- WS-SX SX69.2: the reply's re-fault may change its handler's endpoint;
+        -- a receive head there waited at the entry's start all the same
+        intro ep t ht
+        exact hBase _ (offCoreFree_of_receiveHeadAfter E1.dequeued hRT1 hBNR1
+          (replyTransferOnCoreChecked_readyKeptStage E1.dequeued E1.rings hR iW E1.refined)
+          (replyTransferOnCoreChecked_preserves_waitRingsConsistent iW E1.refined E1.dequeued
+            E1.rings hR) ht)
       · exact hBack _ (replyRecvNothingReceivedAfterReply_endpoint_backward iW hR hPop hX)
     obtain ⟨w0, iR⟩ := hSC
     have w1 := (savedRegsWrittenFree.of_kept hW1 fun _ e => e ▸ hFr).trans w0

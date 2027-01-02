@@ -15,7 +15,7 @@ import SeLe4n.Kernel.ReplyRecvRefusalErrors
 
 WS-ZA ZA6.37.  The syscall entry's committed state is a records stage: the
 trap-frame save, the IPC-buffer words handed to the state, the argument spill,
-the checked entry (or the capability-fault delivery, or the refusal record),
+the checked entry (or the capability-fault delivery, or the refusal),
 the caller's return staging, the local scheduling point, the residency
 settlement and the ledger drains.  The dispatch reads its premises
 (`RecordsArmPremises`, the running caller `.ready` in IPC) off the state the
@@ -42,7 +42,9 @@ theorem RecordsArmPremises.of_objects_scheduler_eq {s s' : SystemState}
   have F := finalisingDeleteBundle.of_objects_scheduler_eq hO hS P.deletes.2
   refine ⟨⟨ipcReachable_of_bundle F ((ReachLinkFrame.of_objects_eq hO hS).preserves
     P.deletes.1.reachQueueInvariant), F⟩, fun t tcb ht hI => ?_,
-    P.ready.of_tables_eq hO hK⟩
+    P.ready.of_tables_eq hO hK,
+    SystemState.currentDequeuedUniqueExcept_of_eq (by rw [hS]) (fun c t => SystemState.runLinkOn_of_objects hO c t)
+      (SystemState.StateMono.of_objects hO) P.dequeued⟩
   rw [hG] at ht
   have Q := P.inactiveQuiescent t tcb ht hI
   exact ⟨fun x hx => Q.ready x (by rw [← hG]; exact hx),
@@ -88,12 +90,18 @@ theorem RecordsArmPremises.writeFfiRegistersToTcb {st : SystemState} (tid : SeLe
     RecordsArmPremises
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) := by
   have hInv := P.deletes.2.1.2.1
+  have hRf := P.deletes.1.runQueueRefined
   have F := finalisingDeleteBundle_writeFfiRegistersToTcb tid syscallNum x0 x1 x2 x3 x4 x5 x6
     P.deletes.2
+  have hW : SystemState.RunQueueStage st
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) := by
+    unfold Platform.FFI.writeFfiRegistersToTcb
+    exact SystemState.RunQueueStage.updateTcb _ _ (fun _ _ => rfl)
   unfold Platform.FFI.writeFfiRegistersToTcb at F ⊢
   refine ⟨⟨ipcReachable_of_bundle F ?_, F⟩,
     inactiveQuiescent_updateTcb hInv (fun _ => ⟨rfl, rfl, rfl, rfl⟩)
-      P.inactiveQuiescent, P.ready.updateTcb _ _⟩
+      P.inactiveQuiescent, P.ready.updateTcb _ _,
+    hW.2.1 none hInv hRf (hW.1 hInv hRf).2 P.dequeued⟩
   refine ReachLinkFrame.preserves (st := st) ?_ P.deletes.1.reachQueueInvariant
   exact ReachLinkFrame.updateTcb st tid _ hInv fun _ => rfl
 
@@ -329,7 +337,7 @@ theorem replyRecvNothingReceivedAfterReply_facts
 
 /-- **The ABI dispatch keeps the records**: the argument spill (a register
 write, which keeps the premises), then the checked entry, a capability-fault
-delivery for the running caller, or a refusal record. -/
+delivery for the running caller, or a refusal. -/
 theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
     {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome}
@@ -386,7 +394,7 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
         rcases replyRecvAnsweringThenR_stoppedState_cases ctx (replyRecvReceiveEndpoint ctx gate tid)
             decoded' tid e rid prev badge grant _ with h0 | ⟨st1, hR, h1⟩ | h2
         · rw [h0]; exact .refl _
-        · rw [h1]; exact RecordsStage.replyTransferOnCoreChecked hR
+        · rw [h1]; exact RecordsStage.replyTransferOnCoreChecked P1.deletes.1 P1.dequeued hR
         · rw [h2]
           exact RecordsStage.replyRecvTransferThenStoppedState P1.deletes.1
     have hFF : ∀ f, Platform.FFI.syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
@@ -409,8 +417,9 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
             hX, hS⟩ <;>
           rw [hS]
         · exact hQH1
-        · exact (replyTransferOnCoreChecked_receiveLegFacts hInv1
-            hQH1 (hR1 e tid hCur1).ready hR).1
+        · exact (replyTransferOnCoreChecked_preserves_waitRingsConsistent hInv1
+            P1.deletes.1.runQueueRefined P1.dequeued P1.deletes.1.waitRingsConsistent
+            hR).queueHeadBlockedConsistent
         · exact (replyRecvNothingReceivedAfterReply_facts hInv1 hQH1
             (hR1 e tid hCur1) hR hPop hX).1
     generalize cancelReceiveBusyReply ctx e

@@ -1721,7 +1721,7 @@ refusal is read where it is, never rebuilt. -/
                 -- A fresh mapping: the frame's own refusals first, read before
                 -- any write and answered on the state the call was made in
                 -- (`vspaceMapOrRemapFromFrameCap_of_frameRefused`), so the
-                -- per-frame W^X refusal (WS-SX SX43) holds no state.
+                -- frame's rights and memory-type refusals hold no state.
                 match frameMappingAdmissible frameCap frame args.perms with
                 | .error e => .error (e, st)
                 | .ok () =>
@@ -2914,7 +2914,7 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Oper
                         frameCap frame rootId hRs (by
                           have hWin := hA
                           simp only [vspaceMapAdmittedAt, Bool.and_eq_true] at hWin
-                          simpa [hWin.1.1.1.1.1.1.1.1.1.1.1.2] using hC') hA]
+                          simpa [hWin.1.1.1.1.1.1.1.1.1.1.2] using hC') hA]
                   · intro _ e hE
                     simp only [dispatchInvocationBy, hTgt, hD, hX, hO, vspaceMapOrRemapFromFrameCap, hRs,
                       hLive', Bool.false_eq_true, ↓reduceIte, hFA, hC',

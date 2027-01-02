@@ -685,8 +685,10 @@ theorem migrateSchedContextReplenishment_refined {st : SystemState}
       rw [SchedulerState.setReplenishQueueOnCore_replenishQueueOnCore_self]
       show _ = (((if _ then _ else _) : SystemState).scheduler.replenishQueueOnCore c).entries
       split
-      · rw [SystemState.releaseInsertOn_replenishQueueOnCore_ne _ _ _ _ _ hcT,
-          SystemState.releaseRemoveOn_replenishQueueOnCore, ite_eq_left rfl]
+      · rename_i hq
+        rw [SystemState.releaseInsertOn_replenishQueueOnCore_ne _ _ _ _ _ hcT,
+          SystemState.releaseRemoveOn_replenishQueueOnCore, ite_eq_left rfl,
+          SystemState.releaseDropped_of_queued hq]
       · rename_i hq
         show List.filter _ _ = _
         rw [List.filter_eq_self]; intro e he

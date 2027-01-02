@@ -26,17 +26,6 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 
 namespace RecordsFrame
 
-/-- A scheduling context rewritten in place. -/
-theorem updateSchedContext (st : SystemState) (scId : SeLe4n.SchedContextId)
-    (f : SchedContext → SchedContext) (hInv : st.objects.invExt) :
-    RecordsFrame st (st.updateSchedContext scId f) := by
-  unfold SystemState.updateSchedContext
-  split
-  · rename_i sc h _
-    have hRaw := (SystemState.getSchedContext?_eq_some_iff st scId sc).mp h
-    exact rewriteObject _ hInv (by rw [hRaw]; rfl)
-  · exact refl hInv
-
 /-- The cancelled caller's head cut: a reply store, a context's head, the
 holder's binding owner and the key hook. -/
 theorem cutCancelledCallerHead (st : SystemState) (tcb : TCB) (hInv : st.objects.invExt) :

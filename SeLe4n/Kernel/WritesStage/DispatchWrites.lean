@@ -358,8 +358,6 @@ theorem dispatchWithCapChecked {ctx : LabelingContext} {decoded : SyscallDecodeR
          | exact (((replyRecvTransferOnCore badgeAny stageAny (by assumption)).trans
               (WritesStage.stageDeliveredMessage _ _ _ (fun _ _ _ _ _ _ => trivial))).mono (by decide))
          | exact ((of_pair (by assumption) notificationSignalBoundCrossCoreDispatchChecked).mono
-              (by decide))
-         | exact ((of_pair (by assumption) notificationSignalDeclassifiedCrossCoreDispatch).mono
               (by decide)))
       | exact (((of_ledger_eq (k := 0) (by ledger_close) (by ledger_close)).trans
           (receiveResolvedArm badgeAny stageAny h))).mono (by decide)

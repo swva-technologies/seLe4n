@@ -193,9 +193,10 @@ reschedule. -/
 example (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) (tcb : TCB) (st3 : SystemState)
     (hCur : (timerTickOnCorePrepared st c).scheduler.currentOnCore c = some tid)
     (hTcb : (timerTickOnCorePrepared st c).getTcb? tid = some tcb)
+    (hI : tcb.scBindingScCode ≠ (idleSchedContextId c).word)
     (hBud : timerTickBudgetOnCore (timerTickOnCorePrepared st c) c tid tcb hTcb = (st3, true)) :
     timerTickOnCore st c = scheduleEffectiveOnCoreState st3 c :=
-  timerTickOnCore_preempts_local st c tid tcb st3 hCur hTcb hBud
+  timerTickOnCore_preempts_local st c tid tcb st3 hCur hTcb hI hBud
 
 /-- SM5.D.6 (audit-pass-2): domain rotation is the separate atomic `scheduleDomainOnCore`
 (via `switchDomainOnCore`), NOT the tick — so a running thread never outlives its

@@ -118,8 +118,8 @@ structure SourceRef where
 inductive Status where
   /-- seL4's behaviour, through the operation named. -/
   | implemented (op : OperationId)
-  /-- Implemented, with a deliberate seLe4n hardening the note names (W^X,
-  memory-type refusals, flow gates); recorded as seLe4n behaviour. -/
+  /-- Implemented, with a deliberate seLe4n hardening the note names
+  (memory-type refusals, flow gates); recorded as seLe4n behaviour. -/
   | hardening (op : OperationId) (note : String)
   /-- Implemented with a deviation from seL4 that the named later WS-SX row
   removes; `minLength` is then seLe4n's word count where it differs. -/
@@ -302,8 +302,8 @@ def sel4LabelRowsCore : List LabelRow := [
   unitRow 8 "TCBSetSchedParams" (src "decodeSetSchedParams" "object/tcb.c" 1338) (obj .tcb)
     2 3 [truncatedMessage, invalidCapability, rangeError, illegalOperation] (.absent "SX68.2"),
   unitRow 9 "TCBSetTimeoutEndpoint" (src "decodeSetTimeoutEndpoint" "object/tcb.c" 1306) (obj .tcb)
-    0 1 [truncatedMessage, invalidCapability] (.deviation .tcbSetTimeoutEndpoint "SX69.2" none
-      "the handler takes seL4's timeout fault (endTimeslice, handleTimeout without donation); a reply to a thread whose refill is not ready waits for the refill instead of raising a timeout fault (doReplyTransfer's re-fault branch, SX69.2); the used-up context is queued for its refill at the tick, not at the reply, which no program can tell apart: the context runs nothing while its thread waits on the handler, the reply runs the thread at once when the refill is ready, and the one trace is a timer interrupt at the refill time"),
+    0 1 [truncatedMessage, invalidCapability] (.deviation .tcbSetTimeoutEndpoint "SX69.3" none
+      "the handler takes seL4's timeout fault (endTimeslice, handleTimeout without donation), and a Reply to a thread whose refill is not ready raises it again unless the answered fault was a timeout (doReplyTransfer's re-fault branch); a ReplyRecv answer to such a thread waits for the refill instead of raising the timeout fault (SX69.3): the thread is not run before the refill and runs when it lands; the used-up context is queued for its refill at the tick, not at the reply, which no program can tell apart: the context runs nothing while its thread waits on the handler, the reply runs the thread at once when the refill is ready, and the one trace is a timer interrupt at the refill time"),
   unitRow 10 "TCBSetIPCBuffer" (src "decodeSetIPCBuffer" "object/tcb.c" 1457) (obj .tcb)
     1 1 [truncatedMessage, alignmentError, illegalOperation, invalidCapability]
     (.implemented .tcbSetIPCBuffer),
@@ -417,7 +417,7 @@ def sel4LabelRowsArch : List LabelRow := [
     (obj .frame) 3 1
     [truncatedMessage, invalidCapability, failedLookup, alignmentError, invalidArgument, deleteFirst]
     (.hardening .vspaceMap
-      "W^X and memory-type refusals (writable and executable, device executable; per-frame sticky mode: a frame mapped writable is never mapped executable, nor one mapped executable writable, until retyped)"),
+      "memory-type refusals (a device frame mapped cacheable or executable, a RAM frame mapped uncacheable); a writable and executable map is admitted, as seL4 admits it"),
   unitRow 47 "ARMPageUnmap" (src "decodeARMFrameInvocation" "arch/arm/64/kernel/vspace.c" 1721)
     (obj .frame) 0 0 [] (.implemented .vspaceUnmap),
   unitRow 48 "ARMPageClean_Data" (src "decodeARMFrameInvocation" "arch/arm/64/kernel/vspace.c" 1725)

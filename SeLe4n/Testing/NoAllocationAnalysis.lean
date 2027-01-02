@@ -90,7 +90,7 @@ def ffiClass (n : Name) : Option (List SiteClass) :=
   | `SeLe4n.Platform.FFI.ffiFatalHaltAll
   | `SeLe4n.Platform.FFI.ffiLeaveRetiredTranslation
   | `SeLe4n.Platform.FFI.ffiFpLoadCommit | `SeLe4n.Platform.FFI.ffiFpStageContext
-  | `SeLe4n.Platform.FFI.ffiIcMaintenance | `SeLe4n.Platform.FFI.ffiKernelHeapFreeBytes
+  | `SeLe4n.Platform.FFI.ffiIcMaintenance
   | `SeLe4n.Platform.FFI.ffiPerCoreIrqCount | `SeLe4n.Platform.FFI.ffiPerCoreSgiCount
   | `SeLe4n.Platform.FFI.ffiPerCoreSyscallCount | `SeLe4n.Platform.FFI.ffiPerCoreTimerTickCount
   | `SeLe4n.Platform.FFI.ffiRestoreCommit | `SeLe4n.Platform.FFI.ffiRestoreStageContext

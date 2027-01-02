@@ -319,8 +319,6 @@ private def chain7VSpaceMultiAsidSharedPage : IO Unit := do
     (SeLe4n.Kernel.Architecture.vspaceLookupFull asid2 vaddr2 st10)
   expect "chain7: asid1 mapping is read-only" (asid1Perms = roPerms)
   expect "chain7: asid2 mapping is read-write" (asid2Perms = rwPerms)
-  expect "chain7: asid1 permissions remain W^X-compliant" asid1Perms.wxCompliant
-  expect "chain7: asid2 permissions remain W^X-compliant" asid2Perms.wxCompliant
   assertInvariants "chain7: multi-asid shared mapping semantics" st11
 
 private def chain8IpcInterleavedSendOrdering : IO Unit := do

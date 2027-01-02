@@ -723,8 +723,23 @@ VSpace root's object id on every binding (SD-056). -/
 private def witnessedCfgFor (lower upper : Nat) : SeLe4n.Platform.Boot.PlatformConfig :=
   { initialObjects := [witnessEntry lower, witnessEntry upper] }
 
+/-- An unbound, unconfigured scheduling context at `id`, for the boot to
+configure for the initial thread it starts on it (WS-SX SX60.1). -/
+private def initialContextEntry (id : Nat) : SeLe4n.Platform.Boot.ObjectEntry :=
+  { id := (.ofNat id), obj := .schedContext (SeLe4n.Kernel.SchedContext.empty (.ofNat id)),
+    hSlots := fun _ h => KernelObject.noConfusion h,
+    hMappings := fun _ h => KernelObject.noConfusion h }
+
+/-- The witnessed config with the simulation bindings' two initial contexts
+(`simInitialContexts`), so a binding boot starts both witnesses. -/
 private def witnessedCfg : SeLe4n.Platform.Boot.PlatformConfig :=
-  witnessedCfgFor SeLe4n.Kernel.harnessLowerWitnessIndex simUpperWitness
+  { initialObjects := (witnessedCfgFor SeLe4n.Kernel.harnessLowerWitnessIndex simUpperWitness).initialObjects ++
+      [initialContextEntry (SeLe4n.Kernel.simSeparationBoundary - 1),
+       initialContextEntry (SeLe4n.Kernel.simSeparationBoundary + 1)] }
+
+/-- The witnessed config's contexts are the simulation bindings' own. -/
+example : SeLe4n.Platform.Sim.simInitialContextIndices =
+    (SeLe4n.Kernel.simSeparationBoundary - 1, SeLe4n.Kernel.simSeparationBoundary + 1) := rfl
 
 /-- SD-040: `bootAndInitialiseFromPlatform` on a well-formed (witnessed)
     config installs the post-boot state into `kernelStateRef`. -/
@@ -1384,13 +1399,21 @@ private def bootRefusesUnequalBindingPairs : IO Unit := do
   | Except.error e =>
       failLine "boot_binding_free_unexpected_error" s!"the unbound objects should boot, got: {e}"
   | Except.ok st =>
+      -- WS-SX SX60.2: but each core's idle thread and its idle context, which
+      -- name each other.
+      let idlePair := fun (k : SeLe4n.ObjId) (tcbWord scWord : UInt32) =>
+        SeLe4n.Kernel.Concurrency.allCores.any fun c =>
+          (k == (SeLe4n.Kernel.idleThreadId c).toObjId &&
+            tcbWord == (SeLe4n.Kernel.idleSchedContextId c).word) ||
+          (k == (SeLe4n.Kernel.idleSchedContextId c).toObjId &&
+            scWord == SeLe4n.ThreadId.linkCode (some (SeLe4n.Kernel.idleThreadId c)))
       expect "boot_binding_free_installs_no_binding_word"
-        (st.objects.fold true fun acc _ o => acc && (match o with
-          | .tcb t => t.scBindingScCode == 0
-          | .schedContext c => c.boundThreadCode == 0
+        (st.objects.fold true fun acc k o => acc && (match o with
+          | .tcb t => t.scBindingScCode == 0 || idlePair k t.scBindingScCode 0
+          | .schedContext c => c.boundThreadCode == 0 || idlePair k 0 c.boundThreadCode
           | .notification n => n.schedContextCode == 0
           | _ => true))
-        "the installed state holds no binding word"
+        "the installed state holds no binding word but the idle pairs'"
 
 /-- SD-056 (PR #889 review round 5): **the declared witnesses are not the boot
 VSpace root's id, and the binding's core count is structural.**
@@ -1418,7 +1441,9 @@ private def sd056_witnesses_off_boot_root_and_structural_cores : IO Unit := do
     SeLe4n.Kernel.upperWitnessIndex SeLe4n.Platform.RPi5.rpi5UpperDomainBase
   let rpi5Cfg : SeLe4n.Platform.Boot.PlatformConfig :=
     { initialObjects :=
-        [witnessEntry SeLe4n.Platform.RPi5.rpi5LowerWitnessIndex, witnessEntry rpi5Upper],
+        [witnessEntry SeLe4n.Platform.RPi5.rpi5LowerWitnessIndex, witnessEntry rpi5Upper,
+         initialContextEntry SeLe4n.Platform.RPi5.rpi5RootTaskSchedContextIndex,
+         initialContextEntry SeLe4n.Platform.RPi5.rpi5UntrustedSchedContextIndex],
       bootVSpaceRoot := some SeLe4n.Platform.RPi5.rpi5BootVSpaceRootEntry }
   -- WS-SX SX5.1: the RPi5 binding builds the root task's IPC buffer
   -- (`PlatformBinding.rootServerFor`), so a config whose root thread has no
@@ -1530,7 +1555,9 @@ private def sd056_witnesses_off_boot_root_and_structural_cores : IO Unit := do
   -- id and the BCM2712's address width.
   let bare : SeLe4n.Platform.Boot.PlatformConfig :=
     { initialObjects :=
-        [witnessEntry SeLe4n.Platform.RPi5.rpi5LowerWitnessIndex, witnessEntry rpi5Upper],
+        [witnessEntry SeLe4n.Platform.RPi5.rpi5LowerWitnessIndex, witnessEntry rpi5Upper,
+         initialContextEntry SeLe4n.Platform.RPi5.rpi5RootTaskSchedContextIndex,
+         initialContextEntry SeLe4n.Platform.RPi5.rpi5UntrustedSchedContextIndex],
       machineConfig := SeLe4n.defaultMachineConfig, bootVSpaceRoot := none }
   -- WS-SX SX5.1: as above, the bare config's root thread cannot take the IPC
   -- buffer the binding builds, so it is refused; the binding's root and machine
@@ -1563,7 +1590,7 @@ private def sd056_witnesses_off_boot_root_and_structural_cores : IO Unit := do
     (bound.bootVSpaceRoot.isSome &&
      bound.machineConfig.physicalAddressWidth ==
        SeLe4n.Platform.RPi5.rpi5MachineConfig.physicalAddressWidth &&
-     bound.initialObjects.length == 2)
+     bound.initialObjects.length == bare.initialObjects.length)
     "bindPlatformConfig must keep the caller's objects and apply the binding's hardware fields"
   -- PR #892 review round 2: the caller's account selects among the binding's
   -- RAM variants and never becomes the machine configuration.  A bare account

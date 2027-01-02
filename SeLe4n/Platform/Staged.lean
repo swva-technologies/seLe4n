@@ -17,7 +17,7 @@ import SeLe4n.Kernel.Architecture.TimerModel
 -- AG6-C/AG6-D: the ARMv8 `VSpaceBackend` instance and its refinement proof,
 -- integrated into no execution path (`SELE4N_SPEC.md` §8.15.1, item 4:
 -- "test-anchored, not production-imported") and, until `v0.35.76`, in no
--- library root either -- built by `tests/WxDefenseSuite.lean` alone, which put
+-- library root either -- built by `tests/UserPageRightsSuite.lean` alone, which put
 -- it outside every Tier 1 census's environment.  Staged so that CI builds it on
 -- every PR and the censuses see it; §8.15.1's roadmap item 3 (the RPi5
 -- `VSpaceBackend` selection) is what would promote it.
@@ -754,6 +754,12 @@ import SeLe4n.Kernel.QueueLabels.SchedulingFrames
 import SeLe4n.Kernel.QueueLabels.Capability
 import SeLe4n.Kernel.QueueLabels.Dispatch
 import SeLe4n.Kernel.QueueLabels.Entry
+-- The EDF model: an abstract one-core model of
+-- EDF over the kernel's sporadic refills, its guarantee, and its refill steps
+-- shown equal to `SchedContext/Budget.lean`'s, proofs only.  No
+-- kernel module imports it; staged so the image closure takes none of it.
+import SeLe4n.Kernel.Scheduler.EdfModel.Theorems
+import SeLe4n.Kernel.Scheduler.EdfModel.Refinement
 -- WS-SM SM6.A: the cross-core-aware syscall dispatch entry —
 -- `syscallDispatchCrossCoreEntry` (`@[export lean_syscall_dispatch_cross_core]`).
 -- Runs the verified `syscallDispatchFromAbi` atomically via `modifyGetKernelState`,

@@ -1520,11 +1520,7 @@ theorem syscallEntryChecked_preserves_projection (ctx : LabelingContext) (observ
         split at hOk
         · exact absurd hOk (by simp)
         · next decoded _ =>
-          -- PR #873 round 6: the taint seam moved into `dispatchSyscallChecked`,
-          -- so the entry delegates and `hOk` IS the dispatch's own success.  The
-          -- seam is still projection-invisible
-          -- (`applySyscallTaint_preserves_projection`), which is what lets
-          -- `hDispatchProj` be discharged from a statement about the arm.
+          -- The entry delegates, so `hOk` IS the dispatch's own success.
           exact hDispatchProj decoded tid st' hOk
 
 /-- WS-J1-D (the `NonInterferenceStep` bridge, on the live entry): a refused
@@ -1638,10 +1634,6 @@ theorem syscallEntryChecked_error_perCore_NI (ctx : LabelingContext)
     lowEquivalent_smp ctx observer st st :=
   lowEquivalent_smp_of_projection_and_confinement_eq_atCore ctx observer rfl
     (observableSlotsConfinedToCore_refl st bootCoreId)
-
--- ============================================================================
--- §4b  WS-SM SM9.D.18 — the taint propagation carries the non-interference
--- ============================================================================
 
 /-- SM8.D.5 (**WS-LS LS2.1**: over the pair): **the 2PL-bracketed live syscall
 entry** — the shape SM3.C.9 installs at the `@[export]` bodies: take the
@@ -2063,14 +2055,9 @@ reshaping a production entry point to suit a staged module, and it would pin
 less, since a common prefix says nothing about what the entry does with its
 result.
 
-**WS-SM SM9.D.7 / PR #873 round 6.**  The equation used to spell the taint seam
-out here, because the seam sat at the entry.  It sits at the dispatcher now, so
-the entry *is* the dispatch at the entry's own state and the equation says exactly
-that — the `tid`, the `decoded` and the state the dispatch runs on, all three
-read off the helper's outputs.  Nothing was given up in the move: what the
-propagation is keyed on is pinned one layer down and over *every* caller of the
-dispatcher rather than over this entry alone, by
-`dispatchSyscallChecked_applies_taint_plan`.  A decode normalisation or a new
+The entry *is* the dispatch at the entry's own state, and the equation says
+exactly that — the `tid`, the `decoded` and the state the dispatch runs on, all
+three read off the helper's outputs.  A decode normalisation or a new
 validation step still stops this elaborating. -/
 theorem entryDecode_some_entry_dispatches (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (executingCore : CoreId) (regCount : Nat)
@@ -2549,11 +2536,11 @@ queued neighbours now holds the same lock, so the two are mutually excluded on
 the TCBs the splice writes rather than merely authorized.
 
 The cost is `permittedKinds` admitting `.endpoint` and `.notification` on those
-eleven arms — two kinds, fixed by `QueueOwner.lock_kind`, rather than the
-`.declassify` admit-everything shape — and it is the cheaper of the two options
-the domain's own entry costed: the alternative was to let the suspend name both
-neighbours' `tcbLock`s, which raises `maxLockSetSize` and so moves the WCRT
-ceiling (`admissibleCriticalSection`) for every syscall. -/
+eleven arms — two kinds, fixed by `QueueOwner.lock_kind`, rather than an
+admit-everything shape — and it is the cheaper of the two options the domain's
+own entry costed: the alternative was to let the suspend name both neighbours'
+`tcbLock`s, which raises `maxLockSetSize` and so moves the WCRT ceiling
+(`admissibleCriticalSection`) for every syscall. -/
 theorem queueOwnership_respected_by_tcbSetPriority (callerTid authorityTid : SeLe4n.ThreadId)
     (cnodeRootObjId : SeLe4n.ObjId) (neighbourTid : SeLe4n.ThreadId)
     (boundSchedContextId : Option SeLe4n.SchedContextId)
@@ -2820,12 +2807,10 @@ consult* rather than a sequencing intention recorded in prose.
 
 Every entry in `declaredFootprintUncoveredDomains` names a write the bracket does
 not order.  `objectStorePerKeyCommit` is the sharpest of them: the model commits
-`SystemState.objects` whole, and the taint lives in the objects' words, so two
-cores committing **disjoint** taint keys from their own pre-states would each
-write the whole store and the later commit would discard the other's
-provenance — a lost causal chain, which is the direction this subsystem must
-never err in.  The same is true of every other object field under
-`storeObject`, which is why the per-key realisation is a property of the
+`SystemState.objects` whole, so two cores committing **disjoint** keys from
+their own pre-states would each write the whole store and the later commit
+would discard the other's write, which is why the per-key realisation is a
+property of the
 *commit*: it lands in the commit-partitioning cut (SM10.1 / the
 `SMP_FINE_LOCK_MIGRATION_PLAN` Track D).
 
@@ -2853,8 +2838,8 @@ theorem fineLockDisciplineComplete_is_false : fineLockDisciplineComplete = false
   decide
 
 /-- SM8.D.5 (PR #873 round 6): **the interlock.**  The discipline is complete
-exactly when no domain is registered as uncovered — so a per-key taint store, a
-covering CNode write member and the scheduler-domain bracket are each a
+exactly when no domain is registered as uncovered — so a per-key object store,
+a covering CNode write member and the scheduler-domain bracket are each a
 *precondition* of relying on declared footprints, not work that may run
 alongside it. -/
 theorem fineLockDiscipline_requires_every_domain_covered :
@@ -3035,13 +3020,12 @@ theorem declaredLockSetForEntry_is_suspend_footprint (ctx : LabelingContext)
 -- §6  SM8.D — the phase's claims as data, each carrying its own proof
 -- ============================================================================
 --
--- The same device SM8.B gave the covert-channel inventory and SM8.C gave the
--- cross-core declassification rules: the sub-tasks are a finite enum, the claim
--- each one makes is a `Prop` computed from the id, and the evidence is a
--- dependently-typed function that must *inhabit* that `Prop`.  A claim whose
--- theorem is renamed fails to elaborate; a claim mapped to the wrong theorem
--- fails to typecheck; a sub-task added without evidence leaves the match
--- non-exhaustive.
+-- The same device SM8.B gave the covert-channel inventory: the sub-tasks are a
+-- finite enum, the claim each one makes is a `Prop` computed from the id, and
+-- the evidence is a dependently-typed function that must *inhabit* that `Prop`.
+-- A claim whose theorem is renamed fails to elaborate; a claim mapped to the
+-- wrong theorem fails to typecheck; a sub-task added without evidence leaves
+-- the match non-exhaustive.
 
 /-- SM8.D: the phase's claims.  Six ids for five sub-tasks — D.3 and D.5 each
 make two: D.3 refutes the model-level reading *and* bounds the timing one that

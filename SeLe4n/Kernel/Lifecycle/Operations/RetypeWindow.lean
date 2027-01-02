@@ -27,8 +27,7 @@ and `invokeUntyped`, which cannot fail.  The model splits it the same way:
 handed, in seL4's order — every slot of the window empty, then the region
 holding all `count` objects — and then the model's own checks of all `count`
 ids (the range holding enough free ids, then each of them), of the object
-store's capacity, of the VSpace roots' ASIDs and of the
-kernel heap; `untypedRetypeWindowWrites` is the carves, one
+store's capacity and of the VSpace roots' ASIDs; `untypedRetypeWindowWrites` is the carves, one
 `untypedRetypePerformAt` per object.  Each carve still reads its own admission
 (`untypedRetypeAdmittedAt`) before it writes; under the store's table
 invariants an admitted window admits every carve, each at a fresh id
@@ -199,13 +198,13 @@ refusal, the region holding all `count` objects from the rounded free index,
 the untyped lies in holding `count` free ids (`drawableObjIds`, its label's
 quota, which also bounds the object store: no store holds more objects than
 its free ids leave room for, `SystemState.idPoolsCounted`), every object id
-the window draws inside the physical address space, and the kernel heap for
-all of them (`heapOk`).  Both memory refusals answer the untyped's own bytes
-left (`untypedMemoryLeft`, seL4's `memoryLeft`), never the kernel heap's free
-bytes, which every security label shares.
+the window draws inside the physical address space.  The region refusal answers
+the untyped's own bytes left (`untypedMemoryLeft`, seL4's `memoryLeft`).
+WS-UC UC11: no kernel-heap capacity is asked; the untyped's region bounds every
+carve.
 `none` is an admitted window. -/
 noncomputable def untypedRetypeWindowRefusalWith (st : SystemState) (src dst : CSpaceAddr)
-    (ty : KernelObjectType) (size : Nat) (heapOk : Bool)
+    (ty : KernelObjectType) (size : Nat)
     (count : Nat) : Option KernelError :=
   match SystemState.lookupSlotCap st src with
   | none =>
@@ -232,12 +231,7 @@ noncomputable def untypedRetypeWindowRefusalWith (st : SystemState) (src dst : C
           else if drawableObjIds st.idPools untypedId < count then
             some .objectStoreCapacityExceeded
           else
-            match retypeWindowAddressRefusal st untypedId 0 count with
-            | some e => some e
-            | none =>
-              if !heapOk then
-                some (.untypedRegionExhausted (untypedMemoryLeftAt ut idx))
-              else none
+            retypeWindowAddressRefusal st untypedId 0 count
     | _ => some .invalidCapabilityZero
 
 /-- **`untypedRetypeWindowRefusalWith` with its loops counted in words**
@@ -245,7 +239,7 @@ noncomputable def untypedRetypeWindowRefusalWith (st : SystemState) (src dst : C
 count down, and the size is its word `s` and whether it fits one (`fits`), so
 no number is formed (`untypedRetypeWindowRefusalWithW_eq`). -/
 @[inline] def untypedRetypeWindowRefusalWithW (st : SystemState) (src dst : CSpaceAddr)
-    (ty : KernelObjectType) (fits : Bool) (s : UInt64) (heapOk : Bool)
+    (ty : KernelObjectType) (fits : Bool) (s : UInt64)
     (count : Nat) (countW : UInt64) : Option KernelError :=
   match SystemState.lookupSlotCap st src with
   | none =>
@@ -273,20 +267,15 @@ no number is formed (`untypedRetypeWindowRefusalWithW_eq`). -/
           else if drawableObjIds st.idPools untypedId < count then
             some .objectStoreCapacityExceeded
           else
-            match retypeWindowAddressRefusalW st untypedId 0 countW with
-            | some e => some e
-            | none =>
-              if !heapOk then
-                some (.untypedRegionExhausted (untypedMemoryLeftAt ut idx))
-              else none
+            retypeWindowAddressRefusalW st untypedId 0 countW
     | _ => some .invalidCapabilityZero
 
 theorem untypedRetypeWindowRefusalWithW_eq (st : SystemState) (src dst : CSpaceAddr)
-    (ty : KernelObjectType) (size : Nat) (fits : Bool) (s : UInt64) (heapOk : Bool) (count : Nat)
+    (ty : KernelObjectType) (size : Nat) (fits : Bool) (s : UInt64) (count : Nat)
     (hf : fits = decide (size < 2 ^ 64)) (hs : size < 2 ^ 64 → s = UInt64.ofNat size)
     (h : count < 2 ^ 64) :
-    untypedRetypeWindowRefusalWithW st src dst ty fits s heapOk count (UInt64.ofNat count) =
-      untypedRetypeWindowRefusalWith st src dst ty size heapOk count := by
+    untypedRetypeWindowRefusalWithW st src dst ty fits s count (UInt64.ofNat count) =
+      untypedRetypeWindowRefusalWith st src dst ty size count := by
   have hS : ∀ c s, retypeWindowSlotsRefusalW st c s 0 (UInt64.ofNat count) =
       retypeWindowSlotsRefusal st c s 0 count := fun c s =>
     retypeWindowSlotsRefusalW_eq st c s count 0 h
@@ -299,19 +288,16 @@ theorem untypedRetypeWindowRefusalWithW_eq (st : SystemState) (src dst : CSpaceA
   simp only [hS, hA, hC, allocSizeBelow_word ty size fits s hf hs, decide_eq_true_eq]
 
 /-- **Every refusal of a window of `count` objects `req` names**
-(`untypedRetypeWindowRefusalWith` at the request's kind and size, and its
-heap). -/
+(`untypedRetypeWindowRefusalWith` at the request's kind and size). -/
 noncomputable def untypedRetypeWindowRefusal (st : SystemState) (src dst : CSpaceAddr)
     (req : CarveRequest) (count : Nat) : Option KernelError :=
-  untypedRetypeWindowRefusalWith st src dst req.objectType req.size
-    (decide (req.windowHeapBytes count ≤ st.machine.kernelHeapFreeBytes.toNat)) count
+  untypedRetypeWindowRefusalWith st src dst req.objectType req.size count
 
 /-- `untypedRetypeWindowRefusal` read off the request's words. -/
 noncomputable def untypedRetypeWindowRefusalCode (st : SystemState) (src dst : CSpaceAddr)
     (k n count : Nat) : Option KernelError :=
   untypedRetypeWindowRefusalWith st src dst (CarveRequest.objectTypeW k)
-    (CarveRequest.sizeW k n)
-    (decide (CarveRequest.windowHeapBytesW k n count ≤ st.machine.kernelHeapFreeBytes.toNat)) count
+    (CarveRequest.sizeW k n) count
 
 theorem untypedRetypeWindowRefusalCode_eq (st : SystemState) (src dst : CSpaceAddr)
     (k n count : Nat) (dom : SeLe4n.DomainId)
@@ -320,69 +306,22 @@ theorem untypedRetypeWindowRefusalCode_eq (st : SystemState) (src dst : CSpaceAd
       untypedRetypeWindowRefusal st src dst (CarveRequest.ofWords k n dom core)
         count := by
   unfold untypedRetypeWindowRefusalCode untypedRetypeWindowRefusal
-  rw [CarveRequest.objectTypeW_eq k n dom core, CarveRequest.sizeW_eq k n dom core,
-    CarveRequest.windowHeapBytesW_eq k n count dom core]
+  rw [CarveRequest.objectTypeW_eq k n dom core, CarveRequest.sizeW_eq k n dom core]
 
 /-- **`untypedRetypeWindowRefusalCode` with its loops counted in words**
 (WS-UC UC7), at the count's word `countW`. -/
 @[inline] def untypedRetypeWindowRefusalCodeW (st : SystemState) (src dst : CSpaceAddr)
     (k n count : Nat) (countW : UInt64) : Option KernelError :=
   untypedRetypeWindowRefusalWithW st src dst (CarveRequest.objectTypeW k)
-    (CarveRequest.sizeFitsW k n) (CarveRequest.sizeWordW k n)
-    (CarveRequest.windowHeapFitsW k n count st.machine.kernelHeapFreeBytes) count
-    countW
+    (CarveRequest.sizeFitsW k n) (CarveRequest.sizeWordW k n) count countW
 
 theorem untypedRetypeWindowRefusalCodeW_eq (st : SystemState) (src dst : CSpaceAddr)
     (k n count : Nat) (h : count < 2 ^ 64) :
     untypedRetypeWindowRefusalCodeW st src dst k n count (UInt64.ofNat count) =
       untypedRetypeWindowRefusalCode st src dst k n count := by
   unfold untypedRetypeWindowRefusalCodeW
-  rw [CarveRequest.windowHeapFitsW_eq]
-  exact untypedRetypeWindowRefusalWithW_eq _ _ _ _ _ _ _ _ _ (CarveRequest.sizeFitsW_eq k n)
+  exact untypedRetypeWindowRefusalWithW_eq _ _ _ _ _ _ _ _ (CarveRequest.sizeFitsW_eq k n)
     CarveRequest.sizeWordW_eq_ofNat h
-
-/-- **A window's refusal reads the kernel heap's free bytes only through its
-admission bit** `heapOk`: two states that differ only in the heap's free bytes
-answer the same refusal for the same bit, so the count itself never reaches the
-caller.  What remains is the one bit, refused by the heap or not. -/
-theorem untypedRetypeWindowRefusalWith_heapFree (st : SystemState) (src dst : CSpaceAddr)
-    (ty : KernelObjectType) (size : Nat) (heapOk : Bool) (count : Nat) (free : UInt64) :
-    untypedRetypeWindowRefusalWith
-        { st with machine := { st.machine with kernelHeapFreeBytes := free } }
-        src dst ty size heapOk count =
-      untypedRetypeWindowRefusalWith st src dst ty size heapOk count := by
-  have hSlots : ∀ i k, retypeWindowSlotsRefusal
-      { st with machine := { st.machine with kernelHeapFreeBytes := free } } dst.cnode dst.slot i k =
-      retypeWindowSlotsRefusal st dst.cnode dst.slot i k := by
-    intro i k
-    induction k generalizing i with
-    | zero => rfl
-    | succ k ih => simp only [retypeWindowSlotsRefusal, ih]; rfl
-  have hAddr : ∀ untypedId i k, retypeWindowAddressRefusal
-      { st with machine := { st.machine with kernelHeapFreeBytes := free } } untypedId i k =
-      retypeWindowAddressRefusal st untypedId i k := by
-    intro untypedId i k
-    induction k generalizing i with
-    | zero => rfl
-    | succ k ih => simp only [retypeWindowAddressRefusal, ih]; rfl
-  unfold untypedRetypeWindowRefusalWith
-  simp only [hSlots, hAddr]
-  rfl
-
-/-- **Two windows that differ only in the heap's free bytes are refused alike
-whenever the heap answers both the same** — in particular whenever the heap
-refuses both: the heap refusal's payload is the untyped's own bytes left
-(`untypedMemoryLeft`) in both. -/
-theorem untypedRetypeWindowRefusal_heapFree (st : SystemState) (src dst : CSpaceAddr)
-    (req : CarveRequest) (count : Nat) (free : UInt64)
-    (hBit : decide (req.windowHeapBytes count ≤ free.toNat) =
-        decide (req.windowHeapBytes count ≤ st.machine.kernelHeapFreeBytes.toNat)) :
-    untypedRetypeWindowRefusal
-        { st with machine := { st.machine with kernelHeapFreeBytes := free } } src dst req count =
-      untypedRetypeWindowRefusal st src dst req count :=
-  (untypedRetypeWindowRefusalWith_heapFree st src dst req.objectType req.size _ count free).trans
-    (congrArg (fun b => untypedRetypeWindowRefusalWith st src dst req.objectType req.size b count)
-      hBit)
 
 -- ============================================================================
 -- The carves
@@ -608,8 +547,7 @@ theorem untypedRetypeAdmittedCode_eq_ofWords (st : SystemState) (src dst : CSpac
   unfold untypedRetypeAdmittedCode untypedRetypeAdmittedAt
   simp only [untypedStageAdmittedW_size _ _ _ _ _ _ _ _ _ _ _
     (CarveRequest.sizeFitsW_eq _ _) CarveRequest.sizeWordW_eq_ofNat]
-  rw [CarveRequest.heapAdmittedW_eq k n dom core st childId,
-    CarveRequest.objectTypeW_eq k n dom core, CarveRequest.sizeW_eq k n dom core]
+  rw [CarveRequest.objectTypeW_eq k n dom core, CarveRequest.sizeW_eq k n dom core]
   cases SystemState.lookupSlotCap st src with
   | none => rfl
   | some utCap =>

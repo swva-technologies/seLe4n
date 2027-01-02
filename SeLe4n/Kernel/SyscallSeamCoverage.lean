@@ -820,16 +820,12 @@ theorem schedLockSet_replyRecvArmOnCore_coversAnsweringRefused (ctx : LabelingCo
       obtain ⟨eR, hER⟩ := hEp st1 (replyTransferOnCoreChecked_cnodeSlotsKept hObjInv hR)
       rw [hER]
       dsimp only
-      rw [replyTransferOnCoreChecked_eq_unchecked_of_flow_allowed ctx tid prevCaller _ _ _ _ e
-        st hFlow true] at hR
-      have hConf := replyTransferOnCore_confinedToCores tid prevCaller _ _ _ replyGrant e st st1
-        hObjInv hR
+      have hConf := replyTransferOnCoreChecked_confinedToCores hObjInv hFlow hR
       refine footprintCoversWrites_of_cores S _ _ st st1 (LockSet.ofList?_pairs hS)
         (fun d hd => ?_) (fun d hd => ?_)
       · have hd' := fun m => hd (List.mem_append_right _ (List.mem_append_left _ m))
-        exact ⟨hConf.runQueue d hd', hConf.current d hd', hConf.activeDomain d hd'⟩
-      · exact replyTransferOnCore_replenishQueueOnCore_ne tid prevCaller _ _ _ replyGrant e st
-          st1 d hObjInv (fun m => hd (List.mem_append_right _ (List.mem_append_left _ m))) hR
+        exact ⟨hConf.1.runQueue d hd', hConf.1.current d hd', hConf.1.activeDomain d hd'⟩
+      · exact hConf.2 d (fun m => hd (List.mem_append_right _ (List.mem_append_left _ m)))
   · rw [ite_eq_right hSig]
     cases hY : replyRecvTransferThenR recvEp tid rid prevCaller decoded.msgInfo.label
         { registers := Architecture.RegisterDecode.extractMessageRegisters decoded.msgRegs
@@ -1166,17 +1162,13 @@ theorem replyRecvCompletesSignalArm_coversWrites {receiveRefused : Bool} (ctx : 
   have hObj1 := replyTransferOnCoreChecked_objects_invExt hObjInv hR
   have hTable : (LockKey.objStore, AccessMode.write) ∈ S.pairs :=
     LockSet.ofList?_pairs hS ▸ schedFootprintOfCores_contains_objStore_write _ _
-  rw [replyTransferOnCoreChecked_eq_unchecked_of_flow_allowed ctx receiver prevCaller _ _ _ _ e
-    st hFlow true] at hR
-  have hConf := replyTransferOnCore_confinedToCores receiver prevCaller _ _ msg grant e st st1
-    hObjInv hR
+  have hConf := replyTransferOnCoreChecked_confinedToCores hObjInv hFlow hR
   have hRep : footprintCoversWrites S st st1 := by
     refine footprintCoversWrites_of_cores S _ _ st st1 (LockSet.ofList?_pairs hS)
       (fun d hd => ?_) (fun d hd => ?_)
     · have hd' := fun m => hd (List.mem_append_right _ (List.mem_append_left _ m))
-      exact ⟨hConf.runQueue d hd', hConf.current d hd', hConf.activeDomain d hd'⟩
-    · exact replyTransferOnCore_replenishQueueOnCore_ne receiver prevCaller _ _ msg grant e st
-        st1 d hObjInv (fun m => hd (List.mem_append_right _ (List.mem_append_left _ m))) hR
+      exact ⟨hConf.1.runQueue d hd', hConf.1.current d hd', hConf.1.activeDomain d hd'⟩
+    · exact hConf.2 d (fun m => hd (List.mem_append_right _ (List.mem_append_left _ m)))
   rcases hOr with rfl | ⟨st2, badge, hSig1, _, hW, hS2, rfl⟩
   · exact hRep
   have hW' := notificationWaitCrossCoreDispatchChecked_ok_inner hW
@@ -1919,10 +1911,8 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
       simp only [Option.bind_some] at hSched
       split at hDisp
       · rename_i hFlow
-        rw [replyTransferOnCoreChecked_eq_unchecked_of_flow_allowed ctx tid callerTid _ _ _ _ e st
-          hFlow] at hDisp
-        exact schedLockSet_replyTransferOnCore_coversWrites tid callerTid decoded.msgInfo
-          decoded.msgRegs _ _ e st st' S hObjInv hSched hDisp
+        exact schedLockSet_replyTransferOnCore_coversWrites ctx tid callerTid decoded.msgInfo
+          decoded.msgRegs _ _ e st st' S false hObjInv hFlow hSched hDisp
       · exact absurd hDisp (by simp)
   -- ---- `.replyRecv` -------------------------------------------------------
   case replyRecv =>
@@ -2018,10 +2008,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
 /-- **The checked dispatcher is covered**: `dispatchSyscallChecked` refuses
 unless the caller is the executing core's current thread, builds its gate from
 the caller's TCB and root CNode (the two lookups `abiEntryGate` made), runs the
-rights-gated lookup (or the resolve-only one for the two target-first audit
-arms, neither of which declares a footprint), dispatches, and applies the taint
-plan — which writes only taint words in the store, under the table write lock
-every scheduler footprint names, and leaves the scheduler alone. -/
+rights-gated lookup, and dispatches. -/
 theorem dispatchSyscallChecked_coversWrites (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (e : CoreId)
     (st st' : SystemState) (ops : Concurrency.SyscallLockOperands) (S : LockSet)

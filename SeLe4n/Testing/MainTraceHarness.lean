@@ -163,11 +163,12 @@ private def runCapabilityAndArchitectureTrace (counter : IO.Ref Nat) (st1 : Syst
     | .ok (_, stVUnmapped) => checkInvariants counter "post-vspace-unmap-mutated" stVUnmapped
     | .error _ => pure ()
   | .error _ => pure ()
-  -- WS-H11: W^X violation test — write+execute permissions must be rejected
-  let wxViolation : SeLe4n.Model.PagePermissions := { write := true, execute := true }
-  match (SeLe4n.Kernel.Architecture.vspaceMapPage ⟨1⟩ (fixtureUserVAddr 0x1000) (SeLe4n.PAddr.ofNat 8192) wxViolation) st1 with
-  | .error err => IO.println s!"[CAT-017] vspace map W^X violation correctly rejected: {reprStr err}"
-  | .ok _ => IO.println "[CAT-018] unexpected vspace map W^X violation accepted"
+  -- A writable and executable user page is mapped as asked, as seL4 maps it:
+  -- keeping a page from being writable and executable at once is user space's.
+  let writeExecute : SeLe4n.Model.PagePermissions := { write := true, execute := true }
+  match (SeLe4n.Kernel.Architecture.vspaceMapPage ⟨1⟩ (fixtureUserVAddr 0x1000) (SeLe4n.PAddr.ofNat 8192) writeExecute) st1 with
+  | .ok _ => IO.println "[CAT-017] vspace map writable and executable admitted, as seL4"
+  | .error err => IO.println s!"[CAT-018] unexpected vspace map writable and executable refusal: {reprStr err}"
   -- WS-H11: Explicit read-only permissions test
   let readOnly : SeLe4n.Model.PagePermissions := { read := true }
   match (SeLe4n.Kernel.Architecture.vspaceMapPage ⟨1⟩ (fixtureUserVAddr 0x1000) (SeLe4n.PAddr.ofNat 8192) readOnly) st1 with

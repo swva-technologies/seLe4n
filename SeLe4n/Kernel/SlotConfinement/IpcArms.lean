@@ -99,6 +99,81 @@ theorem endpointCallWithCapsOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
         executingCore st))
   simpa using h
 
+/-- WS-SX SX69.2: **the re-fault writes no core outside
+`replyTimeoutRefaultCores`**: the consumed count is an object write, the
+deschedule writes the answered thread's placement, and the timeout delivery
+writes the Call's cores, its frame staging and its fault record being object
+writes. -/
+theorem replyTimeoutRefault_confinedToCores (st : SystemState) (c : CoreId)
+    (t : SeLe4n.ThreadId) (scId : SchedContextId) (hObjInv : st.objects.invExt) :
+    observableSlotsConfinedToCores st (replyTimeoutRefault st c t scId)
+      (replyTimeoutRefaultCores st c t scId) := by
+  unfold replyTimeoutRefault replyTimeoutRefaultCores
+  cases hS : st.getSchedContext? scId with
+  | none => exact observableSlotsConfinedToCores_of_eq _ rfl
+  | some sc =>
+    simp only []
+    have hI0 := SystemState.updateSchedContext_preserves_objects_invExt st scId
+      SchedContext.updateConsumed hObjInv
+    have hU : observableSlotsConfinedToCores st
+        (st.updateSchedContext scId SchedContext.updateConsumed) [] :=
+      observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
+        (SystemState.updateSchedContext_scheduler _ _ _)
+        (SystemState.updateSchedContext_machine _ _ _)
+    have hD := descheduleAtPlacement_confinedToCores
+      (st.updateSchedContext scId SchedContext.updateConsumed) t
+    have hI1 := descheduleAtPlacement_preserves_objects_invExt _ t hI0
+    have hUD := observableSlotsConfinedToCores.append hU hD
+    simp only [List.nil_append] at hUD
+    generalize descheduleAtPlacement (st.updateSchedContext scId SchedContext.updateConsumed) t
+      = X at hI1 hUD ⊢
+    refine observableSlotsConfinedToCores.append hUD ?_
+    generalize (Architecture.faultContextOfThread X t
+      (match X.getTcb? t with | some tcb => tcb.registerContext.pc | none => 0) 0) = fctx
+    unfold timeoutFaultDeliverOnCore
+    cases hR : resolveTimeoutHandler X t with
+    | error _ => exact observableSlotsConfinedToCores_of_eq _ rfl
+    | ok tgt =>
+      simp only []
+      have hC := endpointCallWithCapsOnCore_confinedToCores tgt.endpoint t
+        (.fault (.timeout sc.badge sc.consumed) fctx tgt.cap.badge tgt.cap.canLinkReply) c X hI1
+      cases hc : endpointCallWithCapsOnCore tgt.endpoint t
+          (.fault (.timeout sc.badge sc.consumed) fctx tgt.cap.badge tgt.cap.canLinkReply) c X with
+      | mk st' r =>
+        rw [hc] at hC
+        cases r with
+        | error _ => exact hC
+        | ok p =>
+          obtain ⟨summary, sgi?⟩ := p
+          simp only []
+          have hN : observableSlotsConfinedToCores st'
+              (recordPendingFault (Architecture.stageWokenDelivery st'
+                ((X.getEndpoint? tgt.endpoint).bind (·.recvHead)) summary.capInfo) t
+                { fault := .timeout sc.badge sc.consumed, context := fctx }) [] :=
+            observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
+              (by rw [recordPendingFault_scheduler_eq,
+                    Architecture.stageWokenDelivery_scheduler_eq])
+              (by unfold recordPendingFault
+                  rw [SystemState.updateTcb_machine,
+                    Architecture.stageWokenDelivery_machine_eq])
+          simpa using observableSlotsConfinedToCores.append hC hN
+
+/-- WS-SX SX69.2: **the tail writes no core outside `replyTimeoutTailCores`**:
+nothing unless it re-faults, and the re-fault's own cores when it does. -/
+theorem replyTimeoutTail_confinedToCores (ctx : LabelingContext) (c : CoreId)
+    (st : SystemState) (t : SeLe4n.ThreadId) (a : Bool) (hObjInv : st.objects.invExt) :
+    observableSlotsConfinedToCores st (replyTimeoutTail ctx c st t a)
+      (replyTimeoutTailCores c st t a) := by
+  cases hO : replyTimeoutOutcome ctx st t a with
+  | refaults scId =>
+    have hT : replyTimeoutTail ctx c st t a = replyTimeoutRefault st c t scId := by
+      unfold replyTimeoutTail; rw [hO]
+    rw [hT, replyTimeoutTailCores_of_refaults hO]
+    exact replyTimeoutRefault_confinedToCores st c t scId hObjInv
+  | runs | waits =>
+    have hT : replyTimeoutTail ctx c st t a = st := by unfold replyTimeoutTail; rw [hO]
+    rw [hT]; exact observableSlotsConfinedToCores_of_eq _ rfl
+
 /-- SM8.B.2 (**the live `.call` bound**): `endpointCallCrossCoreDispatch` — the
 function `API.dispatchWithCapChecked`'s `.call` arm routes through — writes no core
 outside `endpointCallWriteSet`.

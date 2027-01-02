@@ -353,6 +353,10 @@ def chainNeutralConstructors : List (Name × String) :=
       "rebuilds a SchedContext for its replenishment; `scReply` is untouched")
   , (`SeLe4n.Kernel.timeoutChargeState,
       "the timeout-fault tick's charge (`SchedContext.chargeBudget`, then `updateConsumed`) and its release-queue placement (`replenishOnCore`); `scReply` is untouched")
+  , (`SeLe4n.Kernel.replyTimeoutRefault,
+      "the reply's re-fault (seL4 `doReplyTransfer`): `updateConsumed` (`{ sc with consumed := 0 }`), the answered thread's deschedule and the timeout fault's Call that lends nothing (`timeoutFaultDeliverOnCore`); `scReply` is untouched")
+  , (`SeLe4n.Kernel.replyTimeoutRefaultCores,
+      "the re-fault's lock set: reads the state `updateConsumed` and the deschedule leave to name the cores they write; returns a core list and stores no state")
   , (`SeLe4n.Kernel.cancelBoundDonationOnCore,
       "`{ sc with boundThread := none, isActive := false }` and the TCB's `schedContextBinding`; the binding graph, not the stack")
   , (`SeLe4n.Kernel.cancelBoundDonationPerform,
@@ -380,6 +384,14 @@ def chainNeutralConstructors : List (Name × String) :=
     -- `scReply` is in neither assignment list.
   , (`SeLe4n.Kernel.bindNotificationSchedLink,
       "`{ sc with notificationCode := _ }` on the context, then the notification's `schedContextCode`; `scReply` is untouched")
+  , (`SeLe4n.Kernel.bindInitialContextOnCore,
+      "WS-SX SX60.1: the boot's configure-and-bind of an initial thread's context: `configuredSchedContext` (budget, period, badge, refills, release links) then `{ sc with boundThreadCode := _ }`, and the TCB's binding codes; `scReply` is untouched")
+  , (`SeLe4n.Kernel.storeIdleContextOnCore,
+      "WS-SX SX60.2: stores core `c`'s idle context `idleContextOf c`, built from `SchedContext.empty`: `scReply` is `none`")
+  , (`SeLe4n.Kernel.storeIdleThreadOnCore,
+      "WS-SX SX60.2: `storeIdleContextOnCore`, then the idle TCB; `scReply` is `none`")
+  , (`SeLe4n.Kernel.storeIdleThreadOnCoreImpl,
+      "WS-SX SX60.2: `storeIdleThreadOnCore` with each record given its own copy (`unshare`); `scReply` is `none`")
   , (`SeLe4n.Kernel.unbindSchedContextNotification,
       "`{ c with notificationCode := 0 }` on the context, then the notification's `schedContextCode`; `scReply` is untouched") ]
 
@@ -1165,7 +1177,9 @@ def neutralLenderRecords : List (Name × LenderRecord) :=
   , (`SeLe4n.Kernel.endpointCall,
       .results [`SeLe4n.Kernel.endpointCall_preserves_lendingLabelsEqual])
   , (`SeLe4n.Kernel.endpointCallOnCore,
-      .results [`SeLe4n.Kernel.endpointCallOnCore_preserves_lendingLabelsEqual]) ]
+      .results [`SeLe4n.Kernel.endpointCallOnCore_preserves_lendingLabelsEqual])
+  , (`SeLe4n.Kernel.replyTimeoutRefault,
+      .results [`SeLe4n.Kernel.replyTimeoutRefault_preserves_lendingLabelsEqual]) ]
 
 /-- Where the derived lender writers and the records disagree; `[]` when they
 are the same set and every record holds up.  `linkers` is derived; both

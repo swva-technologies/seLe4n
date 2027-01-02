@@ -62,7 +62,7 @@ scenarios:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runCapabilityAndArchitectureTrace
     subsystem: Architecture
-    description: "vspace map W^X violation correctly rejected: SeLe4n.Model.KernelError.policyDeni"
+    description: "vspace map writable and executable admitted, as seL4"
   CAT-021:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runCapabilityAndArchitectureTrace

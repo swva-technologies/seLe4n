@@ -9,7 +9,7 @@
 [CAT-010] adapter read success path admitted
 [CAT-013] vspace lookup mapped paddr: 8192
 [CAT-015] vspace lookup after unmap branch: SeLe4n.Model.KernelError.translationFault
-[CAT-017] vspace map W^X violation correctly rejected: SeLe4n.Model.KernelError.policyDenied
+[CAT-017] vspace map writable and executable admitted, as seL4
 [CAT-021] vspace lookupFull paddr: 8192, read=true, write=false, exec=false
 [CAT-022] vspace mapChecked address out of bounds: SeLe4n.Model.KernelError.addressOutOfBounds
 [CAT-025] vspace mapChecked valid address accepted

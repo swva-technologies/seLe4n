@@ -682,14 +682,14 @@ theorem faultReplyOnCore_mappingStage {replier faulted : SeLe4n.ThreadId} {mi : 
     dsimp only
     exact hR.trans (faultReplyApplyOnCore_mappingStage _ _ _)
 
-theorem replyTransferOnCoreChecked_mappingStage {ctx : LabelingContext}
+theorem replyDeliverOnCoreChecked_mappingStage {ctx : LabelingContext}
     {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo} {regs : Array SeLe4n.RegValue}
     {msg : IpcMessage} {grant : Bool} {executingCore : CoreId} {st st' : SystemState}
     {keep : Bool}
-    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant executingCore st keep
+    (h : replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant executingCore st keep
       = .ok ((), st')) :
     MappingStage H st st' := by
-  unfold replyTransferOnCoreChecked at h
+  unfold replyDeliverOnCoreChecked at h
   split at h
   · have hF : MappingStage H _ _ := faultReplyOnCore_mappingStage (H := H) (replier := replier) (faulted := callerTid)
       (mi := mi) (regs := regs) (executingCore := executingCore) (st := st) keep
@@ -719,6 +719,42 @@ theorem replyTransferOnCoreChecked_mappingStage {ctx : LabelingContext}
         cases h
         exact (hR.trans (receiveTransferCaps_mappingStage hX)).trans
           (stageDeliveredMessage_mappingStage sX callerTid summary.capInfo)
+
+/-- **The reply's timeout tail keeps the mappings recorded**: the consumed
+count's restart in the context's slot, the removal, the timeout Call, the woken
+handler's frame and the fault record. -/
+theorem replyTimeoutTail_mappingStage (ctx : LabelingContext) (c : CoreId) (st : SystemState)
+    (t : SeLe4n.ThreadId) (a : Bool) (hInv : st.objects.invExt) :
+    MappingStage H st (replyTimeoutTail ctx c st t a) :=
+  replyTimeoutTail_induction (R := MappingStage H) MappingStage.refl
+    (fun h₁ h₂ => h₁.trans h₂)
+    (fun s scId sc _ hS => by
+      unfold SystemState.updateSchedContext
+      split
+      · rename_i sc' h'
+        have hRaw := (SystemState.getSchedContext?_eq_some_iff s scId sc).mp hS
+        exact MappingStage.rewriteObject _ _ _
+          (fun old hOld => by rw [hRaw] at hOld; cases hOld; rfl)
+          (fun old hOld => by rw [hRaw] at hOld; cases hOld; rfl)
+      · exact MappingStage.refl _)
+    (fun s t _ => descheduleAtPlacement_mappingStage s t)
+    (fun s ep t payload c _ => endpointCallWithCapsOnCore_mappingStage (H := H)
+      (endpointId := ep) (caller := t) (payload := payload) (executingCore := c) (st := s))
+    (fun s w n _ => stageWokenDelivery_mappingStage s w n)
+    (fun s t tf _ => updateTcb_mappingStage _ _ _)
+    ctx c st t a hInv
+
+theorem replyTransferOnCoreChecked_mappingStage {ctx : LabelingContext}
+    {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo} {regs : Array SeLe4n.RegValue}
+    {msg : IpcMessage} {grant : Bool} {executingCore : CoreId} {st st' : SystemState}
+    {keep : Bool}
+    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant executingCore st keep
+      = .ok ((), st')) :
+    MappingStage H st st' := fun hI => by
+  obtain ⟨s1, h1, rfl⟩ := replyTransferOnCoreChecked_ok_iff.mp h
+  have hS := replyDeliverOnCoreChecked_mappingStage (H := H) h1
+  exact (hS.trans (replyTimeoutTail_mappingStage ctx executingCore s1 callerTid _
+    (hS hI).1)) hI
 
 /-! ### Notifications -/
 

@@ -136,7 +136,7 @@ theorem footprintCoversWrites_of_objects_scheduler_eq (S : LockSet)
 /-- **WS-LS LS2.3**: under the table write lock, a step that leaves the
 scheduler alone is covered whatever it wrote in the object store — the object
 clause is vacuous and the other two read the scheduler alone.  The shape of
-every register spill, return-frame staging and taint pass at the syscall seam. -/
+every register spill and return-frame staging at the syscall seam. -/
 theorem footprintCoversWrites_of_scheduler_eq (S : LockSet) {st st' : SystemState}
     (hTable : (LockKey.objStore, AccessMode.write) ∈ S.pairs)
     (hSched : st'.scheduler = st.scheduler) :

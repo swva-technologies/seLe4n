@@ -487,7 +487,7 @@ literally, and the merge branch because `AccessMode.lub` has `.write` as its
 top, so an existing `(l, m)` becomes `(l, m.lub .write) = (l, .write)`.
 
 Needed because a footprint built as "an existing set, plus a state-level write"
-(`lockSet_declassifySignal`) must be able to name that write as a declared
+must be able to name that write as a declared
 member without first proving the inner set does not already carry the key —
 which is the whole point of composing footprints rather than rewriting them. -/
 theorem mem_insertOrMerge_write_self (S : LockSet) (l : LockKey) :
@@ -858,7 +858,6 @@ where
 
 end LockSet
 
-
 -- ============================================================================
 -- WS-SM SM3.D.6 / WS-RR RR7.11 — the static lock-set cardinality bound
 -- ============================================================================
@@ -1109,10 +1108,9 @@ looks every extra capability up before the arm, as seL4's `handleInvocation`
 runs `lookupExtraCaps` before `decodeInvocation`, and each lookup walks the
 caller's CSpace root and nothing below it (WS-RR RR7.41), which every footprint
 that resolves a capability already names.  The arms that read an extra
-capability's object (`tcbSetSpace`'s six members, the service, audit and
-declassify footprints) stay far below the reply-receive's, so the widest
-footprint is still `.replyRecv` at thirty-two and the 60 µs envelope stays at
-5760 µs.
+capability's object (`tcbSetSpace`'s six members) stay far below the
+reply-receive's, so the widest footprint is still `.replyRecv` at thirty-two and
+the 60 µs envelope stays at 5760 µs.
 
 **Dropping the reply-waiter lists leaves it at thirty-two** (`v0.37.186`): a
 blocked caller names its reply object alone, as in seL4, so no footprint

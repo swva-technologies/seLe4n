@@ -26,8 +26,8 @@
 #   scripts/rpi5_bench.sh config                 # the settings in force
 #   scripts/rpi5_bench.sh power on|off|cycle|status
 #   scripts/rpi5_bench.sh fetch COMMIT DIR       # CI's `rpi5-kernel-image-debug` for COMMIT (gh)
-#   scripts/rpi5_bench.sh stage DIR              # DIR holds kernel8.img and config.txt
-#   scripts/rpi5_bench.sh boot [--timeout S] [--leave-on] [--log FILE]
+#   scripts/rpi5_bench.sh stage DIR [--armstub FILE]  # DIR holds kernel8.img and config.txt
+#   scripts/rpi5_bench.sh boot [--timeout S] [--leave-on] [--log FILE] [--until TEXT]
 #   scripts/rpi5_bench.sh release
 #   scripts/rpi5_bench.sh self-test              # the bench against a fake plug and UART
 #
@@ -66,6 +66,10 @@ LOG_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/sele4n/rpi5-bench"
 BOOT_KERNEL="kernel8.img"
 BOOT_CONFIG="config.txt"
 BOOT_TREE="bcm2712-rpi-5-b.dtb"
+# `stage --armstub FILE` stages FILE under this name and names it in the staged
+# config, the way `scripts/rpi5_boot_files.py`'s card names TF-A's BL31: the
+# firmware then enters the image through that BL31 instead of its own.
+BOOT_ARMSTUB="bl31.bin"
 # The bench's one line beyond the packaged `config.txt`: the bootloader prints
 # its own progress on the same UART, so a board that never reaches the kernel
 # says where it stopped.  `scripts/rpi5_boot_files.py`'s card adds its armstub
@@ -200,7 +204,14 @@ place() {
 }
 
 stage() {
-    local dir="${1:-}"
+    local dir="" armstub=""
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --armstub) [[ -f "${2:-}" && -s "${2:-}" ]] || die "--armstub takes a non-empty file"; armstub="$2"; shift 2 ;;
+            -*) die "stage: unknown option $1" ;;
+            *) [[ -z "${dir}" ]] || die "stage takes one directory"; dir="$1"; shift ;;
+        esac
+    done
     [[ -n "${dir}" && -d "${dir}" ]] || die "stage takes the directory holding ${BOOT_KERNEL} and ${BOOT_CONFIG}"
     need_setting TFTP_DIR
     [[ -d "${TFTP_DIR}" && -w "${TFTP_DIR}" ]] \
@@ -221,19 +232,28 @@ stage() {
     # has no newline.
     { cat -- "${dir}/${BOOT_CONFIG}"
       if [[ -n "$(tail -c 1 -- "${dir}/${BOOT_CONFIG}")" ]]; then echo; fi
-      echo "${BENCH_CONFIG_LINE}"; } > "${staged}"
+      echo "${BENCH_CONFIG_LINE}"
+      if [[ -n "${armstub}" ]]; then echo "armstub=${BOOT_ARMSTUB}"; fi; } > "${staged}"
     # Withdraw the old config first, so the board never boots a mix of two runs.
     rm -f -- "${TFTP_DIR:?}/${BOOT_CONFIG}"
     place "${tree}" "${BOOT_TREE}"
     place "${dir}/${BOOT_KERNEL}" "${BOOT_KERNEL}"
+    # A run without --armstub boots the firmware's own BL31, so a previous
+    # run's is withdrawn rather than left beside a config that does not name it.
+    if [[ -n "${armstub}" ]]; then
+        place "${armstub}" "${BOOT_ARMSTUB}"
+    else
+        rm -f -- "${TFTP_DIR:?}/${BOOT_ARMSTUB}"
+    fi
     place "${staged}" "${BOOT_CONFIG}"
     rm -f -- "${staged}"
-    echo "staged in ${TFTP_DIR}: ${BOOT_KERNEL} ($(sha256sum "${TFTP_DIR}/${BOOT_KERNEL}" | cut -c1-16)…), ${BOOT_CONFIG}, ${BOOT_TREE}"
+    echo "staged in ${TFTP_DIR}: ${BOOT_KERNEL} ($(sha256sum "${TFTP_DIR}/${BOOT_KERNEL}" | cut -c1-16)…), ${BOOT_CONFIG}, ${BOOT_TREE}${armstub:+, ${BOOT_ARMSTUB}}"
 }
 
 release() {
     need_setting TFTP_DIR
-    rm -f -- "${TFTP_DIR:?}/${BOOT_CONFIG}" "${TFTP_DIR:?}/${BOOT_KERNEL}" "${TFTP_DIR:?}/${BOOT_TREE}"
+    rm -f -- "${TFTP_DIR:?}/${BOOT_CONFIG}" "${TFTP_DIR:?}/${BOOT_KERNEL}" "${TFTP_DIR:?}/${BOOT_TREE}" \
+        "${TFTP_DIR:?}/${BOOT_ARMSTUB}"
     echo "released: the board boots its own SD card from its next power-up"
 }
 
@@ -353,9 +373,10 @@ stop_capture() {
 }
 
 boot() {
-    local timeout=120 leave_on=0 log=""
+    local timeout=120 leave_on=0 log="" until=""
     while [[ $# -gt 0 ]]; do
         case "$1" in
+            --until) [[ -n "${2:-}" ]] || die "--until takes the text of a line"; until="$2"; shift 2 ;;
             --timeout) [[ "${2:-}" =~ ^[1-9][0-9]*$ ]] || die "--timeout takes whole seconds"; timeout="$2"; shift 2 ;;
             --leave-on) leave_on=1; shift ;;
             --log) [[ -n "${2:-}" ]] || die "--log takes a file"; log="$2"; shift 2 ;;
@@ -375,8 +396,16 @@ boot() {
     # shellcheck disable=SC1091
     source "${SCRIPT_DIR}/boot_log_lib.sh"
     local fixture label="Raspberry Pi 5 board"
-    fixture=$(boot_log_fixture 1)
-    boot_log_fixture_verified "${fixture}" || finalize_report
+    # --until runs an image that is not the kernel (a probe): the log is
+    # captured as it is and the run passes when a line holds TEXT, with none
+    # of the kernel's checks and no stop at a fatal-looking line, which may be
+    # the probe's own result.
+    if [[ -z "${until}" ]]; then
+        fixture=$(boot_log_fixture 1)
+        boot_log_fixture_verified "${fixture}" || finalize_report
+    else
+        label="Raspberry Pi 5 board, until '${until}'"
+    fi
     # The plug answers before anything is captured, so an unreachable plug is
     # reported as itself rather than as a silent board.
     if ! plug_output > /dev/null; then
@@ -412,12 +441,17 @@ boot() {
         finalize_report
     fi
 
-    # Until every core's first idle dispatch, a fatal line, or the deadline.
+    # Until every core's first idle dispatch, a fatal line, or the deadline;
+    # with --until, until a line holds TEXT or the deadline.
     local waited=0 seen=0
     while (( waited < timeout * 10 )); do
-        seen=$(tr -d '\r' < "${log}" | grep -c -F -- "first idle dispatch") || seen=0
-        (( seen >= 4 )) && break
-        grep -qi -- "${BOOT_LOG_FATAL}" "${log}" && break
+        if [[ -n "${until}" ]]; then
+            grep -q -F -- "${until}" "${log}" && { seen=1; break; }
+        else
+            seen=$(tr -d '\r' < "${log}" | grep -c -F -- "first idle dispatch") || seen=0
+            (( seen >= 4 )) && break
+            grep -qi -- "${BOOT_LOG_FATAL}" "${log}" && break
+        fi
         kill -0 "${CAPTURE_PID}" 2>/dev/null \
             || { record_failure "TRACE" "${label}: the serial capture stopped"; break; }
         sleep 0.1
@@ -426,14 +460,24 @@ boot() {
     sleep "${DRAIN_SECONDS}"
     stop_capture
     trap - EXIT
-    log_section "TRACE" "${label}: ${seen} of 4 'first idle dispatch' line(s) after $((waited / 10))s"
+    if [[ -z "${until}" ]]; then
+        log_section "TRACE" "${label}: ${seen} of 4 'first idle dispatch' line(s) after $((waited / 10))s"
+    fi
     if [[ "${leave_on}" -eq 0 ]]; then
         power off || record_failure "TRACE" "${label}: the plug did not switch the board off"
     fi
     tr -d '\r' < "${log}" > "${log}.txt"
     mv -f -- "${log}.txt" "${log}"
-    boot_log_check "${label}" "${log}" "${fixture}" 1 \
-        "${BOARD_FRAGMENTS[@]}" "${BOOT_LOG_LEAN_PER_CORE[@]}" || true
+    if [[ -n "${until}" ]]; then
+        if (( seen == 1 )); then
+            log_section "TRACE" "PASS: ${label}: seen after $((waited / 10))s, $(wc -l < "${log}") lines"
+        else
+            record_failure "TRACE" "${label}: not seen in ${timeout}s ($(wc -l < "${log}") lines captured)"
+        fi
+    else
+        boot_log_check "${label}" "${log}" "${fixture}" 1 \
+            "${BOARD_FRAGMENTS[@]}" "${BOOT_LOG_LEAN_PER_CORE[@]}" || true
+    fi
     log_section "META" "serial log: ${log}"
     finalize_report
 }
@@ -558,6 +602,23 @@ self_test() {
     write_config "127.0.0.1:${FAKE_PORT}" "${FAKE_SERIAL}"
     self_check "a previous boot's queued output does not pass a silent board" fail "${bench}" boot --timeout 1
     stop_fake
+
+    # A probe that is not the kernel, staged behind its own BL31 and run to a
+    # line of its own; its fatal-looking result line must not end the run.
+    head -c 512 /dev/urandom > "${work}/bl31.bin"
+    self_check "stage --armstub stages the BL31 and names it last" pass \
+        sh -c "\"${bench}\" stage \"${work}/image\" --armstub \"${work}/bl31.bin\" > /dev/null && cmp -s \"${work}/bl31.bin\" \"${work}/tftp/${BOOT_ARMSTUB}\" && tail -n 1 \"${work}/tftp/${BOOT_CONFIG}\" | grep -qx 'armstub=${BOOT_ARMSTUB}'"
+    printf '%s\n' "TP1-DSU start" "TP1-DSU fatal-exception kind=1" "TP1-DSU done" > "${work}/probe.log"
+    start_fake "${work}/probe.log" "${work}"
+    write_config "127.0.0.1:${FAKE_PORT}" "${FAKE_SERIAL}"
+    self_check "boot --until passes on its line, past a fatal-looking one" pass \
+        "${bench}" boot --until "TP1-DSU done" --timeout 20 --log "${work}/probe-run.log"
+    self_check "the --until run kept the whole log" pass grep -qx "TP1-DSU done" "${work}/probe-run.log"
+    self_check "boot --until fails at the deadline when its line never comes" fail \
+        "${bench}" boot --until "TP1-DSU never" --timeout 1
+    stop_fake
+    self_check "stage without --armstub withdraws the previous BL31" pass \
+        sh -c "\"${bench}\" stage \"${work}/image\" > /dev/null && test ! -e \"${work}/tftp/${BOOT_ARMSTUB}\" && ! grep -q '^armstub=' \"${work}/tftp/${BOOT_CONFIG}\""
 
     start_fake "${work}/core3.log" "${work}"
     write_config "127.0.0.1:${FAKE_PORT}" "${FAKE_SERIAL}"

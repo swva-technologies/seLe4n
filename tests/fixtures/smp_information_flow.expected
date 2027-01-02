@@ -23,5 +23,4 @@
 [smp-information-flow] channel 5 (lock-contention timing): severity=medium modelVisible=false perCoreInstance=true
 [smp-information-flow] channel 6 (per-core TLB residency): severity=medium modelVisible=false perCoreInstance=true
 [smp-information-flow] channel 7 (per-core instruction-cache residency): severity=medium modelVisible=false perCoreInstance=true
-[smp-information-flow] channel 9 (retype heap admission): severity=low modelVisible=true perCoreInstance=false
-[smp-information-flow] channels: 8 accepted, 4 model-visible, 5 per-core
+[smp-information-flow] channels: 7 accepted, 3 model-visible, 5 per-core

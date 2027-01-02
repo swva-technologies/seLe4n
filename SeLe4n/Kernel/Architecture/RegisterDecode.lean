@@ -46,7 +46,6 @@ open SeLe4n.Kernel.Architecture.SyscallArgDecode (truncationMinimum)
 /-- Encode a message info structure as a register value. -/
 @[inline] def encodeMsgInfo (mi : MessageInfo) : RegValue := RegValue.ofNat mi.encode
 
-
 /-- Extract message register values for IPC message population.
     Converts `RegValue` wrappers to raw `Nat` values and limits the result
     to `min info.length (min maxMessageRegisters msgRegs.size)` entries.
@@ -253,10 +252,10 @@ seL4 reads a word of the caller's IPC buffer only where a transfer copies it
 (`copyMRs`, for the send, the call, the reply and the reply-receive's reply)
 or a decoder reads an argument past the registers (`getSyscallArg`); the
 model's decoders read at most four words except the scheduling-context
-configure's, the service register's and the CNode mint's five
+configure's and the CNode mint's five
 (`truncationMinimum`).  Every
 other syscall reads none: the receive, the wait and the yield read no message
-(`handleRecv`, `handleYield`), the signal and the declassified signal take the
+(`handleRecv`, `handleYield`), the signal takes the
 capability's badge, and every other invocation's arguments are its registers.
 A long message-info word on one of those reads no IPC-buffer word and cannot be
 refused or clamped by the buffer.  No wildcard: a new syscall states its
@@ -1012,7 +1011,6 @@ theorem decodeSyscallArgsFromState_size_invariant
         have h3 : decoded.overflowCount = 0 := by rw [← hOk]
         rw [h1, h2, h3]; omega
 
-
 /-- **A syscall that reads no overflow word reads no IPC buffer**: its decode
 is the inline decode whatever the message length and whatever the state holds
 (`operationReadsOverflow`), so a long signal cannot be refused by an unmapped
@@ -1161,7 +1159,7 @@ theorem routedInvocationSid?_some {n : Nat} {sid : OperationId}
 `overflowOne`: those whose arguments are the layout's message registers and
 overflow words (one for the configure and the CNode copy,
 two for the CNode mint and three for the untyped retype, WS-SX SX6.3), whose
-taint step is the identity and whose rights are checked in the classic order. -/
+rights are checked in the classic order. -/
 def routedOverflowOne : OperationId → Bool
   | .schedContextConfigure | .cspaceMint | .cspaceCopy
   | .untypedRetype => true
@@ -1433,7 +1431,6 @@ theorem routedLongTailW_eq (capAddr : CPtr) (lw : UInt64) (hlw : lw.toNat ≤ 12
     else
       routedLongTailW capAddr (msgLengthWord (readRegWord regs layout.msgInfoReg))
         (msgLengthWord_le _) msgInfo.length layout.msgRegs.size opCode
-
 
 @[csimp] theorem registerRoutedSyscallOf_eq_impl :
     @registerRoutedSyscallOf = @registerRoutedSyscallOfImpl := by

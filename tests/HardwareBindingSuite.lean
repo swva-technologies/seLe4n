@@ -205,17 +205,17 @@ def main : IO Unit := do
       | _ =>
           failLine "wsrc_r3_postboot_state_has_rpi5BootVSpaceRoot"
             "no VSpaceRoot found at reserved boot ObjId"
-      -- R3-3: post-boot wxExclusiveInvariant holds for the boot VSpace
-      -- (witness: every mapping passes wxCompliant).
+      -- R3-3: the post-boot kernel address space is the binding's, whose
+      -- mappings are write-or-execute exclusive (the kernel's own W^X).
       match ist.state.objects[oid]? with
       | some (KernelObject.vspaceRoot vsr) =>
           -- WS-SX words row: the translation view is proof-only; the stored
           -- root is the binding's, W^X by `rpi5BootVSpaceRoot_translationsSafe`.
-          expect "wsrc_r3_postboot_wxExclusiveInvariant_holds"
+          expect "wsrc_r3_postboot_kernel_root_wx_exclusive"
             (vsr == SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot)
             "the post-boot VSpaceRoot must be the binding's W^X-compliant root"
       | _ =>
-          failLine "wsrc_r3_postboot_wxExclusiveInvariant_holds"
+          failLine "wsrc_r3_postboot_kernel_root_wx_exclusive"
             "no VSpaceRoot to validate"
       -- R3-4 (WS-SX SX53.2 part 3): the boot VSpace is the kernel's global
       -- address space at the reserved ObjId; it holds ASID 0, which no pool

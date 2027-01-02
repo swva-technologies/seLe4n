@@ -118,7 +118,7 @@ leaves the view as it was, so no refill invariant reads it. -/
 it adds to the consumed count is outside it. -/
 theorem SchedContext.chargeBudget_refillView (sc : SchedContext) (start usage now : UInt64) :
     (sc.chargeBudget start usage now).refillView =
-      (((sc.refillUnblockCheck start).refillBudgetCheck usage).releaseReadyHead now).refillView :=
+      (((sc.refillUnblockCheck start).chargeRefills usage).releaseReadyHead now).refillView :=
   rfl
 
 /-- WS-ZA ZA6.33: what the refill invariants read of a thread: whether it is
@@ -894,9 +894,8 @@ theorem releasePlace_mem_iff_of_ne (st : SystemState) (c : CoreId) (s : SeLe4n.S
       cases hf : st.releaseFreeFor c' s with
       | false => rw [releasePlace_of_not_free hf]; exact m
       | true =>
-        have hm : e ∈ ((st.scheduler.replenishQueueOnCore c').remove s).entries := by
-          obtain ⟨a, b⟩ := e
-          exact List.mem_filter.mpr ⟨m, by simpa using he⟩
+        have hm : e ∈ (st.releaseDropped c' s).entries :=
+          releaseDropped_mem_of_ne st c' s m he
         by_cases hs0 : s.val = 0
         · rw [releasePlace_replenishQueueOnCore_self_of_zero hf hs0]; exact hm
         rw [releasePlace_replenishQueueOnCore_self hf hs0]
@@ -1165,6 +1164,31 @@ theorem refillsSound_of_empty {st : SystemState}
     have hb := (hW _ sc ((getSchedContext?_eq_some_iff _ _ _).mp e)).2
     have := SystemState.heldReleaseKey?_bound hk
     simp [SchedContext.boundReleaseKey?, hb] at this
+
+/-- **WS-SX SX60.1**: with empty release queues, every context well formed and
+every bound one holding budget, no refill is stranded: a context holding budget
+has no release place (`SchedContext.releaseKey?`). -/
+theorem refillsSound_of_empty_or_budget {st : SystemState}
+    (hQ : ∀ c, (st.scheduler.replenishQueueOnCore c).entries = [])
+    (hW : ∀ (oid : SeLe4n.ObjId) (sc : SchedContext), st.objects[oid]? = some (.schedContext sc) →
+      schedContextWellFormed sc ∧ (sc.boundThread = none ∨ 0 < sc.budgetRemaining.val)) :
+    st.refillsSound := by
+  refine ⟨fun oid sc h => (hW oid sc h).1, fun s t _ hk => ?_,
+    fun c e he => by rw [hQ c] at he; cases he⟩
+  cases e : st.getSchedContext? s with
+  | none => rw [e] at hk; cases hk
+  | some sc =>
+    rw [e] at hk
+    have hb := (hW _ sc ((getSchedContext?_eq_some_iff _ _ _).mp e)).2
+    have := SystemState.heldReleaseKey?_bound hk
+    rcases hb with hb | hb
+    · simp [SchedContext.boundReleaseKey?, hb] at this
+    · rw [SchedContext.boundReleaseKey?, SchedContext.releaseKey?_eq_head] at this
+      split at this
+      · split at this
+        · omega
+        · cases this
+      · cases this
 
 /-- The empty state is sound: it holds no context and queues nothing. -/
 theorem default_refillsSound : (default : SystemState).refillsSound :=

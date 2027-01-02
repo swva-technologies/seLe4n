@@ -13,7 +13,7 @@ import SeLe4n.Kernel.MappingRecordStage.Entry
 
 /-! # Kernel steps that record no physical write, part 1
 
-The thread, fault, scheduling, capability, retype and audit arms' steps that
+The thread, fault, scheduling, capability and retype arms' steps that
 keep the ledger (`physicalWrites`) and its drained flag, as `IpcKept.lean`
 states them for the IPC steps: two simp lemmas for a step that returns a
 state, two lemmas over the `.ok` equation of a refusable step, each registered
@@ -168,14 +168,6 @@ theorem asidPoolAssign_physicalWritesDrained {st st' : SystemState} {a0 a1 r0}
     (h : SeLe4n.Kernel.Architecture.asidPoolAssign a0 a1 st = .ok (r0, st')) : st'.physicalWritesDrained = st.physicalWritesDrained := by
   unfold SeLe4n.Kernel.Architecture.asidPoolAssign at h; ledger_ok h
 macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (asidPoolAssign_physicalWritesDrained (by assumption)) ?_)
-
-macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (auditDrainVisiblePrefix_physicalWrites (by assumption)) ?_)
-
-macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (auditDrainVisiblePrefix_physicalWritesDrained (by assumption)) ?_)
-
-macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (auditReadFromCore_physicalWrites (by assumption)) ?_)
-
-macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (auditReadFromCore_physicalWritesDrained (by assumption)) ?_)
 
 set_option maxHeartbeats 600000 in
 theorem bindNotification_physicalWrites {st st' : SystemState} {a0 a1 r0}

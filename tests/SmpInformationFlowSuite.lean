@@ -3932,24 +3932,21 @@ private def runEnforcementBoundaryChecks : IO Unit := do
        = enforcementBoundaryExtended.length + crossCoreEnforcementEntries.length))
 
 /-- §4.8  The accepted covert-channel inventory (SM8.B.8 / SM8.B.9 / SM8.B.10;
-CC-9, the retype's heap admission, at `v0.37.115`; CC-8, the audit trail's
-occupancy, retired with the trail). -/
+CC-9, the retype's heap admission, registered at `v0.37.115` and retired with the
+heap check at WS-UC UC11; CC-8, the audit trail's occupancy, retired with the
+trail). -/
 private def runCovertChannelInventoryChecks : IO Unit := do
-  IO.println "--- §4.8 the eight accepted covert channels ---"
-  assertBool "eight channels, CC-1 .. CC-9 in order, CC-8 retired"
-    (decide (acceptedCovertChannelsPerCore.length = 8) &&
+  IO.println "--- §4.8 the seven accepted covert channels ---"
+  assertBool "seven channels, numbered CC-1 .. CC-7 in order"
+    (decide (acceptedCovertChannelsPerCore.length = 7) &&
      decide (acceptedCovertChannelsPerCore.map CovertChannel.channelId
-       = [1, 2, 3, 4, 5, 6, 7, 9]))
-  assertBool "four are carried by the model; four are hardware-only"
-    (decide ((acceptedCovertChannelsPerCore.filter CovertChannel.modelVisible).length = 4) &&
+       = [1, 2, 3, 4, 5, 6, 7]))
+  assertBool "three are carried by the model; four are hardware-only"
+    (decide ((acceptedCovertChannelsPerCore.filter CovertChannel.modelVisible).length = 3) &&
      decide ((acceptedCovertChannelsPerCore.filter
         (fun ch => !ch.modelVisible)).length = 4))
-  -- CC-9 reads the one shared kernel heap, through the caller's own outcome.
-  assertBool "CC-9 (heap admission) is model-visible, shared, and low"
-    (decide (acceptedCovertChannel_heapAdmission.channelId = 9) &&
-     decide (acceptedCovertChannel_heapAdmission.modelVisible = true) &&
-     decide (acceptedCovertChannel_heapAdmission.perCoreInstance = false) &&
-     decide (acceptedCovertChannel_heapAdmission.severity = CovertChannelSeverity.low))
+  assertBool "five have one instance per core under SMP"
+    (decide ((acceptedCovertChannelsPerCore.filter CovertChannel.perCoreInstance).length = 5))
   assertBool "CC-5 (lock contention) is registered as timing-only, not model-visible"
     (decide (acceptedCovertChannel_lockContention.channelId = 5) &&
      decide (acceptedCovertChannel_lockContention.modelVisible = false) &&
@@ -3987,15 +3984,29 @@ private def runCovertChannelInventoryChecks : IO Unit := do
   -- without deciding what proves its classification.
   assertBool "the id-indexed inventory IS the list one, entry for entry"
     (decide (CovertChannelId.all.map covertChannelEntry = acceptedCovertChannelsPerCore) &&
-     decide (CovertChannelId.all.length = 8))
+     decide (CovertChannelId.all.length = 7))
   assertBool "every channel cites a projection theorem (no empty citation)"
     (CovertChannelId.all.all (fun id => decide ((covertChannelEvidenceName id).length > 0)))
-  assertBool "seven distinct witnesses — the two residency channels share one"
-    (decide ((CovertChannelId.all.map covertChannelEvidenceName).eraseDups.length = 7))
+  assertBool "six distinct witnesses — the two residency channels share one"
+    (decide ((CovertChannelId.all.map covertChannelEvidenceName).eraseDups.length = 6))
   -- The load-bearing negative for the evidence table: the citations are not all
   -- the same string, i.e. the table really does discriminate between channels.
   assertBool "NEGATIVE: the machine-timer and scheduling citations differ"
     (decide (covertChannelEvidenceName .machineTimer ≠ covertChannelEvidenceName .schedulingState))
+  -- SM8.B.8 (review round 17): the citation is a *name*; the obligation is the
+  -- dependently-typed `covertChannelEvidence`, whose arms are checked against
+  -- `covertChannelEntry id` — so a misattributed proof is a type error rather
+  -- than a wrong string.  Elaborating each arm at its own id is the check;
+  -- the assertion records that all seven do.
+  assertBool "every channel supplies a proof of ITS OWN evidenceProp"
+    (have _s := covertChannelEvidence .schedulingState
+     have _m := covertChannelEvidence .machineTimer
+     have _t := covertChannelEvidence .tcbMetadata
+     have _o := covertChannelEvidence .objectStoreMetadata
+     have _l := covertChannelEvidence .lockContention
+     have _v := covertChannelEvidence .tlbResidency
+     have _i := covertChannelEvidence .icacheResidency
+     true)
   -- The load-bearing negative for the *typed* table: the two classifications
   -- are genuinely different propositions, so the arms are not interchangeable.
   -- A `.machineTimer` arm must prove `modelVisible = false`; the scheduling

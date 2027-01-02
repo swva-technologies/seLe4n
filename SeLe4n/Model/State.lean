@@ -7209,7 +7209,7 @@ theorem SystemState.bookkeepingAgreesUnbounded.objectIndex_length {st : SystemSt
 
 /-- WS-UC UC2: **the bookkeeping still agrees after a step that keeps the ghosts
 and the stored IDs**, given the type table still agrees: what every in-place
-step (a thread write, a run-queue link, a taint word) discharges. -/
+step (a thread write, a run-queue link) discharges. -/
 theorem SystemState.bookkeepingAgreesUnbounded.of_frame {st st' : SystemState}
     (h : SystemState.bookkeepingAgreesUnbounded st)
     (hI : st'.objectIndex = st.objectIndex) (hS : st'.objectIndexSet = st.objectIndexSet)
@@ -7295,7 +7295,7 @@ theorem SystemState.bookkeepingAgreesBut.objects_size_le {p : SeLe4n.ObjId → P
 /-- WS-UC UC2: **a step that moves no bookkeeping** — it writes none of the
 three ghosts and keeps every slot's kind: an empty slot stays empty and a stored
 object keeps its type.  Every step that writes objects in place (a thread or
-context field, a run-queue link, a taint word) is one, and it keeps the
+context field, a run-queue link) is one, and it keeps the
 agreement (`SystemState.bookkeepingAgrees.of_kept`). -/
 structure SystemState.BookkeepingKept (st' st : SystemState) : Prop where
   index : st'.objectIndex = st.objectIndex
@@ -8932,6 +8932,20 @@ theorem updateSchedContext_preserves_objects_invExt (st : SystemState)
   unfold updateSchedContext; split
   · exact rewriteObject_preserves_objects_invExt _ _ _ _ hInv
   · exact hInv
+
+/-- WS-ZA ZA6.33: a context's rewrite is a kind-preserving write. -/
+theorem updateSchedContext_kindPreservingWrite (st : SystemState)
+    (scId : SeLe4n.SchedContextId) (f : SeLe4n.Kernel.SchedContext → SeLe4n.Kernel.SchedContext)
+    (hInv : st.objects.invExt) :
+    kindPreservingWrite st (st.updateSchedContext scId f) := by
+  unfold updateSchedContext
+  split
+  · next sc h _ =>
+    refine rewriteObject_kindPreservingWrite _ _ _ _ hInv (fun old hOld => ?_)
+      (fun old hOld => ?_) (fun old hOld => ?_) (fun old hOld => ?_)
+    all_goals
+      rw [(getSchedContext?_eq_some_iff st scId sc).mp h] at hOld; cases hOld; rfl
+  · exact kindPreservingWrite.refl st
 
 theorem updateSchedContext_objects_ne (st : SystemState) (scId : SeLe4n.SchedContextId)
     (f : SeLe4n.Kernel.SchedContext → SeLe4n.Kernel.SchedContext) (k : SeLe4n.ObjId)

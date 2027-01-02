@@ -538,8 +538,7 @@ noncomputable def signalWakeDonationCores (st : SystemState) (n : SeLe4n.ObjId) 
 /-- **The cores seL4's `sendSignal` writes**: the wake's
 (`notificationSignalBoundWriteSet`) and the donation's to the thread it woke
 (`signalWakeDonationCores`), both read on the state the signal is handed.  The
-write set of the live `.notificationSignal` arm and of the declassifying
-signal's dispatch. -/
+write set of the live `.notificationSignal` arm. -/
 noncomputable def sendSignalWriteSet (st : SystemState) (n : SeLe4n.ObjId) : List CoreId :=
   notificationSignalBoundWriteSet st n ++ signalWakeDonationCores st n
 

@@ -36,10 +36,7 @@ step:
   part 6) writes the untyped capability's CNode, the destination CNode, the
   derivation tree and the ASID table's first free slot, whose label is the
   ASID-control holder's (`asidControlConfined`), so a hidden holder hides the
-  pool;
-* `.declassifySignal` (`notificationSignalDeclassifiedCrossCoreDispatch`) is
-  the ordinary bound-aware signal, the audit record and the donation; it is
-  stated on every core's view, as `sendSignalOnCore_lowEquivalent` is.
+  pool.
 
 The capability-only arms run no flow gate, so each theorem but the first two
 takes the objects the arm writes hidden.

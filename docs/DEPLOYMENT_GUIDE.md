@@ -175,10 +175,8 @@ not functions: three label tables (`objectLabels`, `threadLabels`,
 `endpointLabels`, each a `LabelMap` — one label byte per id, and one rule
 for the ids past the table, so a threshold split needs no table at all;
 `LabelMap.ofFn n f` tabulates a function), an optional `memoryOwnership`
-(owned regions and a domain label table) for memory projection, and three
-policy knobs: `endpointPolicy` and `declassMask` (§2.3) and
-`auditMonitorClearance` — the audit-trail read/drain gate a declassifying
-deployment must configure (§2.3).  Code and proofs read the tables through
+(owned regions and a domain label table) for memory projection, and one
+policy knob, `endpointPolicy` (§2.3).  Code and proofs read the tables through
 `objectLabelOf`, `threadLabelOf` and `endpointLabelOf`.  Held as data, the
 context gives the kernel's flow gates nothing to call, so a gate reads a
 label byte where it once applied a closure.
@@ -255,7 +253,7 @@ facts, not conventions: `notificationSignalChecked_endpointPolicy_independent`,
 The kernel has no call that declassifies, and keeps no log of downgrades: as in
 seL4, it enforces the flow policy, and a trusted user-level program decides what
 may cross it.  The kernel's calls that did so, `declassify`, `declassify_signal`,
-`audit_read` and `audit_drain`, were removed in this version.
+`audit_read` and `audit_drain`, were removed in v0.38.37.
 
 **What the program is.**  It receives from the secret side, checks or cleans
 what it received, sends the result to the public side, and keeps its own log.

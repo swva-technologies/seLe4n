@@ -193,7 +193,7 @@ inventory was written:
     (seL4 message-info bit-field layout), `SyscallDecodeResult` with `msgRegs : Array RegValue` field (WS-J1-B; extended WS-K-A v0.16.0).
   - `Object/Structures.lean` — CNode flat slot array (`CNode.cells`, as seL4's
     `cte_t` array), VSpaceRoot whose mappings live in its translation tables
-    (a proof-only map records them) with W^X enforcement (WS-G6/WS-H11),
+    (a proof-only map records them), rights masked as seL4 masks them,
     `CdtNodeId` typed wrapper with full instance suite (WS-J1-F),
     `KernelObject` discriminated union.
   - `Object/DerivationLinks.lean` — the slot links' agreement with the
@@ -387,7 +387,7 @@ equivalence theorems (M-01), error asymmetry documentation (L-18).
   - `VSpaceBackend` typeclass abstracting page map/unmap/lookup with round-trip obligations,
   - `translationViewVSpaceBackend` instance: the current `HashMap`-backed `VSpaceRoot` satisfying the interface.
 - `SeLe4n/Kernel/Architecture/VSpaceInvariant.lean`
-  - VSpace invariant bundle (5-conjunct: `vspaceAsidRootsUnique`, `vspaceRootNonOverlap`, `asidBindingsConsistent`, `wxExclusiveInvariant`, `boundedAddressTranslation`),
+  - VSpace invariant bundle (6-conjunct: `vspaceAsidRootsUnique`, `vspaceRootNonOverlap`, `asidBindingsConsistent`, `boundedAddressTranslation`, `vspaceCrossAsidIsolation`, `canonicalAddressInvariant`),
     success-path and error-path preservation theorems,
     round-trip correctness theorems (`vspaceLookup_after_map`, etc.).
 - `SeLe4n/Kernel/Architecture/TlbModel.lean`

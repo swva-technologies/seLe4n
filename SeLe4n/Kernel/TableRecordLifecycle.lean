@@ -439,9 +439,9 @@ theorem cspaceRevokeCdtFinalising_preserves_tableRefsRecorded (ec : Concurrency.
 /-- **The epoch tag keeps every table recorded**: it stores the root with a new
 epoch and the same top level, writes a leaf entry, and stores the frame. -/
 theorem tagFrameMapping_preserves_tableRefsRecorded {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    {frameId : SeLe4n.ObjId} {perms : PagePermissions} {st st' : SystemState} {e : UInt64}
+    {frameId : SeLe4n.ObjId} {st st' : SystemState} {e : UInt64}
     (hObjInv : st.objects.invExt) (hInv : tableRefsRecorded st)
-    (h : tagFrameMapping asid vaddr frameId perms st = .ok (e, st')) :
+    (h : tagFrameMapping asid vaddr frameId st = .ok (e, st')) :
     tableRefsRecorded st' ∧ st'.objects.invExt := by
   obtain ⟨f, rootId, root, st1, stW, -, hObj, -, -, -, h1, hW, h2, hIT, hIW, hFW⟩ :=
     tagFrameMapping_ok_objects asid vaddr frameId hObjInv h

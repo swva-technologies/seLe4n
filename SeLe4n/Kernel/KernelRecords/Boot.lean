@@ -77,7 +77,10 @@ theorem bootFromPlatformCheckedStartedFor_asidLookup_configured
       ∃ r : VSpaceRoot, e.obj = .vspaceRoot r ∧ r.asid = a := by
   obtain ⟨base, started, hBase, hStart, rfl⟩ := bootFromPlatformCheckedStartedFor_ok cores config ist h
   have hS : started.state.asidLookup = base.state.asidLookup :=
-    startInitialThreads_induct (fun i => i.state.asidLookup = base.state.asidLookup)
+    startInitialThreads_induct₂ (fun i => i.state.asidLookup = base.state.asidLookup)
+      (fun i tid scId _ hP => by
+        show (bindInitialContextOnCore i.state tid scId).asidLookup = _
+        rw [bindInitialContextOnCore_asidLookup _ _ _ i.hAllTables.objects.1]; exact hP)
       (fun i tid _ hP => by
         show (startInitialThreadOnCore i.state tid).asidLookup = _
         rw [startInitialThreadOnCore_asidLookup _ _ i.hAllTables.objects.1]; exact hP)

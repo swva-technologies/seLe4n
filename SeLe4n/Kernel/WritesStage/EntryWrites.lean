@@ -234,10 +234,10 @@ theorem replyRecvAnsweringThenRStopped {ctx : LabelingContext}
     {st : SystemState}
     (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
     (hStage : ∀ s tid ci, WritesStage P maxOverflowSlots s (Architecture.stageDeliveredMessage s tid ci)) :
-    WritesStage P (maxExtraCaps + maxOverflowSlots) st
+    WritesStage P replyTransferWriteBound st
       (_root_.SeLe4n.Kernel.RefusalCarrying.stoppedState (replyRecvAnsweringThenR ctx recvEp
         decoded tid core rid prevCaller replyBadge replyGrant) st) := by
-  have hS : WritesStage P (maxExtraCaps + maxOverflowSlots) st
+  have hS : WritesStage P replyTransferWriteBound st
       (_root_.SeLe4n.Kernel.RefusalCarrying.stoppedState (replyRecvCompletesSignalArmThenR ctx
         recvEp tid prevCaller decoded.msgInfo.label
         { registers := Architecture.RegisterDecode.extractMessageRegisters decoded.msgRegs decoded.msgInfo, badge := replyBadge }
@@ -275,7 +275,7 @@ theorem replyRecvAnsweringThenRStopped {ctx : LabelingContext}
     cases hY : replyRecvTransferThenR recvEp tid rid prevCaller decoded.msgInfo.label
         { registers := Architecture.RegisterDecode.extractMessageRegisters decoded.msgRegs decoded.msgInfo, badge := replyBadge }
         replyGrant core st with
-    | error es => rw [hY] at hX; exact hX
+    | error es => rw [hY] at hX; exact hX.mono (by unfold replyTransferWriteBound; omega)
     | ok r => exact refl _ _ st
 
 /-- **The state a refusal of the checked entry reports** appends at most a
@@ -284,13 +284,13 @@ theorem cancelReceiveBusyReply (ctx : LabelingContext) (e : Concurrency.CoreId)
     {st : SystemState}
     (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
     (hStage : ∀ s tid ci, WritesStage P maxOverflowSlots s (Architecture.stageDeliveredMessage s tid ci)) :
-    WritesStage P (maxExtraCaps + maxOverflowSlots) st (Kernel.cancelReceiveBusyReply ctx e st) := by
+    WritesStage P replyTransferWriteBound st (Kernel.cancelReceiveBusyReply ctx e st) := by
   rcases cancelReceiveBusyReply_cases_holder ctx e st with h | ⟨_, _, -, -, h⟩ | hA | hB
   · rw [h]; exact refl _ _ st
   · rw [h]; exact of_ledger_eq (by ledger_close) (by ledger_close)
   · obtain ⟨_, _, _, _, _, _, _, -, -, -, h⟩ := hA.stopped
     rw [h]
-    exact (replyRecvTransferStoppedState hBadge hStage)
+    exact ((replyRecvTransferStoppedState hBadge hStage).mono (by unfold replyTransferWriteBound; omega))
   · obtain ⟨tid, -, decoded, gate, rid, prevCaller, replyBadge, replyGrant, -, -, -, -, -, -, h⟩ := hB
     rw [h]
     exact (replyRecvAnsweringThenRStopped hBadge hStage)
@@ -315,7 +315,7 @@ theorem syscallEntryChecked {ctx : LabelingContext}
 
 /-- **The ABI dispatch appends at most `armWriteBound` writes**: the argument
 spill writes a register file, then the checked entry, or a refusal's reported
-state with a capability-fault delivery or a refusal record. -/
+state with a capability-fault delivery. -/
 theorem syscallDispatchFromAbi {ctx : LabelingContext} {e : Concurrency.CoreId}
     {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome}
@@ -335,7 +335,7 @@ theorem syscallDispatchFromAbi {ctx : LabelingContext} {e : Concurrency.CoreId}
       (by rw [Platform.FFI.writeFfiRegistersToTcb_eq_updateTcb]; ledger_close)
   have hPop : ∀ s : SystemState, WritesStage anyWrite 0 s s.popEntryReport := fun s =>
     of_ledger_eq (by ledger_close) (by ledger_close)
-  have hC : WritesStage anyWrite (maxExtraCaps + maxOverflowSlots) st (Kernel.cancelReceiveBusyReply ctx e
+  have hC : WritesStage anyWrite replyTransferWriteBound st (Kernel.cancelReceiveBusyReply ctx e
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport :=
     ((hWr.trans (cancelReceiveBusyReply ctx e badgeAny stageAny)).trans (hPop _)).mono (by omega)
   dsimp only at h

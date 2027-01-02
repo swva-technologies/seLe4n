@@ -17,11 +17,10 @@ import SeLe4n.Kernel.IPC.Invariant.ReplyBindingPairFrame
 # The checked dispatcher's own arms cover
 
 The KSC-1 / HAL-3 row of `docs/REGISTERED_DEBT.md`, PR B2.  Each arm
-`dispatchWithCapChecked` routes itself (the IPC, notification, CSpace,
-declassification and audit arms) is one of the transitions the sibling modules
-prove covering, wrapped in steps that move no key input: extra-capability
-resolution (CDT nodes only), the woken receiver's stash clear, the return-frame
-staging and the audit trail.
+`dispatchWithCapChecked` routes itself (the IPC, notification and CSpace arms)
+is one of the transitions the sibling modules prove covering, wrapped in steps
+that move no key input: extra-capability resolution (CDT nodes only), the woken
+receiver's stash clear and the return-frame staging.
 -/
 
 namespace SeLe4n.Kernel
@@ -2412,10 +2411,10 @@ theorem syscallResolveCap_state {gate : SyscallGate} {st st' : SystemState} {cap
   all_goals first | (cases h; done) | (cases h; rfl)
 
 /-- **The checked dispatch covers** on the executing core: the capability
-resolution reads, the routed arm covers, and the taint pass writes the taint
-ledger alone.  The yield's charge may release a ready refill (WS-ZA ZA6.4), so it
-reads that the executing core's current thread is on no queue (`hAwayCur`,
-which `currentDequeuedUnique` gives between scheduling points). -/
+resolution reads and the routed arm covers. The yield's charge may release a
+ready refill (WS-ZA ZA6.4), so it reads that the executing core's current thread
+is on no queue (`hAwayCur`, which `currentDequeuedUnique` gives between
+scheduling points). -/
 theorem dispatchSyscallChecked_stepCovers {ctx : LabelingContext}
     {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {e : CoreId}
     {st st' : SystemState} (hInv : st.objects.invExt)

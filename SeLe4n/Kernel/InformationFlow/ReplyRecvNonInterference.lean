@@ -453,15 +453,18 @@ theorem replyRecvCompletesSignalArm_preserves_projection {tid prevCaller : SeLe4
     (hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf prevCaller) = true)
     (hTransfer : ∀ s, CNodeSlotsKept st s → capTransferHidden ctx observer
       (replyCapRequest st tid grant) (receiverCapTarget? st prevCaller) s)
-    (hObjInv : st.objects.invExt) (hIdx : objectIndexSetComplete st)
+    (hObjInv : st.objects.invExt) (hK : st.bookkeepingAgrees)
     (hLend : lendingLabelsEqual ctx st)
-    (hLink : replyCallerLinkageReciprocal st)
+    (hLink : replyCallerLinkageReciprocal st) (hChain : donationChainWellFormed st)
+    (hW : endpointWaitersLabelsEqual ctx st) (hN : notificationLabelsAgree ctx st)
+    (hQ : endpointQueueLabelsAgree ctx st) (hB : asidBindingsLabelled ctx st)
+    (hRQ : st.runQueueRefined) (hD : st.currentDequeuedUnique) (hRings : waitRingsConsistent st)
     (h : replyRecvCompletesSignalArm ctx tid prevCaller label msg grant c st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st := by
   obtain ⟨st1, h1, h2⟩ := replyRecvCompletesSignalArm_split h
   have hP1 := replyTransferOnCoreChecked_preserves_projection hValid
-    hReceiverHigh hFlow hTransfer hObjInv hIdx hLend hLink h1
-  have L := LendersStep.replyTransferOnCoreChecked (ctx := ctx) hObjInv hLink h1
+    hReceiverHigh hFlow hTransfer hObjInv hK hLend hLink hW hN hQ hB hRQ hD hRings h1
+  have L := LendersStep.replyTransferOnCoreChecked (ctx := ctx) hObjInv hLink hChain h1
   rcases h2 with rfl | ⟨hSig, -, h3⟩
   · exact hP1
   · refine (completeSignalArm_preserves_projection hValid hReceiverHigh
@@ -525,6 +528,8 @@ theorem dispatchWithCapChecked_replyRecv_preserves_projection {decoded : Syscall
     (hLend : lendingLabelsEqual ctx st) (hLink : replyCallerLinkageReciprocal st)
     (hRings : waitRingsConsistent st) (hRf : st.runQueueRefined) (hD : st.currentDequeuedUnique)
     (hObjInv : st.objects.invExt) (hIdx : objectIndexSetComplete st)
+    (hK : st.bookkeepingAgrees) (hChain : donationChainWellFormed st)
+    (hW : endpointWaitersLabelsEqual ctx st) (hB : asidBindingsLabelled ctx st)
     (h : dispatchWithCapChecked ctx decoded tid ec gate cap st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st := by
   have hNone : dispatchCapabilityOnly decoded cap tid ec = none := by
@@ -564,8 +569,8 @@ theorem dispatchWithCapChecked_replyRecv_preserves_projection {decoded : Syscall
       exact hAns.1
     split at h
     · exact replyRecvCompletesSignalArm_preserves_projection hValid
-        hReceiverHigh hFlow (H.replyTransfer rid prevCaller replyBadge replyGrant hRes) hObjInv hIdx
-        hLend hLink h
+        hReceiverHigh hFlow (H.replyTransfer rid prevCaller replyBadge replyGrant hRes) hObjInv hK
+        hLend hLink hChain hW hN hQ hB hRf hD hRings h
     · split at h
       · rename_i summary stX hX
         simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at h

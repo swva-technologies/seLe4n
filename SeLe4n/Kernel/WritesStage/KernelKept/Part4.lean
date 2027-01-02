@@ -87,14 +87,6 @@ theorem cspaceDeleteSlotCore_physicalWritesDrained {st st' : SystemState} {a0 r0
   unfold SeLe4n.Kernel.cspaceDeleteSlotCore at h; ledger_ok h
 macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (cspaceDeleteSlotCore_physicalWritesDrained (by assumption)) ?_)
 
-macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (authorizeDeclassificationOnCore_physicalWrites (by assumption)) ?_)
-
-macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (authorizeDeclassificationOnCore_physicalWritesDrained (by assumption)) ?_)
-
-macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (declassifyObjectFromCore_physicalWrites (by assumption)) ?_)
-
-macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (declassifyObjectFromCore_physicalWritesDrained (by assumption)) ?_)
-
 -- SKIP SeLe4n.Kernel.dispatchCapabilityOnly ['decoded cap tid executingCore', '999', 'other:Option (SeLe4n.Model.Kernel Unit)']
 
 end SeLe4n.Kernel.LedgerKept

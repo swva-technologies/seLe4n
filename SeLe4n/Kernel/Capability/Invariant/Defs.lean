@@ -226,7 +226,7 @@ the store**: a reply capability's reply is a Reply (`getReply?`).  Every other
 target claims no kind:
 an `.object` capability is typed by the object it names, whatever it is, and its
 presence is the tree shape's `live` (`capabilityInvariantBundle_objectCapsBacked`);
-the audit trail, scheduling control and interrupt control name no object; an
+scheduling control and interrupt control name no object; an
 interrupt handler names its line's node, whose presence and issued line are
 `live`'s too. -/
 def capTargetKindBackedAt (st : SystemState) : CapTarget → Prop

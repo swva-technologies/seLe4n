@@ -17,6 +17,6 @@ Decomposed into:
   cspaceMintChecked, notificationSignalChecked,
   cspaceCopyChecked, cspaceMoveChecked, endpointReceiveChecked) and
   enforcement boundary specification.
-- **Soundness**: Correctness theorems, enforcement soundness meta-theorem,
-  declassification enforcement, and IF config invariant bundle.
+- **Soundness**: Correctness theorems, enforcement soundness meta-theorem
+  and IF config invariant bundle.
 -/

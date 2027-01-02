@@ -3,6 +3,7 @@ Copyright (c) 2026 seLe4n contributors. All rights reserved.
 Released under GPL-3.0-or-later license as described in the file LICENSE.
 -/
 import SeLe4n.Kernel.IPC.CrossCore.Fault
+import SeLe4n.Kernel.IPC.Invariant.CallNotificationFrame
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyInvariant
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyDispatchInvariant
 import SeLe4n.Kernel.IPC.Invariant.UnheldContextPop
@@ -344,14 +345,14 @@ theorem of_faultReplyOnCore (replier faulted : SeLe4n.ThreadId) (mi : MessageInf
 
 /-- **The checked reply transfer writes no notification and no binding code**,
 on both of its branches. -/
-theorem of_replyTransferOnCoreChecked {ctx : LabelingContext}
+theorem of_replyDeliverOnCoreChecked {ctx : LabelingContext}
     {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo}
     {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool} {c : CoreId}
     {st st' : SystemState} {keep : Bool} (hObjInv : st.objects.invExt)
-    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep
+    (h : replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st keep
       = .ok ((), st')) :
     notificationsAndBindingsKept st st' := by
-  unfold replyTransferOnCoreChecked at h
+  unfold replyDeliverOnCoreChecked at h
   split at h
   · have hF := of_faultReplyOnCore replier callerTid mi regs c st hObjInv keep
     revert h hF
@@ -391,6 +392,93 @@ theorem of_replyTransferOnCoreChecked {ctx : LabelingContext}
               (hO ▸ hI) hU
         exact (hE.trans hX').trans (of_stageDeliveredMessage _ _ _ hIX)
 
+/-- The cross-core Call with its capability half writes no notification and no
+binding code: its writes keep every key's kind, it creates no notification
+(`endpointCallOnCore_notificationsBack`), and the capability half writes CNodes. -/
+theorem of_endpointCallWithCapsOnCore (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
+    (payload : SendPayload) (ec : CoreId) (st : SystemState) (hObjInv : st.objects.invExt) :
+    notificationsAndBindingsKept st (endpointCallWithCapsOnCore endpointId caller payload ec st).1 := by
+  have h0 : notificationsAndBindingsKept st (endpointCallOnCore endpointId caller payload ec st).1 :=
+    of_kindPreservingWrite (endpointCallOnCore_kindPreservingWrite _ _ _ _ _ hObjInv)
+      (endpointCallOnCore_notificationsBack _ _ _ _ _ hObjInv)
+  have hI0 := endpointCallOnCore_preserves_objects_invExt endpointId caller payload ec st hObjInv
+  unfold endpointCallWithCapsOnCore
+  generalize endpointCallOnCore endpointId caller payload ec st = r at h0 hI0
+  obtain ⟨st1, res⟩ := r
+  cases res with
+  | error _ => exact h0
+  | ok sgi =>
+    dsimp only
+    split
+    · exact h0
+    · split
+      · split
+        · exact h0
+        · rename_i hT
+          obtain ⟨stR, caps, hO, -, -, hOr⟩ := receiveTransferCaps_frame hT
+          have hR : notificationsAndBindingsKept st1 stR := of_objects_eq hO
+          rcases hOr with rfl | ⟨rtcb, slot?, hU⟩
+          · exact h0.trans hR
+          · have hInvR : stR.objects.invExt := hO ▸ hI0
+            exact h0.trans (hR.trans ⟨fun oid n hn => ipcUnwrapCaps_preserves_ntfn_objects caps _
+                rtcb slot? stR _ _ oid n hn hInvR hU,
+              ipcUnwrapCaps_sameNotificationBindings caps _ rtcb slot? stR _ _ hInvR hU,
+              fun oid n hn => ipcUnwrapCaps_ntfn_backward caps _ rtcb slot? stR _ _ oid n
+                hInvR hU hn⟩)
+      · exact h0
+
+/-- **The reply's tail writes no notification and no binding code**: the
+consumed count's restart, the answered thread's removal from its placement, the
+timeout Call, the woken handler's frame and the fault record. -/
+theorem of_replyTimeoutTail (ctx : LabelingContext) (c : CoreId) (st : SystemState)
+    (t : SeLe4n.ThreadId) (a : Bool) (hInv : st.objects.invExt) :
+    notificationsAndBindingsKept st (replyTimeoutTail ctx c st t a) := by
+  rcases replyTimeoutTail_shape ctx c st t a with h | ⟨scId, sc, f, fctx, -, -, h⟩ <;> rw [h]
+  · exact refl st
+  have hI1 := SystemState.updateSchedContext_preserves_objects_invExt st scId
+    SchedContext.updateConsumed hInv
+  have k1 : notificationsAndBindingsKept st (st.updateSchedContext scId SchedContext.updateConsumed) :=
+    of_kindPreservingWrite (SystemState.updateSchedContext_kindPreservingWrite _ _ _ hInv)
+      (fun k n hn => by
+        by_cases hk : scId.toObjId = k
+        · subst hk
+          cases hS : st.getSchedContext? scId with
+          | none => rw [SystemState.updateSchedContext_eq_self_of_none hS] at hn; exact hn
+          | some sc =>
+            rw [SystemState.updateSchedContext_eq_of_some hS,
+              ObjectStore.getElem?_insert_self st.objects _ _ hInv] at hn
+            cases hn
+        · rw [SystemState.updateSchedContext_objects_ne _ _ _ _ hk hInv] at hn; exact hn)
+  have k2 := of_offRunLinks (descheduleAtPlacement_objectsAgreeOffRunLinks
+    (st.updateSchedContext scId SchedContext.updateConsumed) t)
+  have hI2 := descheduleAtPlacement_preserves_objects_invExt _ t hI1
+  refine k1.trans (k2.trans ?_)
+  generalize descheduleAtPlacement (st.updateSchedContext scId SchedContext.updateConsumed) t
+    = X at hI2
+  rcases timeoutFaultDeliverOnCore_shape X t f fctx c with
+    e | ⟨tgt, -, ⟨st', er, hc, e⟩ | ⟨st', sm, sg, hc, e⟩⟩ <;> rw [e]
+  · exact refl X
+  · have := of_endpointCallWithCapsOnCore tgt.endpoint t
+      (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c X hI2
+    rw [hc] at this; exact this
+  · have k3 := of_endpointCallWithCapsOnCore tgt.endpoint t
+      (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c X hI2
+    have hI3 := endpointCallWithCapsOnCore_preserves_objects_invExt tgt.endpoint t
+      (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c X hI2
+    rw [hc] at k3 hI3
+    dsimp only at k3 hI3
+    refine k3.trans ?_
+    cases hw : (X.getEndpoint? tgt.endpoint).bind (·.recvHead) with
+    | none =>
+      exact of_kindPreservingWrite (recordPendingFault_kindPreservingWrite _ _ _ hI3)
+        (notificationsBack.updateTcb _ t _ hI3)
+    | some w =>
+      rw [Architecture.stageWokenDelivery_some]
+      have k4 := of_stageDeliveredMessage st' w sm.capInfo hI3
+      exact k4.trans (of_kindPreservingWrite (recordPendingFault_kindPreservingWrite _ _ _
+        (stageDeliveredMessage_objects_invExt _ _ _ hI3))
+        (notificationsBack.updateTcb _ t _ (stageDeliveredMessage_objects_invExt _ _ _ hI3)))
+
 end notificationsAndBindingsKept
 
 /-- WS-RR RR4.18: and the reply preserves the object-store invariant. -/
@@ -423,5 +511,75 @@ theorem faultReplyOnCore_preserves_objects_invExt
                   simpa only [hOut] using
                     faultAbandonOnCore_preserves_objects_invExt stR faulted
                       (faultAbandonCore stR faulted) hRepObj
+
+/-- **The checked reply delivery keeps the object store's extension invariant**,
+on both of its branches. -/
+theorem replyDeliverOnCoreChecked_objects_invExt {ctx : LabelingContext}
+    {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo}
+    {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool} {c : CoreId}
+    {st st' : SystemState} (hObjInv : st.objects.invExt) {keep : Bool}
+    (h : replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st keep = .ok ((), st')) :
+    st'.objects.invExt := by
+  unfold replyDeliverOnCoreChecked at h
+  split at h
+  · have hF := faultReplyOnCore_preserves_objects_invExt replier callerTid mi regs c st hObjInv keep
+    revert h hF
+    generalize faultReplyOnCore replier callerTid mi regs c st keep = r
+    obtain ⟨s, res⟩ := r
+    cases res with
+    | error _ => intro h _; cases h
+    | ok _ => intro h hF; cases h; exact hF
+  · have hI : (endpointReplyCrossCoreDispatchChecked ctx replier callerTid msg c st keep).1.objects.invExt := by
+      unfold endpointReplyCrossCoreDispatchChecked
+      split
+      · exact endpointReplyCrossCoreDispatch_preserves_objects_invExt _ _ _ _ _ hObjInv keep
+      · exact hObjInv
+    revert h hI
+    generalize endpointReplyCrossCoreDispatchChecked ctx replier callerTid msg c st keep = r
+    obtain ⟨s, res⟩ := r
+    cases res with
+    | error _ => intro h _; cases h
+    | ok _ =>
+      intro h hI
+      simp only [] at h
+      cases hX : replyTransferCaps st replier callerTid grant s with
+      | error _ => rw [hX] at h; cases h
+      | ok p =>
+        obtain ⟨summary, sX⟩ := p
+        rw [hX] at h
+        cases h
+        have hIX : sX.objects.invExt := by
+          unfold replyTransferCaps at hX
+          obtain ⟨stR, caps, hO, -, -, hOr⟩ := receiveTransferCaps_frame hX
+          rcases hOr with rfl | ⟨rtcb, slot?, hU⟩
+          · exact hO ▸ hI
+          · exact ipcUnwrapCaps_preserves_objects_invExt caps none rtcb slot? stR sX summary
+              (hO ▸ hI) hU
+        exact stageDeliveredMessage_objects_invExt _ _ _ hIX
+
+/-! ### The notifications' context words across a receive's busy-reply cancel
+
+seL4-MCS `receiveIPC` cancels the busy reply's holder before it reads the bound
+notification; the cancel unlinks the holder from whatever it waits on and
+writes no notification's context word.  So the
+donation guard read on the receive's entry state reads the same notification
+context as the guard read after the cancel. -/
+
+namespace notificationsAndBindingsKept
+
+/-- **The checked reply transfer writes no notification and no binding code**:
+its delivery, on both branches, and the tail. -/
+theorem of_replyTransferOnCoreChecked {ctx : LabelingContext}
+    {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo}
+    {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool} {c : CoreId}
+    {st st' : SystemState} {keep : Bool} (hObjInv : st.objects.invExt)
+    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep
+      = .ok ((), st')) :
+    notificationsAndBindingsKept st st' := by
+  obtain ⟨s1, h1, rfl⟩ := replyTransferOnCoreChecked_ok_iff.mp h
+  exact (of_replyDeliverOnCoreChecked hObjInv h1).trans
+    (of_replyTimeoutTail ctx c s1 callerTid _ (replyDeliverOnCoreChecked_objects_invExt hObjInv h1))
+
+end notificationsAndBindingsKept
 
 end SeLe4n.Kernel

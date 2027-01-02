@@ -143,6 +143,11 @@ def schedContextId : SeLe4n.ObjId := ⟨10⟩
 /-- **WS-SX SX5.1**: the first of the root server's four object ids — its IPC
     buffer frame's, then the three tables' — the first above the boot objects. -/
 def rootServerFirstObjId : SeLe4n.ObjId := ⟨11⟩
+/-- **WS-SX SX60.1**: the root task's scheduling context — the shipped
+    deployments' (`rpi5RootTaskSchedContextIndex`,
+    `qemuVirtRootTaskSchedContextIndex`), past the root server's four pages,
+    which the boot configures and binds to the root task. -/
+def rootTaskSchedContextId : SeLe4n.ObjId := ⟨16⟩
 /-- The first id of the untypeds over a board's further extensions: the top of
     the boot domain's id range (`confinedObjIdRanges`), so each is a
     boot-domain untyped (WS-SX SX53.1). -/
@@ -169,6 +174,9 @@ def untrustedVSpaceId : SeLe4n.ObjId := (.ofNat (upperDomainBase + 2))
 /-- **WS-SX SX53.1 (D87)**: the root task's untyped over the untrusted
     domain's memory, at an id of that domain's range. -/
 def upperUntypedId : SeLe4n.ObjId := (.ofNat (upperDomainBase + 3))
+/-- **WS-SX SX60.1**: the untrusted thread's scheduling context, the first
+    id of its domain after its thread, CNode, VSpace and untyped. -/
+def untrustedSchedContextId : SeLe4n.ObjId := (.ofNat (upperDomainBase + 4))
 
 /-- The core the untrusted thread is pinned to — core 1, so the two domains'
     threads start on two cores. -/
@@ -194,6 +202,12 @@ def schedControlSlotBase : Nat := 16
 /-- **WS-ZA ZA6.32**: the root task's interrupt-control slot, above the
     scheduling controls — seL4's boot info `seL4_CapIRQControl`. -/
 def irqControlSlot : Nat := 20
+
+/-- **WS-SX SX60.1**: the root CNode slot of the root task's own scheduling
+    context (seL4-MCS's `seL4_CapInitThreadSC`): the slot after the reply-stack
+    scenarios' three, below the root server's four.
+    `rust/sele4n-hal/src/smp_exercisers.rs` names it `ROOT_SCHED_CONTEXT_SLOT`. -/
+def rootTaskSchedContextSlot : Nat := 31
 
 /-- **WS-SX SX53.2 part 3**: the root CNode slot of the root task's capability
     to ASID pool 0 (seL4's `seL4_CapInitThreadASIDPool`), the slot after the
@@ -328,7 +342,8 @@ def rootTaskCNodeSlots (count : Nat) : List (SeLe4n.Slot × Capability) :=
   , (SeLe4n.Slot.ofNat upperUntypedSlot,
       rpi5InitialCap upperUntypedId [.read, .write, .retype])
   , (SeLe4n.Slot.ofNat deviceUntypedSlot,
-      rpi5InitialCap deviceUntypedId [.read, .write, .retype]) ] ++
+      rpi5InitialCap deviceUntypedId [.read, .write, .retype]),
+    (SeLe4n.Slot.ofNat rootTaskSchedContextSlot, rpi5InitialCap rootTaskSchedContextId [.read, .write]) ] ++
   (List.range count).map fun i =>
     (SeLe4n.Slot.ofNat (extraUntypedSlotBase + i),
       rpi5InitialCap (.ofNat (extraUntypedIdBase + i)) [.read, .write, .retype])
@@ -345,7 +360,9 @@ def untrustedCNode : CNode :=
     [ (SeLe4n.Slot.ofNat 1, rpi5InitialCap untrustedTcbId [.read, .write, .grant, .grantReply])
     , (SeLe4n.Slot.ofNat 2, rpi5InitialCap untrustedCNodeId [.read, .write, .grant, .grantReply]
       (guardSize := 60))
-    , (SeLe4n.Slot.ofNat 3, rpi5InitialCap untrustedVSpaceId [.read, .write]) ]
+    , (SeLe4n.Slot.ofNat 3, rpi5InitialCap untrustedVSpaceId [.read, .write])
+      -- WS-SX SX60.1: its scheduling context, in the first free slot.
+    , (SeLe4n.Slot.ofNat 4, rpi5InitialCap untrustedSchedContextId [.read, .write]) ]
 
 -- ============================================================================
 -- Objects, over a board's memory
@@ -483,7 +500,9 @@ def untrustedThread : TCB :=
   , cnodeEntry untrustedCNodeId untrustedCNode
   , vspaceEntry tablePage untrustedVSpaceId SeLe4n.Platform.confinedUpperBootAsid 1
   , untypedEntry upperUntypedId (upperUntyped extensions)
-  , untypedEntry deviceUntypedId (deviceUntyped deviceBase) ] ++
+  , untypedEntry deviceUntypedId (deviceUntyped deviceBase)
+  , schedContextEntry rootTaskSchedContextId
+  , schedContextEntry untrustedSchedContextId ] ++
   (extraUntypeds extensions).map fun u => untypedEntry u.1 u.2
 
 /-- **The exerciser's initial objects on a board**: its objects and its boot

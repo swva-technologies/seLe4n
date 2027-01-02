@@ -11,25 +11,14 @@
 # WS-SM SM9.B.1: `KernelError`, extracted below `Model/State`
 
 `KernelError` lived in `Model/State.lean`, immediately above `SystemState`.
-SM9.B mounts the **refusal ledger** as a `SystemState` field whose records name
-the error that refused the syscall, and the plan's §6 mount checklist requires
-the payload of a mounted field to sit in a **leaf** module — otherwise
-`Model/State.lean` would have to import the module that names the error, which
-is `Model/State.lean` itself.
+It sits in a **leaf** module, so every module below the state can name it.
 
 This is the same extraction SM7.A performed for `Architecture.TlbInvalidation`,
-SM7.D for `Architecture.CacheInvalidation` and SM8.C.8 for
-`InformationFlow.AuditRecord`: the *operand* type moves to a pure module below
-the state, and the state re-exports nothing because the namespace and every
-name are unchanged (`SeLe4n.Model.KernelError`).  `Model/State.lean` imports
-this module, so every existing reference resolves exactly as before.
-
-The alternative — storing the refusal's reason as a bare discriminant `Nat` —
-was rejected for the reason the plan gives for the ledger's counters: a `Nat`
-constrained only by its producer leaves every other way of building the
-structure unconstrained, so an arbitrary ledger literal could carry a "reason"
-that is no kernel error at all.  Typing the field is the structural
-enforcement.
+and SM7.D for `Architecture.CacheInvalidation`: the *operand* type moves to a
+pure module below the state, and the state re-exports nothing because the
+namespace and every name are unchanged (`SeLe4n.Model.KernelError`).
+`Model/State.lean` imports this module, so every existing reference resolves
+exactly as before.
 
 Deliberately **import-free**: nothing here depends on any other module, which
 is what makes it placeable below every consumer.

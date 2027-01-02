@@ -16,7 +16,7 @@ A successful flush is a `CacheFlushStep`: the state unchanged (a page the
 address space does not map) or one maintenance recorded (`cacheFlushEffect`).
 Every fact the proof stages need of the eight invocations is stated once, of
 the step: it writes no object, no ASID pool, no scheduler field, no machine
-state and no TLB, no ghost and no taint, and keeps the per-core cache and TLB
+state, no TLB and no ghost, and keeps the per-core cache and TLB
 invariants.
 -/
 

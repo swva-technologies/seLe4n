@@ -2612,6 +2612,8 @@ def deployment_starts_both_initial_threads : IO Unit := do
   let cores := SeLe4n.Platform.PlatformBinding.declaredCores (platform := RPi5Platform)
   let root : SeLe4n.ThreadId := ⟨rpi5RootTaskTcbId.word⟩
   let untrusted : SeLe4n.ThreadId := ⟨rpi5UntrustedTcbId.word⟩
+  let rootSc : SeLe4n.SchedContextId := ⟨rpi5RootTaskSchedContextId.word⟩
+  let untrustedSc : SeLe4n.SchedContextId := ⟨rpi5UntrustedSchedContextId.word⟩
   let boot := SeLe4n.Kernel.Concurrency.bootCoreId
   for v in rpi5Variants do
     let cfg := rpi5BoundPlatformConfigAt v
@@ -2650,41 +2652,91 @@ def deployment_starts_both_initial_threads : IO Unit := do
     unless chosen idle.state boot == none &&
         SeLe4n.Kernel.idleDispatchableOnCore idle.state boot do
       throw <| IO.userError s!"idle stage's boot core does not fall back to idle on {v.ramSize}"
+    -- WS-SX SX60.1: each thread runs on its own configured context — bound
+    -- both ways, the boot time slice as budget and period, the whole budget
+    -- in one refill — and the idle stage binds neither (CONTROL).
+    let slice := idle.state.scheduler.configDefaultTimeSlice
+    for (t, sc) in [(root, rootSc), (untrusted, untrustedSc)] do
+      unless (started.state.getTcb? t).map (·.scBindingScCode) == some sc.word &&
+          (started.state.getSchedContext? sc).map (·.boundThreadCode) ==
+            some (SeLe4n.ThreadId.linkCode (some t)) do
+        throw <| IO.userError s!"initial thread {t.word} not bound to its context on {v.ramSize}"
+      unless (started.state.getSchedContext? sc).map (fun c =>
+          c.budget.val == slice.toNat && c.period.val == slice.toNat &&
+            c.budgetRemaining.val == slice.toNat) == some true do
+        throw <| IO.userError s!"context {sc.word} not configured with the boot slice on {v.ramSize}"
+      unless (idle.state.getTcb? t).map (·.scBindingScCode) == some 0 &&
+          (idle.state.getSchedContext? sc).map (·.boundThreadCode) == some 0 do
+        throw <| IO.userError s!"idle stage already binds {t.word} on {v.ramSize}"
+    -- WS-SX SX60.2: each core's idle thread runs on its own idle context, as
+    -- seL4-MCS's `create_idle_thread` configures `ksIdleThreadSC`: bound both
+    -- ways, round robin with the boot slice as budget and period.
+    for c in SeLe4n.Kernel.Concurrency.allCores do
+      let it := SeLe4n.Kernel.idleThreadId c
+      let isc := SeLe4n.Kernel.idleSchedContextId c
+      unless (started.state.getTcb? it).map (·.scBindingScCode) == some isc.word &&
+          (started.state.getSchedContext? isc).map (fun x =>
+            x.boundThreadCode == SeLe4n.ThreadId.linkCode (some it) &&
+              x.budget.val == slice.toNat && x.period.val == slice.toNat &&
+              x.budgetRemaining.val == slice.toNat) == some true do
+        throw <| IO.userError s!"core {c.val}'s idle thread not bound to its idle context on {v.ramSize}"
   IO.println "deployment starts both initial threads, one per domain, on every variant: PASS"
 
-/-- **WS-BP BP7.11**: the stage **refuses** a named thread it cannot start —
-absent, an idle thread (never queued), or named twice (queued by its first
-start) — rather than skipping it; and naming none is the idle boot. -/
+/-- **WS-BP BP7.11, WS-SX SX60.1**: the stage **refuses** a named pair it
+cannot start — an absent thread, an idle thread (never queued), a thread named
+twice (queued by its first start), an absent context, the reserved context id,
+a context that is not a scheduling context, an idle context (bound to its idle
+thread), or a context named twice (bound by its first start) — rather than
+skipping it; and naming none is the idle boot. -/
 def boot_refuses_unstartable_initial_threads : IO Unit := do
   let cores := SeLe4n.Platform.PlatformBinding.declaredCores (platform := RPi5Platform)
   let cfg := rpi5BoundPlatformConfigAt { ramSize := 4 * 1024 * 1024 * 1024 }
   let root : SeLe4n.ThreadId := ⟨rpi5RootTaskTcbId.word⟩
-  let refused := fun (L : List SeLe4n.ThreadId) =>
+  let untrusted : SeLe4n.ThreadId := ⟨rpi5UntrustedTcbId.word⟩
+  let rootSc : SeLe4n.SchedContextId := ⟨rpi5RootTaskSchedContextId.word⟩
+  let untrustedSc : SeLe4n.SchedContextId := ⟨rpi5UntrustedSchedContextId.word⟩
+  let pair := fun (t : SeLe4n.ThreadId) (sc : SeLe4n.SchedContextId) =>
+    ({ thread := t, context := sc } : SeLe4n.Platform.InitialThread)
+  let refused := fun (L : List SeLe4n.Platform.InitialThread) =>
     match SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor cores
         { cfg with initialThreads := L } with
     | .error e => e == SeLe4n.Platform.Boot.unstartableInitialThreadBootError
     | .ok _ => false
-  unless refused [⟨12345⟩] do
+  unless refused [pair ⟨12345⟩ rootSc] do
     throw <| IO.userError "an absent initial thread was not refused"
-  unless refused [SeLe4n.Kernel.idleThreadId SeLe4n.Kernel.Concurrency.bootCoreId] do
+  unless refused [pair (SeLe4n.Kernel.idleThreadId SeLe4n.Kernel.Concurrency.bootCoreId) rootSc] do
     throw <| IO.userError "an idle thread named as initial was not refused"
-  unless refused [root, root] do
+  unless refused [pair root rootSc, pair root untrustedSc] do
     throw <| IO.userError "an initial thread named twice was not refused"
-  -- CONTROL: the same thread named once starts.
+  unless refused [pair root ⟨12345⟩] do
+    throw <| IO.userError "an absent initial context was not refused"
+  unless refused [pair root ⟨0⟩] do
+    throw <| IO.userError "the reserved context id was not refused"
+  unless refused [pair root ⟨rpi5RootTaskCNodeId.word⟩] do
+    throw <| IO.userError "a CNode named as an initial context was not refused"
+  unless refused [pair root rootSc, pair untrusted rootSc] do
+    throw <| IO.userError "an initial context named twice was not refused"
+  unless refused [pair root (SeLe4n.Kernel.idleSchedContextId SeLe4n.Kernel.Concurrency.bootCoreId)] do
+    throw <| IO.userError "an idle context named as an initial context was not refused"
+  -- CONTROL: the same pair named once starts, bound.
   match SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor cores
-      { cfg with initialThreads := [root] } with
+      { cfg with initialThreads := [pair root rootSc] } with
   | .ok ist =>
     unless SeLe4n.Kernel.runnableOnSomeCore ist.state root do
       throw <| IO.userError "the control start did not queue the root task"
+    unless (ist.state.getTcb? root).map (·.scBindingScCode) == some rootSc.word do
+      throw <| IO.userError "the control start did not bind the root task's context"
   | .error e => throw <| IO.userError s!"the control start was refused: {e}"
-  -- Naming none leaves every configured thread unqueued.
+  -- Naming none leaves every configured thread unqueued and unbound.
   match SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor cores
       { cfg with initialThreads := [] } with
   | .ok ist =>
     if SeLe4n.Kernel.runnableOnSomeCore ist.state root then
       throw <| IO.userError "naming no initial thread still queued the root task"
+    unless (ist.state.getSchedContext? rootSc).map (·.boundThreadCode) == some 0 do
+      throw <| IO.userError "naming no initial thread still bound the root task's context"
   | .error e => throw <| IO.userError s!"the empty start was refused: {e}"
-  IO.println "the boot refuses an unstartable initial thread and starts nothing unnamed: PASS"
+  IO.println "the boot refuses an unstartable initial pair and starts nothing unnamed: PASS"
 
 -- ============================================================================
 -- WS-BP BP8.1 — the QEMU `virt` binding

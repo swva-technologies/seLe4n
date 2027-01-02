@@ -292,7 +292,6 @@ def otherStatementsUnstated : List (Name × String) := [
   (``SeLe4n.Kernel.Architecture.hardwareFlushByVAddr_equiv_modelFlush, "(d)"),
   (``SeLe4n.Kernel.Architecture.checkedMapWrappers_reject_unaligned, "(d)"),
   (``SeLe4n.Kernel.Architecture.vspaceProperty_transfer, "(d)"),
-  (``SeLe4n.Kernel.Architecture.wxInvariant_fourLayer_defense, "(d)"),
   (``SeLe4n.Kernel.cdtPredicates_through_reply_path, "(d)"),
   (``SeLe4n.Kernel.cdtShrinkingOps_preserve_acyclicity, "(d)"),
   (``SeLe4n.Kernel.Concurrency.smpPhaseTheoremManifest_covers, "(d)"),

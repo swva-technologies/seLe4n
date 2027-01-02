@@ -8,7 +8,7 @@ import SeLe4n.Kernel.IPC.CrossCore.InterruptDelivery
 /-!
 # The saved-register census over the send and notification arms
 
-WS-ZA ZA6.26.  The `.send`, `.notificationSignal`, `.declassifySignal` and
+WS-ZA ZA6.26.  The `.send`, `.notificationSignal` and
 `.notificationWait` arms of `dispatchWithCapChecked`, each read as the threads
 it writes (`savedRegsWrittenFree`, at the entry's start).
 
@@ -18,8 +18,8 @@ it writes (`savedRegsWrittenFree`, at the entry's start).
   the queue pops, appends and removals write queue links, the blocks write IPC
   states and messages, the wakes and deschedules write run-queue links, the
   send-cap record writes the blocked sender's capability bits, the capability
-  transfer writes CNodes and the derivation tree, the notification links are
-  notification links, and the declassification record writes the audit trail.
+  transfer writes CNodes and the derivation tree, and the notification links are
+  notification links.
 * **The dispatch's staging names a thread blocked at the entry's start.**  The
   woken receiver's delivery (`stageWokenDelivery`) names the receive queue's
   head, the bound thread blocked on receive or the notification's head waiter,

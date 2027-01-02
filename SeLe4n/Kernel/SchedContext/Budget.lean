@@ -1007,6 +1007,130 @@ on every release). -/
     by_cases hc : 0 < timeMin sc.refillTailCount refillTailCapacityWord <;> simp [hP, hc]
   · rfl
 
+
+-- ============================================================================
+-- Round robin: seL4-MCS's two-refill branch
+-- ============================================================================
+
+/-- **A round-robin context** (seL4-MCS's `isRoundRobin`): one whose budget is
+its period.  seL4 stores a period of 0 for it (`invokeSchedControl_Configure`
+calls `refill_new(target, MIN_REFILLS, budget, 0)` when `budget == period`) and
+tests `scPeriod == 0`; this kernel stores the period it was given, so the same
+configure is read here as `budget == period`.  The two agree on every context:
+configure is the only writer of either field (`configuredSchedContext`), and
+every reader of the period other than this test runs on a sporadic context only
+(`scheduleUsed`, through `refillBudgetCheck`; `refillUpdate`, which configure
+calls only when the new budget is not the new period, `configureKeepsHead`). -/
+@[inline] def SchedContext.roundRobin (sc : SchedContext) : Bool :=
+  sc.budget.word == sc.period.word
+
+/-- **seL4-MCS's round-robin charge** (`commitTime` and `chargeBudget`, the
+`isRoundRobin` branch of each).  A round-robin context holds two refills, the
+head being consumed and a tail holding what has been consumed, both released at
+the head's release time (`maybe_add_empty_tail`), and neither is ever moved to
+a later time:
+
+- a charge less than the head (`commitTime`) moves the time charged from the
+  head to the tail: `head.rAmount -= consumed; tail.rAmount += consumed`;
+- a charge that uses the head up (`chargeBudget`, at the timeslice's end or a
+  yield) folds the tail back into the head: `head.rAmount += tail.rAmount;
+  tail.rAmount = 0`, so the context starts its next timeslice with its whole
+  budget, released at once, and `endTimeslice` appends it to its run queue.
+
+The total stays the budget and no refill is scheduled for later, so a
+round-robin context is never postponed and never on a release queue.  The tail
+is the first pending refill: configure leaves none (`refillNew`), the first
+partial charge adds it at the head's release time, and the fold takes it off.
+A tail holding nothing is no refill here (seL4 keeps it as a refill of 0, which
+nothing reads: every refill operation on a round-robin context is one of these
+two). -/
+noncomputable def SchedContext.roundRobinCharge (sc : SchedContext) (usage : UInt64) :
+    SchedContext :=
+  if sc.budgetRemaining.word ≤ usage then
+    let h := timeAdd sc.budgetRemaining.word
+      (if sc.refillHeadPresent then sc.refillHeadAmount else 0)
+    { sc.refillPop with budgetRemaining := ⟨h⟩, isActive := decide (0 < h) }
+  else if usage = 0 then sc
+  else if sc.refillHeadPresent then
+    { sc with
+      budgetRemaining := ⟨timeSub sc.budgetRemaining.word usage⟩
+      refillHeadAmount := timeAdd sc.refillHeadAmount usage
+      isActive := true }
+  else
+    { sc with
+      budgetRemaining := ⟨timeSub sc.budgetRemaining.word usage⟩
+      refillHeadPresent := true
+      refillHeadAmount := usage
+      refillHeadEligibleAt := sc.periodStart
+      refillTailCount := 0
+      isActive := true }
+
+/-- The compiled `SchedContext.roundRobinCharge`: each arm is one straight-line
+record update whose choices are made per field by the scalar helpers, so the
+context is written in place when it holds the only reference. -/
+@[inline] def SchedContext.roundRobinChargeImpl (sc : SchedContext) (usage : UInt64) :
+    SchedContext :=
+  let b := sc.budgetRemaining.word
+  if b ≤ usage then
+    let h := timeAdd b (wordChoose sc.refillHeadPresent sc.refillHeadAmount 0)
+    let c := refillPopTakes sc.refillHeadPresent sc.refillTailCount
+    { sc with
+      refillHeadPresent := c
+      refillHeadAmount := refillSlotSelect c sc.refillSlot1Amount sc.refillHeadAmount
+      refillHeadEligibleAt := refillSlotSelect c sc.refillSlot1EligibleAt sc.refillHeadEligibleAt
+      refillSlot1Amount := refillSlotSelect c sc.refillSlot2Amount sc.refillSlot1Amount
+      refillSlot1EligibleAt := refillSlotSelect c sc.refillSlot2EligibleAt sc.refillSlot1EligibleAt
+      refillSlot2Amount := refillSlotSelect c sc.refillSlot3Amount sc.refillSlot2Amount
+      refillSlot2EligibleAt := refillSlotSelect c sc.refillSlot3EligibleAt sc.refillSlot2EligibleAt
+      refillSlot3Amount := refillSlotSelect c sc.refillSlot4Amount sc.refillSlot3Amount
+      refillSlot3EligibleAt := refillSlotSelect c sc.refillSlot4EligibleAt sc.refillSlot3EligibleAt
+      refillSlot4Amount := refillSlotSelect c sc.refillSlot5Amount sc.refillSlot4Amount
+      refillSlot4EligibleAt := refillSlotSelect c sc.refillSlot5EligibleAt sc.refillSlot4EligibleAt
+      refillSlot5Amount := refillSlotSelect c sc.refillSlot6Amount sc.refillSlot5Amount
+      refillSlot5EligibleAt := refillSlotSelect c sc.refillSlot6EligibleAt sc.refillSlot5EligibleAt
+      refillSlot6Amount := refillSlotSelect c sc.refillSlot7Amount sc.refillSlot6Amount
+      refillSlot6EligibleAt := refillSlotSelect c sc.refillSlot7EligibleAt sc.refillSlot6EligibleAt
+      refillTailCount := refillSlotSelect c (refillPopCount sc.refillTailCount) 0
+      budgetRemaining := ⟨h⟩, isActive := decide (0 < h) }
+  else if usage = 0 then sc
+  else
+    let p := sc.refillHeadPresent
+    { sc with
+      budgetRemaining := ⟨timeSub b usage⟩
+      refillHeadPresent := true
+      refillHeadAmount := wordChoose p (timeAdd sc.refillHeadAmount usage) usage
+      refillHeadEligibleAt := wordChoose p sc.refillHeadEligibleAt sc.periodStart
+      refillTailCount := wordChoose p sc.refillTailCount 0
+      isActive := true }
+
+/-- The compiled round-robin charge is the charge. -/
+@[csimp] theorem SchedContext.roundRobinCharge_eq_impl :
+    @SchedContext.roundRobinCharge = @SchedContext.roundRobinChargeImpl := by
+  funext sc usage
+  unfold SchedContext.roundRobinCharge SchedContext.roundRobinChargeImpl SchedContext.refillPop
+    refillPopTakes refillPopCount refillSlotSelect SchedContext.tailUsedWord
+  simp only [wordChoose_eq]
+  split
+  · by_cases hP : sc.refillHeadPresent = true <;>
+      by_cases hc : 0 < timeMin sc.refillTailCount refillTailCapacityWord <;> simp [hP, hc]
+  · split
+    · rfl
+    · by_cases hP : sc.refillHeadPresent = true <;> simp [hP]
+
+/-- **seL4-MCS's charge of a context's refills**: the round-robin branch for a
+round-robin context, `refill_budget_check` for a sporadic one. -/
+@[inline] def SchedContext.chargeRefills (sc : SchedContext) (usage : UInt64) : SchedContext :=
+  if sc.roundRobin then sc.roundRobinCharge usage else sc.refillBudgetCheck usage
+
+/-- A sporadic context's refills are charged by `refill_budget_check`. -/
+theorem SchedContext.chargeRefills_of_sporadic (sc : SchedContext) (usage : UInt64)
+    (h : sc.roundRobin = false) : sc.chargeRefills usage = sc.refillBudgetCheck usage := by
+  unfold SchedContext.chargeRefills; rw [h]; rfl
+
+/-- A round-robin context's refills are charged by the round-robin branch. -/
+theorem SchedContext.chargeRefills_of_roundRobin (sc : SchedContext) (usage : UInt64)
+    (h : sc.roundRobin = true) : sc.chargeRefills usage = sc.roundRobinCharge usage := by
+  unfold SchedContext.chargeRefills; rw [h]; rfl
 /-- WS-ZA ZA6.4: whether a release has a refill to take. -/
 @[inline] def SchedContext.releaseDue (sc : SchedContext) (now : UInt64) : Bool :=
   sc.budgetRemaining.word == 0 && sc.refillHeadPresent && decide (sc.refillHeadEligibleAt ≤ now)
@@ -1125,17 +1249,19 @@ theorem SchedContext.mergeOverlappingW_eq :
     · rfl
 
 /-- WS-ZA ZA6.4: seL4-MCS's `refill_unblock_check`: a head released by `t` is
-moved to `t`, and the pending refills it now overlaps merge into it. -/
+moved to `t`, and the pending refills it now overlaps merge into it.  A
+round-robin context is left as it is (`if (isRoundRobin(sc)) return;`): its head
+keeps its release time and its tail is not merged (`roundRobinCharge`). -/
 noncomputable def SchedContext.refillUnblockCheck (sc : SchedContext) (t : UInt64) : SchedContext :=
-  if 0 < sc.budgetRemaining.word ∧ sc.periodStart ≤ t then
+  if 0 < sc.budgetRemaining.word ∧ sc.periodStart ≤ t ∧ sc.roundRobin = false then
     SchedContext.mergeOverlapping maxReplenishments { sc with periodStart := t }
   else sc
 
 /-- Whether `refill_unblock_check` moves the head: it holds budget and starts by
 `t`.  A scalar helper kept out of line so that the compiled check is one
 straight-line record update. -/
-@[noinline] def refillUnblockDue (budget periodStart t : UInt64) : Bool :=
-  decide (0 < budget ∧ periodStart ≤ t)
+@[noinline] def refillUnblockDue (budget periodStart t : UInt64) (roundRobin : Bool) : Bool :=
+  decide (0 < budget ∧ periodStart ≤ t) && !roundRobin
 
 /-- The compiled `SchedContext.refillUnblockCheck`: the head's start is chosen
 by a scalar helper and the merge is always called, with no merge allowed when
@@ -1144,7 +1270,7 @@ the context is written in place when it holds the only reference (a branch makes
 the context shared at the write, and the write then allocates a copy). -/
 @[inline] def SchedContext.refillUnblockCheckImpl (sc : SchedContext) (t : UInt64) :
     SchedContext :=
-  let c := refillUnblockDue sc.budgetRemaining.word sc.periodStart t
+  let c := refillUnblockDue sc.budgetRemaining.word sc.periodStart t sc.roundRobin
   let sc' := { sc with periodStart := refillSlotSelect c t sc.periodStart }
   SchedContext.mergeOverlappingW (if c then 8 else 0) sc'
 
@@ -1156,14 +1282,24 @@ the context shared at the write, and the write then allocates a copy). -/
     refillUnblockDue refillSlotSelect
   rw [SchedContext.mergeOverlappingW_eq _ _ _ rfl]
   simp only [wordChoose_eq, apply_ite UInt8.toNat, UInt8.reduceToNat]
-  by_cases h : 0 < sc.budgetRemaining.word ∧ sc.periodStart ≤ t
-  · simp [h]; rfl
-  · simp [h, SchedContext.mergeOverlapping]
+  by_cases h : 0 < sc.budgetRemaining.word ∧ sc.periodStart ≤ t ∧ sc.roundRobin = false
+  · rw [ite_eq_left h]
+    simp [h.1, h.2.1, h.2.2]; rfl
+  · rw [ite_eq_right h]
+    by_cases h2 : 0 < sc.budgetRemaining.word ∧ sc.periodStart ≤ t
+    · have h3 : sc.roundRobin = true := by
+        cases e : sc.roundRobin
+        · exact absurd ⟨h2.1, h2.2, e⟩ h
+        · rfl
+      simp [h3, SchedContext.mergeOverlapping]
+    · simp [h2, SchedContext.mergeOverlapping]
 
 /-- WS-ZA ZA6.4: the charge: `usage` run from `start` to `now`.  The head is
 made ready at the run's start (`refill_unblock_check`, as seL4-MCS runs it when
-the context is switched to), charged (`refill_budget_check`), and, when used up,
-replaced by a pending refill released by `now`.
+the context is switched to), charged (`chargeRefills`: `refill_budget_check`,
+or for a round-robin context the move to its tail and the fold back at the
+timeslice's end), and, when used up, replaced by a pending refill released by
+`now`.
 
 WS-ZA ZA6.5: the time run, `now - start`, is added to the context's consumed
 time (seL4-MCS's `chargeBudget`: `sc->scConsumed += consumed`).  It is the time
@@ -1175,7 +1311,7 @@ to `now`, and adds that unit; the yield charges the whole head from `now`
 that ends it, so none is left uncharged at a yield. -/
 @[inline] def SchedContext.chargeBudget (sc : SchedContext) (start usage now : UInt64) :
     SchedContext :=
-  (((sc.refillUnblockCheck start).refillBudgetCheck usage).releaseReadyHead now).addConsumed
+  (((sc.refillUnblockCheck start).chargeRefills usage).releaseReadyHead now).addConsumed
     (timeSub now start)
 
 /-- WS-ZA ZA6.4: seL4-MCS's `refill_new`: the budget in one refill, released now.
@@ -1417,11 +1553,28 @@ theorem SchedContext.refillUnblockCheck_boundThread (sc : SchedContext) (t : UIn
   by have h := congrArg (fun x : SchedContext => x.boundThread) (sc.refillUnblockCheck_refillsErased t)
      exact h
 
+theorem SchedContext.roundRobinCharge_refillsErased (sc : SchedContext) (u : UInt64) :
+    (sc.roundRobinCharge u).refillsErased = sc.refillsErased := by
+  unfold SchedContext.roundRobinCharge
+  split
+  · exact (SchedContext.refillsErased_of_pendingErased (sc' := sc.refillPop)
+      sc.refillPop_pendingErased :)
+  · split
+    · rfl
+    · split <;> rfl
+
+theorem SchedContext.chargeRefills_refillsErased (sc : SchedContext) (u : UInt64) :
+    (sc.chargeRefills u).refillsErased = sc.refillsErased := by
+  unfold SchedContext.chargeRefills
+  split
+  · exact sc.roundRobinCharge_refillsErased u
+  · exact sc.refillBudgetCheck_refillsErased u
+
 /-- **The charge writes the refills alone.** -/
 theorem SchedContext.chargeBudget_refillsErased (sc : SchedContext) (start usage now : UInt64) :
     (sc.chargeBudget start usage now).refillsErased = sc.refillsErased := by
   unfold SchedContext.chargeBudget
-  rw [SchedContext.addConsumed_refillsErased, SchedContext.releaseReadyHead_refillsErased, SchedContext.refillBudgetCheck_refillsErased,
+  rw [SchedContext.addConsumed_refillsErased, SchedContext.releaseReadyHead_refillsErased, SchedContext.chargeRefills_refillsErased,
     SchedContext.refillUnblockCheck_refillsErased]
 
 -- ============================================================================
@@ -1475,11 +1628,27 @@ theorem SchedContext.refillUnblockCheck_consumed (sc : SchedContext) (t : UInt64
 
 /-- **The charge adds the time run to the consumed count** (seL4-MCS's
 `chargeBudget`: `sc->scConsumed += consumed`). -/
+theorem SchedContext.roundRobinCharge_consumed (sc : SchedContext) (u : UInt64) :
+    (sc.roundRobinCharge u).consumed = sc.consumed := by
+  unfold SchedContext.roundRobinCharge
+  split
+  · exact (SchedContext.consumed_of_pendingErased (sc' := sc.refillPop) sc.refillPop_pendingErased :)
+  · split
+    · rfl
+    · split <;> rfl
+
+theorem SchedContext.chargeRefills_consumed (sc : SchedContext) (u : UInt64) :
+    (sc.chargeRefills u).consumed = sc.consumed := by
+  unfold SchedContext.chargeRefills
+  split
+  · exact sc.roundRobinCharge_consumed u
+  · exact sc.refillBudgetCheck_consumed u
+
 theorem SchedContext.chargeBudget_consumed (sc : SchedContext) (start usage now : UInt64) :
     (sc.chargeBudget start usage now).consumed = timeAdd sc.consumed (timeSub now start) := by
   unfold SchedContext.chargeBudget SchedContext.addConsumed
   dsimp only
-  rw [SchedContext.releaseReadyHead_consumed, SchedContext.refillBudgetCheck_consumed,
+  rw [SchedContext.releaseReadyHead_consumed, SchedContext.chargeRefills_consumed,
     SchedContext.refillUnblockCheck_consumed]
 
 /-- The timer tick's charge (the unit run from `now - 1`, charged by `now`) adds
@@ -1633,12 +1802,77 @@ theorem SchedContext.refillUnblockCheck_refillTotal (sc : SchedContext) (t : UIn
 /-- **The charge keeps the total**, a word: what it takes off the head it
 schedules as a refill, and the merges and the release move amounts between
 refills. -/
+theorem SchedContext.roundRobinCharge_refillTotal (sc : SchedContext) (usage : UInt64)
+    (hT : sc.refillTotal < 2 ^ 64) :
+    (sc.roundRobinCharge usage).refillTotal = sc.refillTotal := by
+  have hb := sc.budgetRemaining.word.toNat_lt
+  unfold SchedContext.roundRobinCharge
+  split
+  · unfold SchedContext.refillTotal at hT ⊢
+    show (timeAdd sc.budgetRemaining.word
+        (if sc.refillHeadPresent then sc.refillHeadAmount else 0)).toNat +
+      sumReplenishments sc.refillPop.replenishments = _
+    rw [sc.refillPop_replenishments]
+    by_cases hP : sc.refillHeadPresent = true
+    · rw [sc.replenishments_of_present hP] at hT ⊢
+      simp only [ite_eq_left hP, sumReplenishments, Budget.val, List.tail_cons] at hT ⊢
+      rw [timeAdd_toNat_of_lt (by omega)]
+      omega
+    · have hE : sc.replenishments = [] := by simp [SchedContext.replenishments, hP]
+      rw [hE]
+      simp only [hP, Bool.false_eq_true, ite_false, List.tail_nil, sumReplenishments, Budget.val,
+        timeAdd_toNat, UInt64.reduceToNat]
+      omega
+  · rename_i hle
+    rw [UInt64.not_le] at hle
+    have hlt : usage.toNat < sc.budgetRemaining.word.toNat := UInt64.lt_iff_toNat_lt.mp hle
+    split
+    · rfl
+    · split
+      · rename_i hP
+        unfold SchedContext.refillTotal at hT ⊢
+        have hR : ({ sc with
+            budgetRemaining := ⟨timeSub sc.budgetRemaining.word usage⟩
+            refillHeadAmount := timeAdd sc.refillHeadAmount usage
+            isActive := true } : SchedContext).replenishments =
+            { amount := ⟨timeAdd sc.refillHeadAmount usage⟩, eligibleAt := sc.refillHeadEligibleAt } ::
+              sc.refillTail := by
+          simp only [SchedContext.replenishments, hP, ite_true]; rfl
+        rw [hR, sc.replenishments_of_present hP]
+        rw [sc.replenishments_of_present hP] at hT
+        simp only [sumReplenishments, Budget.val, timeSub_toNat] at hT ⊢
+        rw [timeAdd_toNat_of_lt (by omega)]
+        omega
+      · rename_i hP
+        unfold SchedContext.refillTotal at hT ⊢
+        have hR : ({ sc with
+            budgetRemaining := ⟨timeSub sc.budgetRemaining.word usage⟩
+            refillHeadPresent := true
+            refillHeadAmount := usage
+            refillHeadEligibleAt := sc.periodStart
+            refillTailCount := 0
+            isActive := true } : SchedContext).replenishments =
+            [{ amount := ⟨usage⟩, eligibleAt := sc.periodStart }] := by
+          simp [SchedContext.replenishments, SchedContext.refillTail]
+        have hE : sc.replenishments = [] := by simp [SchedContext.replenishments, hP]
+        rw [hR, hE]
+        simp only [sumReplenishments, Budget.val, timeSub_toNat]
+        omega
+
+theorem SchedContext.chargeRefills_refillTotal (sc : SchedContext) (usage : UInt64)
+    (hT : sc.refillTotal < 2 ^ 64) :
+    (sc.chargeRefills usage).refillTotal = sc.refillTotal := by
+  unfold SchedContext.chargeRefills
+  split
+  · exact sc.roundRobinCharge_refillTotal usage hT
+  · exact sc.refillBudgetCheck_refillTotal usage hT
+
 theorem SchedContext.chargeBudget_refillTotal (sc : SchedContext) (start usage now : UInt64)
     (hT : sc.refillTotal < 2 ^ 64) :
     (sc.chargeBudget start usage now).refillTotal = sc.refillTotal := by
   unfold SchedContext.chargeBudget
   rw [SchedContext.addConsumed_refillTotal, SchedContext.releaseReadyHead_refillTotal,
-    SchedContext.refillBudgetCheck_refillTotal _ _
+    SchedContext.chargeRefills_refillTotal _ _
       (by rw [SchedContext.refillUnblockCheck_refillTotal _ _ hT]; exact hT),
     SchedContext.refillUnblockCheck_refillTotal _ _ hT]
 
@@ -1901,17 +2135,150 @@ theorem SchedContext.refillUnblockCheck_refillsFit (sc : SchedContext) (t : UInt
       (UInt64.lt_iff_toNat_lt.mp h.1) hf).1
   · exact hf
 
+theorem SchedContext.roundRobinCharge_refillsPositive (sc : SchedContext) (usage : UInt64)
+    (hp : sc.refillsPositive) : (sc.roundRobinCharge usage).refillsPositive := by
+  unfold SchedContext.roundRobinCharge
+  split
+  · exact SchedContext.refillsPositive_tail (sc.refillPop_replenishments) hp
+  · split
+    · exact hp
+    · rename_i hu
+      split
+      · rename_i hP
+        intro r hr
+        have hR : ({ sc with
+            budgetRemaining := ⟨timeSub sc.budgetRemaining.word usage⟩
+            refillHeadAmount := timeAdd sc.refillHeadAmount usage
+            isActive := true } : SchedContext).replenishments =
+            { amount := ⟨timeAdd sc.refillHeadAmount usage⟩, eligibleAt := sc.refillHeadEligibleAt } ::
+              sc.refillTail := by
+          simp only [SchedContext.replenishments, hP, ite_true]; rfl
+        rw [hR] at hr
+        rcases List.mem_cons.mp hr with rfl | hr
+        · have : 0 < usage.toNat := by
+            rcases Nat.eq_zero_or_pos usage.toNat with h | h
+            · exact absurd (UInt64.toNat_inj.mp (h.trans rfl)) hu
+            · exact h
+          show 0 < (timeAdd sc.refillHeadAmount usage).toNat
+          rw [timeAdd_toNat]; omega
+        · exact hp r (by rw [sc.replenishments_of_present hP]; exact List.mem_cons_of_mem _ hr)
+      · intro r hr
+        have hR : ({ sc with
+            budgetRemaining := ⟨timeSub sc.budgetRemaining.word usage⟩
+            refillHeadPresent := true
+            refillHeadAmount := usage
+            refillHeadEligibleAt := sc.periodStart
+            refillTailCount := 0
+            isActive := true } : SchedContext).replenishments =
+            [{ amount := ⟨usage⟩, eligibleAt := sc.periodStart }] := by
+          simp [SchedContext.replenishments, SchedContext.refillTail]
+        rw [hR, List.mem_singleton] at hr
+        subst hr
+        show 0 < usage.toNat
+        rcases Nat.eq_zero_or_pos usage.toNat with h | h
+        · exact absurd (UInt64.toNat_inj.mp (h.trans rfl)) hu
+        · exact h
+
+theorem SchedContext.roundRobinCharge_refillsFit (sc : SchedContext) (usage : UInt64)
+    (hf : sc.refillsFit) : (sc.roundRobinCharge usage).refillsFit := by
+  unfold SchedContext.refillsFit at *
+  have hL : configureMinRefills ≤ sc.refillLimit.toNat := by
+    rw [SchedContext.refillLimit_toNat]; unfold maxReplenishments configureMinRefills; omega
+  unfold SchedContext.roundRobinCharge
+  split
+  · rw [SchedContext.refillSize_eq] at hf ⊢
+    show _ + sc.refillPop.replenishments.length ≤ _
+    rw [sc.refillPop_replenishments]
+    have hlim : ({ sc.refillPop with
+        budgetRemaining := ⟨timeAdd sc.budgetRemaining.word
+          (if sc.refillHeadPresent then sc.refillHeadAmount else 0)⟩,
+        isActive := decide (0 < timeAdd sc.budgetRemaining.word
+          (if sc.refillHeadPresent then sc.refillHeadAmount else 0)) } :
+        SchedContext).refillLimit = sc.refillLimit :=
+      SchedContext.refillLimit_of_pendingErased (sc' := sc.refillPop) sc.refillPop_pendingErased
+    rw [hlim]
+    have hite : ∀ (q : Prop) [Decidable q], (if q then (1 : Nat) else 0) ≤ 1 :=
+      fun q _ => by split <;> omega
+    apply Nat.le_trans (Nat.add_le_add_right (hite _) _)
+    by_cases hP : sc.refillHeadPresent = true
+    · rw [sc.replenishments_of_present hP] at hf ⊢
+      simp only [List.length_cons, List.tail_cons] at hf ⊢
+      split at hf <;> omega
+    · have hE : sc.replenishments = [] := by simp [SchedContext.replenishments, hP]
+      rw [hE]
+      unfold configureMinRefills at hL
+      simp only [List.tail_nil, List.length_nil, Nat.add_zero]
+      omega
+  · rename_i hle
+    have hlt : usage.toNat < sc.budgetRemaining.word.toNat :=
+      UInt64.lt_iff_toNat_lt.mp (UInt64.not_le.mp hle)
+    have h1 : 0 < (⟨timeSub sc.budgetRemaining.word usage⟩ : Budget).val := by
+      show 0 < (timeSub _ _).toNat
+      rw [timeSub_toNat]; omega
+    have h2 : 0 < sc.budgetRemaining.val := by
+      show 0 < sc.budgetRemaining.word.toNat; omega
+    split
+    · exact hf
+    · split
+      · rename_i hP
+        rw [SchedContext.refillSize_eq] at hf ⊢
+        have hR : ({ sc with
+            budgetRemaining := ⟨timeSub sc.budgetRemaining.word usage⟩
+            refillHeadAmount := timeAdd sc.refillHeadAmount usage
+            isActive := true } : SchedContext).replenishments.length =
+            sc.replenishments.length := by
+          simp only [SchedContext.replenishments, hP, ite_true, List.length_cons]; rfl
+        rw [hR]
+        show (if 0 < (⟨timeSub sc.budgetRemaining.word usage⟩ : Budget).val then 1 else 0) + _ ≤
+          sc.refillLimit.toNat
+        rw [ite_eq_left h1]; rw [ite_eq_left h2] at hf; exact hf
+      · rw [SchedContext.refillSize_eq]
+        have hR : ({ sc with
+            budgetRemaining := ⟨timeSub sc.budgetRemaining.word usage⟩
+            refillHeadPresent := true
+            refillHeadAmount := usage
+            refillHeadEligibleAt := sc.periodStart
+            refillTailCount := 0
+            isActive := true } : SchedContext).replenishments.length = 1 := by
+          simp [SchedContext.replenishments, SchedContext.refillTail]
+        rw [hR]
+        show (if 0 < (⟨timeSub sc.budgetRemaining.word usage⟩ : Budget).val then 1 else 0) + 1 ≤
+          sc.refillLimit.toNat
+        rw [ite_eq_left h1]
+        unfold configureMinRefills at hL
+        omega
+
+theorem SchedContext.chargeRefills_refillsPositive (sc : SchedContext) (usage : UInt64)
+    (hp : sc.refillsPositive) : (sc.chargeRefills usage).refillsPositive := by
+  unfold SchedContext.chargeRefills
+  split
+  · exact sc.roundRobinCharge_refillsPositive usage hp
+  · exact sc.refillBudgetCheck_refillsPositive usage hp
+
+theorem SchedContext.chargeRefills_refillsFit (sc : SchedContext) (usage : UInt64)
+    (hf : sc.refillsFit) : (sc.chargeRefills usage).refillsFit := by
+  unfold SchedContext.chargeRefills
+  split
+  · exact sc.roundRobinCharge_refillsFit usage hf
+  · exact sc.refillBudgetCheck_refillsFit usage hf
+
 theorem SchedContext.chargeBudget_refillsPositive (sc : SchedContext) (start usage now : UInt64)
     (hp : sc.refillsPositive) : (sc.chargeBudget start usage now).refillsPositive :=
   SchedContext.releaseReadyHead_refillsPositive _ _
-    (SchedContext.refillBudgetCheck_refillsPositive _ _
+    (SchedContext.chargeRefills_refillsPositive _ _
       (SchedContext.refillUnblockCheck_refillsPositive _ _ hp))
 
+/-- The consumed time takes no refill slot. -/
+theorem SchedContext.addConsumed_refillsFit_iff (sc : SchedContext) (t : UInt64) :
+    (sc.addConsumed t).refillsFit ↔ sc.refillsFit := Iff.rfl
+
 theorem SchedContext.chargeBudget_refillsFit (sc : SchedContext) (start usage now : UInt64)
-    (hf : sc.refillsFit) : (sc.chargeBudget start usage now).refillsFit :=
-  SchedContext.releaseReadyHead_refillsFit _ _
-    (SchedContext.refillBudgetCheck_refillsFit _ _
-      (SchedContext.refillUnblockCheck_refillsFit _ _ hf))
+    (hf : sc.refillsFit) : (sc.chargeBudget start usage now).refillsFit := by
+  unfold SchedContext.chargeBudget
+  exact (SchedContext.addConsumed_refillsFit_iff _ _).mpr
+    (SchedContext.releaseReadyHead_refillsFit _ _
+      (SchedContext.chargeRefills_refillsFit _ _
+        (SchedContext.refillUnblockCheck_refillsFit _ _ hf)))
 
 -- ============================================================================
 -- The sliding window: a context runs at most its budget in any period
@@ -2099,7 +2466,7 @@ theorem SchedContext.refillUnblockCheck_tokensBefore (sc : SchedContext) (t : UI
     refine Nat.le_trans (SchedContext.mergeOverlapping_tokensBefore _ _ x) ?_
     unfold SchedContext.tokensBefore
     simp only [SchedContext.replenishments_mk_self]
-    have := h.2; (simp only [timeNat, UInt64.reduceToNat] at *; omega)
+    have := h.2.1; (simp only [timeNat, UInt64.reduceToNat] at *; omega)
   · exact Nat.le_refl _
 
 /-- The merge keeps the head's release, the period and the budget, and only
@@ -2127,12 +2494,12 @@ theorem SchedContext.mergeOverlapping_fields :
 
 /-- A head made ready at `t` is released at `t`, and only grows. -/
 theorem SchedContext.refillUnblockCheck_head (sc : SchedContext) (t : UInt64)
-    (hB : 0 < sc.budgetRemaining.val) (hT : sc.periodStart ≤ t) :
+    (hB : 0 < sc.budgetRemaining.val) (hT : sc.periodStart ≤ t) (hR : sc.roundRobin = false) :
     (sc.refillUnblockCheck t).periodStart = t ∧ (sc.refillUnblockCheck t).period = sc.period ∧
       (sc.refillUnblockCheck t).budget = sc.budget ∧
       sc.budgetRemaining.val ≤ (sc.refillUnblockCheck t).budgetRemaining.val := by
   unfold SchedContext.refillUnblockCheck
-  rw [ite_eq_left ⟨UInt64.lt_iff_toNat_lt.mpr hB, hT⟩]
+  rw [ite_eq_left ⟨UInt64.lt_iff_toNat_lt.mpr hB, hT, hR⟩]
   exact SchedContext.mergeOverlapping_fields _ { sc with periodStart := t }
 
 /-- WS-ZA ZA6.33: the check runs only on a head with budget, which it only
@@ -2199,13 +2566,76 @@ theorem SchedContext.releaseReadyHead_period (sc : SchedContext) (now : UInt64) 
     _ sc ⟨rfl, rfl⟩
 
 /-- **The charge keeps the period and the budget.** -/
+theorem SchedContext.roundRobinCharge_period (sc : SchedContext) (u : UInt64) :
+    (sc.roundRobinCharge u).period = sc.period ∧ (sc.roundRobinCharge u).budget = sc.budget := by
+  unfold SchedContext.roundRobinCharge
+  split
+  · obtain ⟨-, hb, hp, -⟩ := SchedContext.fields_of_pendingErased sc.refillPop_pendingErased
+    exact ⟨hp, hb⟩
+  · split
+    · exact ⟨rfl, rfl⟩
+    · split <;> exact ⟨rfl, rfl⟩
+
+theorem SchedContext.chargeRefills_period (sc : SchedContext) (u : UInt64) :
+    (sc.chargeRefills u).period = sc.period ∧ (sc.chargeRefills u).budget = sc.budget := by
+  unfold SchedContext.chargeRefills
+  split
+  · exact sc.roundRobinCharge_period u
+  · exact sc.refillBudgetCheck_period u
+
+/-- The unblock check leaves whether the context is round robin. -/
+theorem SchedContext.refillUnblockCheck_roundRobin (sc : SchedContext) (t : UInt64) :
+    (sc.refillUnblockCheck t).roundRobin = sc.roundRobin := by
+  unfold SchedContext.roundRobin
+  rw [(sc.refillUnblockCheck_period t).1, (sc.refillUnblockCheck_period t).2]
+
+/-- **The unblock check leaves a round-robin context alone.** -/
+theorem SchedContext.refillUnblockCheck_of_roundRobin (sc : SchedContext) (t : UInt64)
+    (h : sc.roundRobin = true) : sc.refillUnblockCheck t = sc := by
+  unfold SchedContext.refillUnblockCheck
+  rw [ite_eq_right]
+  rintro ⟨-, -, h'⟩
+  rw [h] at h'; cases h'
+
+/-- A round-robin charge less than the head leaves the rest of it (`commitTime`). -/
+theorem SchedContext.roundRobinCharge_partial (sc : SchedContext) (u : UInt64)
+    (hu : 0 < u) (h : u < sc.budgetRemaining.word) :
+    (sc.roundRobinCharge u).budgetRemaining.val = sc.budgetRemaining.val - u.toNat := by
+  unfold SchedContext.roundRobinCharge
+  rw [ite_eq_right (UInt64.not_le.mpr h), ite_eq_right (fun e => by subst e; exact absurd hu (by decide))]
+  split <;> exact timeSub_toNat _ _
+
+/-- **A round-robin charge that uses the head up gives the context its whole
+budget back** (`chargeBudget`'s fold): the head holds the head and the tail,
+which together are the context's refills. -/
+theorem SchedContext.roundRobinCharge_spent (sc : SchedContext) (u : UInt64)
+    (hT : sc.refillTotal < 2 ^ 64) (h : sc.budgetRemaining.word ≤ u) :
+    (sc.roundRobinCharge u).budgetRemaining.val = sc.refillTotal -
+      sumReplenishments sc.replenishments.tail := by
+  have hb := sc.budgetRemaining.word.toNat_lt
+  unfold SchedContext.roundRobinCharge
+  rw [ite_eq_left h]
+  unfold SchedContext.refillTotal at hT ⊢
+  show (timeAdd sc.budgetRemaining.word
+      (if sc.refillHeadPresent then sc.refillHeadAmount else 0)).toNat = _
+  by_cases hP : sc.refillHeadPresent = true
+  · rw [sc.replenishments_of_present hP] at hT ⊢
+    simp only [ite_eq_left hP, sumReplenishments, Budget.val, List.tail_cons] at hT ⊢
+    rw [timeAdd_toNat_of_lt (by omega)]
+    omega
+  · have hE : sc.replenishments = [] := by simp [SchedContext.replenishments, hP]
+    rw [hE]
+    simp only [hP, Bool.false_eq_true, ite_false, List.tail_nil, sumReplenishments, Budget.val,
+      timeAdd_toNat, UInt64.reduceToNat]
+    omega
+
 theorem SchedContext.chargeBudget_period (sc : SchedContext) (start usage now : UInt64) :
     (sc.chargeBudget start usage now).period = sc.period ∧
       (sc.chargeBudget start usage now).budget = sc.budget := by
   unfold SchedContext.chargeBudget
   obtain ⟨a1, a2⟩ := SchedContext.releaseReadyHead_period
-    ((sc.refillUnblockCheck start).refillBudgetCheck usage) now
-  obtain ⟨b1, b2⟩ := SchedContext.refillBudgetCheck_period (sc.refillUnblockCheck start) usage
+    ((sc.refillUnblockCheck start).chargeRefills usage) now
+  obtain ⟨b1, b2⟩ := SchedContext.chargeRefills_period (sc.refillUnblockCheck start) usage
   obtain ⟨c1, c2⟩ := SchedContext.refillUnblockCheck_period sc start
   exact ⟨a1.trans (b1.trans c1), a2.trans (b2.trans c2)⟩
 
@@ -2215,10 +2645,12 @@ theorem SchedContext.chargeBudget_period (sc : SchedContext) (start usage now : 
 
 /-- **No charge releases a unit earlier.** -/
 theorem SchedContext.chargeBudget_tokensBefore (sc : SchedContext) (start usage now : UInt64) (x : Nat)
-    (hx : x < 2 ^ 64) :
+    (hx : x < 2 ^ 64) (hSp : sc.roundRobin = false) :
     (sc.chargeBudget start usage now).tokensBefore x ≤ sc.tokensBefore x := by
   unfold SchedContext.chargeBudget
-  rw [SchedContext.addConsumed_tokensBefore, SchedContext.releaseReadyHead_tokensBefore]
+  rw [SchedContext.addConsumed_tokensBefore, SchedContext.releaseReadyHead_tokensBefore,
+    SchedContext.chargeRefills_of_sporadic _ _
+      (by rw [SchedContext.refillUnblockCheck_roundRobin]; exact hSp)]
   have h1 := SchedContext.refillUnblockCheck_tokensBefore sc start x
   have h2 := SchedContext.refillBudgetCheck_tokensBefore (sc.refillUnblockCheck start) usage x hx
   omega
@@ -2226,12 +2658,15 @@ theorem SchedContext.chargeBudget_tokensBefore (sc : SchedContext) (start usage 
 /-- **A unit run at `τ` from a ready head**: its unit before `x` is released
 again one period later. -/
 theorem SchedContext.chargeBudget_run_tokensBefore (sc : SchedContext) (τ : UInt64) (x : Nat)
-    (hx : x < 2 ^ 64) (hB : 0 < sc.budgetRemaining.val) (hT : sc.periodStart ≤ τ) :
+    (hx : x < 2 ^ 64) (hB : 0 < sc.budgetRemaining.val) (hT : sc.periodStart ≤ τ)
+    (hSp : sc.roundRobin = false) :
     (sc.chargeBudget τ 1 (timeAdd τ 1)).tokensBefore x + min 1 (x - τ.toNat) ≤
       sc.tokensBefore x + min 1 (x - (τ.toNat + sc.period.val)) := by
   unfold SchedContext.chargeBudget
-  rw [SchedContext.addConsumed_tokensBefore, SchedContext.releaseReadyHead_tokensBefore]
-  obtain ⟨hT1, hP1, -, hB1⟩ := SchedContext.refillUnblockCheck_head sc τ hB hT
+  rw [SchedContext.addConsumed_tokensBefore, SchedContext.releaseReadyHead_tokensBefore,
+    SchedContext.chargeRefills_of_sporadic _ _
+      (by rw [SchedContext.refillUnblockCheck_roundRobin]; exact hSp)]
+  obtain ⟨hT1, hP1, -, hB1⟩ := SchedContext.refillUnblockCheck_head sc τ hB hT hSp
   have h1 := SchedContext.refillUnblockCheck_tokensBefore sc τ x
   have h2 := SchedContext.refillBudgetCheck_tokensBefore (sc.refillUnblockCheck τ) 1 x hx
   rw [hT1, hP1, show UInt64.toNat 1 = 1 from rfl,
@@ -2321,16 +2756,32 @@ noncomputable def refillWindowRuns (w : Nat) : SchedContext → List RefillEvent
   | _, [] => 0
   | sc, e :: es => e.runIn sc w + refillWindowRuns w (e.apply sc) es
 
-/-- Events in time order from `c`: each starts no earlier than the last ended. -/
+/-- Events in time order from `c`: each starts no earlier than the last ended,
+and ends no earlier than it started (the clock does not run past its word inside
+a run, seL4's `valid_machine_time`). -/
 def refillEventsOrdered : UInt64 → List RefillEvent → Prop
   | _, [] => True
-  | c, e :: es => c ≤ e.start ∧ refillEventsOrdered e.finish es
+  | c, e :: es => c ≤ e.start ∧ e.start ≤ e.finish ∧ refillEventsOrdered e.finish es
+
+/-- An event leaves the period and the budget. -/
+theorem RefillEvent.apply_period (sc : SchedContext) (e : RefillEvent) :
+    (e.apply sc).period = sc.period ∧ (e.apply sc).budget = sc.budget := by
+  cases e with
+  | run τ => exact SchedContext.chargeBudget_period sc τ 1 (timeAdd τ 1)
+  | forfeit t => exact SchedContext.chargeBudget_period sc t sc.budget.word t
+  | release t => exact SchedContext.releaseReadyHead_period sc t
+
+/-- An event leaves whether the context is round robin. -/
+theorem RefillEvent.apply_roundRobin (sc : SchedContext) (e : RefillEvent) :
+    (e.apply sc).roundRobin = sc.roundRobin := by
+  unfold SchedContext.roundRobin
+  rw [(e.apply_period sc).1, (e.apply_period sc).2]
 
 /-- One event: what it runs in the window and the units it leaves released
 before the window's end are at most the units released before it; and it keeps
 the total, the budget, the period and a ready head. -/
 theorem RefillEvent.step (sc : SchedContext) (e : RefillEvent) (w : Nat) (c : UInt64)
-    (hw : w + sc.period.val < 2 ^ 64)
+    (hw : w + sc.period.val < 2 ^ 64) (hSp : sc.roundRobin = false)
     (hTot : sc.refillTotal = sc.budget.val)
     (hReady : 0 < sc.budgetRemaining.val → sc.periodStart ≤ c) (hc : c ≤ e.start) :
     e.runIn sc w + (e.apply sc).tokensBefore (w + sc.period.val) ≤
@@ -2346,20 +2797,22 @@ theorem RefillEvent.step (sc : SchedContext) (e : RefillEvent) (w : Nat) (c : UI
     refine ⟨?_, by rw [SchedContext.chargeBudget_refillTotal _ _ _ _ hTlt, hb, hTot], hp, ?_⟩
     · by_cases hB : 0 < sc.budgetRemaining.val
       · have := SchedContext.chargeBudget_run_tokensBefore sc τ (w + sc.period.val) hw hB
-          (UInt64.le_trans (hReady hB) hc)
+          (UInt64.le_trans (hReady hB) hc) hSp
         split
         · rename_i hi; omega
         · rename_i hi
           have : ¬ (w ≤ τ.toNat ∧ τ.toNat < w + sc.period.val) := fun h => hi ⟨hB, h⟩
           by_cases hτ : τ.toNat < w <;> omega
       · rw [ite_eq_right (fun h => hB h.1), Nat.zero_add]
-        exact SchedContext.chargeBudget_tokensBefore _ _ _ _ _ hw
+        exact SchedContext.chargeBudget_tokensBefore _ _ _ _ _ hw hSp
     · unfold SchedContext.chargeBudget
+      rw [SchedContext.chargeRefills_of_sporadic _ _
+        (by rw [SchedContext.refillUnblockCheck_roundRobin]; exact hSp)]
       apply SchedContext.releaseReadyHead_ready _ _ (timeAdd τ 1) _ (UInt64.le_refl _)
       intro hB2
       refine UInt64.le_trans (SchedContext.refillBudgetCheck_ready _ 1 hB2) ?_
       by_cases hB : 0 < sc.budgetRemaining.val
-      · rw [(SchedContext.refillUnblockCheck_head sc τ hB (UInt64.le_trans (hReady hB) hc)).1]
+      · rw [(SchedContext.refillUnblockCheck_head sc τ hB (UInt64.le_trans (hReady hB) hc) hSp).1]
         exact UInt64.le_refl _
       · have h0 : sc.budgetRemaining.val = 0 := by omega
         have hu : sc.refillUnblockCheck τ = sc := by
@@ -2373,9 +2826,11 @@ theorem RefillEvent.step (sc : SchedContext) (e : RefillEvent) (w : Nat) (c : UI
   | forfeit t =>
     simp only [RefillEvent.apply, RefillEvent.runIn, RefillEvent.start, RefillEvent.finish] at hc ⊢
     obtain ⟨hp, hb⟩ := SchedContext.chargeBudget_period sc t sc.budget.word t
-    refine ⟨by rw [Nat.zero_add]; exact SchedContext.chargeBudget_tokensBefore _ _ _ _ _ hw,
+    refine ⟨by rw [Nat.zero_add]; exact SchedContext.chargeBudget_tokensBefore _ _ _ _ _ hw hSp,
       by rw [SchedContext.chargeBudget_refillTotal _ _ _ _ hTlt, hb, hTot], hp, ?_⟩
     unfold SchedContext.chargeBudget
+    rw [SchedContext.chargeRefills_of_sporadic _ _
+      (by rw [SchedContext.refillUnblockCheck_roundRobin]; exact hSp)]
     apply SchedContext.releaseReadyHead_ready _ _ t _ (UInt64.le_refl _)
     intro hB2
     have hle : (sc.refillUnblockCheck t).budgetRemaining.word ≤ sc.budget.word := by
@@ -2393,17 +2848,52 @@ theorem RefillEvent.step (sc : SchedContext) (e : RefillEvent) (w : Nat) (c : UI
 
 theorem refillWindowRuns_le_tokens (w : Nat) :
     ∀ (es : List RefillEvent) (sc : SchedContext) (c : UInt64),
-      w + sc.period.val < 2 ^ 64 →
+      w + sc.period.val < 2 ^ 64 → sc.roundRobin = false →
       sc.refillTotal = sc.budget.val → (0 < sc.budgetRemaining.val → sc.periodStart ≤ c) →
       refillEventsOrdered c es →
       refillWindowRuns w sc es ≤ sc.tokensBefore (w + sc.period.val)
-  | [], _, _, _, _, _, _ => Nat.zero_le _
-  | e :: es, sc, c, hw, hTot, hReady, hOrd => by
-    obtain ⟨hc, hOrd'⟩ := hOrd
-    obtain ⟨h1, h2, h3, h4⟩ := RefillEvent.step sc e w c hw hTot hReady hc
-    have ih := refillWindowRuns_le_tokens w es (e.apply sc) e.finish (h3 ▸ hw) h2 h4 hOrd'
+  | [], _, _, _, _, _, _, _ => Nat.zero_le _
+  | e :: es, sc, c, hw, hSp, hTot, hReady, hOrd => by
+    obtain ⟨hc, -, hOrd'⟩ := hOrd
+    obtain ⟨h1, h2, h3, h4⟩ := RefillEvent.step sc e w c hw hSp hTot hReady hc
+    have ih := refillWindowRuns_le_tokens w es (e.apply sc) e.finish (h3 ▸ hw)
+      ((e.apply_roundRobin sc).trans hSp) h2 h4 hOrd'
     rw [h3] at ih
     simp only [refillWindowRuns]; omega
+
+/-- **The units run in a window are at most the window's length**: each run
+takes one unit of time and the events are in time order, so the runs inside
+`[w, w + period)` that start no earlier than `c` number at most the time left in
+it after `c`. -/
+theorem refillWindowRuns_le_window (w : Nat) :
+    ∀ (es : List RefillEvent) (sc : SchedContext) (c : UInt64),
+      w + sc.period.val < 2 ^ 64 → refillEventsOrdered c es →
+      refillWindowRuns w sc es ≤ (w + sc.period.val) - max w c.toNat
+  | [], _, _, _, _ => Nat.zero_le _
+  | e :: es, sc, c, hw, hOrd => by
+    obtain ⟨hc, hse, hOrd'⟩ := hOrd
+    have hP := (e.apply_period sc).1
+    have ih := refillWindowRuns_le_window w es (e.apply sc) e.finish (hP ▸ hw) hOrd'
+    rw [hP] at ih
+    have hcs : c.toNat ≤ e.start.toNat := UInt64.le_iff_toNat_le.mp hc
+    have hsf : e.start.toNat ≤ e.finish.toNat := UInt64.le_iff_toNat_le.mp hse
+    simp only [refillWindowRuns]
+    cases e with
+    | run τ =>
+      simp only [RefillEvent.runIn, RefillEvent.start, RefillEvent.finish] at hcs hsf ih ⊢
+      split
+      · rename_i hi
+        have hf : (timeAdd τ 1).toNat = τ.toNat + 1 :=
+          timeAdd_toNat_of_lt (by simp only [UInt64.reduceToNat]; omega)
+        rw [hf] at ih
+        omega
+      · omega
+    | forfeit t =>
+      simp only [RefillEvent.runIn, RefillEvent.start, RefillEvent.finish] at hcs hsf ih ⊢
+      omega
+    | release t =>
+      simp only [RefillEvent.runIn, RefillEvent.start, RefillEvent.finish] at hcs hsf ih ⊢
+      omega
 
 /-- **WS-ZA ZA6.4 — a context never runs more than its budget in any window of
 one period.**  From a context whose refills total its budget and whose head is
@@ -2414,15 +2904,24 @@ is seL4-MCS's sliding-window guarantee for sporadic servers, and the
 charging's whole point: the refills hold the budget once (conservation), each
 charged unit is scheduled again one period after its release, and nothing is
 released earlier than that.  The window ends within the clock's word (`hw`),
-which seL4's own model of time assumes as `valid_machine_time`. -/
+which seL4's own model of time assumes as `valid_machine_time`.  A round-robin
+context, whose budget is its period, takes its whole budget back at each
+timeslice's end (`roundRobinCharge`), so for it the bound is the window's own
+length: one unit run per unit of time (`refillWindowRuns_le_window`). -/
 theorem refill_window_bound (sc : SchedContext) (es : List RefillEvent) (w : Nat) (c : UInt64)
     (hw : w + sc.period.val < 2 ^ 64)
     (hTot : sc.refillTotal = sc.budget.val)
     (hReady : 0 < sc.budgetRemaining.val → sc.periodStart ≤ c)
     (hOrd : refillEventsOrdered c es) :
-    refillWindowRuns w sc es ≤ sc.budget.val :=
-  Nat.le_trans (refillWindowRuns_le_tokens w es sc c hw hTot hReady hOrd)
-    (hTot ▸ sc.tokensBefore_le_refillTotal _)
+    refillWindowRuns w sc es ≤ sc.budget.val := by
+  cases hR : sc.roundRobin
+  · exact Nat.le_trans (refillWindowRuns_le_tokens w es sc c hw hR hTot hReady hOrd)
+      (hTot ▸ sc.tokensBefore_le_refillTotal _)
+  · have hBP : sc.budget.val = sc.period.val := by
+      unfold SchedContext.roundRobin at hR
+      exact congrArg UInt64.toNat (beq_iff_eq.mp hR)
+    have := refillWindowRuns_le_window w es sc c hw hOrd
+    omega
 
 -- ============================================================================
 -- The timer tick's charge
@@ -2431,11 +2930,13 @@ theorem refill_window_bound (sc : SchedContext) (es : List RefillEvent) (w : Nat
 /-- WS-ZA ZA6.4: whether the tick's charge of one unit run from `start` uses the
 head up: it holds at most the unit and `refill_unblock_check` merges no pending
 refill holding budget into it (seL4-MCS ends the timeslice when the charged
-head no longer holds the next unit, `refill_sufficient`).  Read off the
-context's fields, so no context is built to decide it. -/
+head no longer holds the next unit, `refill_sufficient`).  A round-robin
+context merges nothing (`refillUnblockCheck`), so its tick uses the head up
+exactly when the head holds at most the unit.  Read off the context's fields, so
+no context is built to decide it. -/
 @[inline] def SchedContext.tickExhausts (sc : SchedContext) (start : UInt64) : Bool :=
   decide (sc.budgetRemaining.word ≤ 1) &&
-    !(decide (0 < sc.budgetRemaining.word) && decide (sc.periodStart ≤ start) &&
+    !(!sc.roundRobin && decide (0 < sc.budgetRemaining.word) && decide (sc.periodStart ≤ start) &&
       sc.refillHeadPresent && decide (sc.refillHeadEligibleAt ≤ timeAdd start sc.budgetRemaining.word) &&
       decide (0 < sc.refillHeadAmount))
 
@@ -2473,7 +2974,7 @@ theorem SchedContext.tickExhausts_false_pos (sc : SchedContext) (start : UInt64)
   by_cases hB : sc.budgetRemaining.word ≤ 1
   · simp only [hB, decide_true, Bool.true_and, Bool.not_eq_false', Bool.and_eq_true,
       decide_eq_true_eq] at h
-    exact UInt64.lt_iff_toNat_lt.mp h.1.1.1.1
+    exact UInt64.lt_iff_toNat_lt.mp h.1.1.1.1.2
   · (simp only [timeNat, UInt64.reduceToNat] at *; omega)
 
 /-- **A tick that does not use the head up leaves it holding budget**: the
@@ -2481,33 +2982,53 @@ context is not exhausted, so it is placed on no release queue. -/
 theorem SchedContext.chargeBudget_tick_pos (sc : SchedContext) (start now : UInt64)
     (h : sc.tickExhausts start = false) :
     0 < (sc.chargeBudget start 1 now).budgetRemaining.val := by
-  have hu : 1 < (sc.refillUnblockCheck start).budgetRemaining.val := by
-    unfold SchedContext.tickExhausts at h
-    by_cases hB : sc.budgetRemaining.word ≤ 1
-    · simp only [hB, decide_true, Bool.true_and, Bool.not_eq_false', Bool.and_eq_true,
-        decide_eq_true_eq] at h
-      obtain ⟨⟨⟨⟨hB0, hT⟩, hP⟩, hE⟩, hA⟩ := h
-      unfold SchedContext.refillUnblockCheck
-      rw [ite_eq_left ⟨hB0, hT⟩]
-      show 1 < (SchedContext.mergeOverlapping 8 { sc with periodStart := start }).budgetRemaining.val
-      unfold SchedContext.mergeOverlapping
-      rw [ite_eq_left ⟨hP, hE⟩]
-      have := (SchedContext.mergeOverlapping_fields 7
-        { ({ sc with periodStart := start } : SchedContext).refillPop with
-          budgetRemaining := ⟨timeAdd sc.budgetRemaining.word sc.refillHeadAmount⟩ }).2.2.2
-      exact Nat.lt_of_lt_of_le (show 1 < (timeAdd sc.budgetRemaining.word sc.refillHeadAmount).toNat by
-        clear this; (simp only [timeNat, UInt64.reduceToNat] at *; omega)) this
-    · by_cases hc : 0 < sc.budgetRemaining.word ∧ sc.periodStart ≤ start
-      · exact Nat.lt_of_lt_of_le (by (simp only [timeNat, UInt64.reduceToNat] at *; omega))
-          (sc.refillUnblockCheck_head start (UInt64.lt_iff_toNat_lt.mp hc.1) hc.2).2.2.2
-      · unfold SchedContext.refillUnblockCheck; rw [ite_eq_right hc]; (simp only [timeNat, UInt64.reduceToNat] at *; omega)
-  have hu' : 1 < (sc.refillUnblockCheck start).budgetRemaining.word := UInt64.lt_iff_toNat_lt.mpr hu
-  unfold SchedContext.chargeBudget
-  show 0 < (SchedContext.releaseReadyHead _ _).budgetRemaining.val
-  rw [SchedContext.releaseReadyHead_of_pos _ _ (by
-    rw [SchedContext.refillBudgetCheck_partial _ 1 (by decide) hu']; show 0 < _ - 1; omega),
-    SchedContext.refillBudgetCheck_partial _ 1 (by decide) hu']
-  show 0 < _ - 1; omega
+  cases hR : sc.roundRobin
+  · have hu : 1 < (sc.refillUnblockCheck start).budgetRemaining.val := by
+      unfold SchedContext.tickExhausts at h
+      by_cases hB : sc.budgetRemaining.word ≤ 1
+      · simp only [hB, hR, decide_true, Bool.true_and, Bool.not_false, Bool.not_eq_false',
+          Bool.and_eq_true, decide_eq_true_eq] at h
+        obtain ⟨⟨⟨⟨hB0, hT⟩, hP⟩, hE⟩, hA⟩ := h
+        unfold SchedContext.refillUnblockCheck
+        rw [ite_eq_left ⟨hB0, hT, hR⟩]
+        show 1 < (SchedContext.mergeOverlapping 8 { sc with periodStart := start }).budgetRemaining.val
+        unfold SchedContext.mergeOverlapping
+        rw [ite_eq_left ⟨hP, hE⟩]
+        have := (SchedContext.mergeOverlapping_fields 7
+          { ({ sc with periodStart := start } : SchedContext).refillPop with
+            budgetRemaining := ⟨timeAdd sc.budgetRemaining.word sc.refillHeadAmount⟩ }).2.2.2
+        exact Nat.lt_of_lt_of_le (show 1 < (timeAdd sc.budgetRemaining.word sc.refillHeadAmount).toNat by
+          clear this; (simp only [timeNat, UInt64.reduceToNat] at *; omega)) this
+      · by_cases hc : 0 < sc.budgetRemaining.word ∧ sc.periodStart ≤ start
+        · exact Nat.lt_of_lt_of_le (by (simp only [timeNat, UInt64.reduceToNat] at *; omega))
+            (sc.refillUnblockCheck_head start (UInt64.lt_iff_toNat_lt.mp hc.1) hc.2 hR).2.2.2
+        · unfold SchedContext.refillUnblockCheck
+          rw [ite_eq_right (fun h' => hc ⟨h'.1, h'.2.1⟩)]
+          (simp only [timeNat, UInt64.reduceToNat] at *; omega)
+    have hu' : 1 < (sc.refillUnblockCheck start).budgetRemaining.word := UInt64.lt_iff_toNat_lt.mpr hu
+    unfold SchedContext.chargeBudget
+    rw [SchedContext.chargeRefills_of_sporadic _ _
+      (by rw [SchedContext.refillUnblockCheck_roundRobin]; exact hR)]
+    show 0 < (SchedContext.releaseReadyHead _ _).budgetRemaining.val
+    rw [SchedContext.releaseReadyHead_of_pos _ _ (by
+      rw [SchedContext.refillBudgetCheck_partial _ 1 (by decide) hu']; show 0 < _ - 1; omega),
+      SchedContext.refillBudgetCheck_partial _ 1 (by decide) hu']
+    show 0 < _ - 1; omega
+  · have hu : 1 < sc.budgetRemaining.word := by
+      unfold SchedContext.tickExhausts at h
+      rw [hR] at h
+      simp only [Bool.not_true, Bool.false_and, Bool.not_false, Bool.and_true,
+        decide_eq_false_iff_not] at h
+      exact UInt64.not_le.mp h
+    unfold SchedContext.chargeBudget
+    rw [SchedContext.refillUnblockCheck_of_roundRobin _ _ hR,
+      SchedContext.chargeRefills_of_roundRobin _ _ hR]
+    show 0 < (SchedContext.releaseReadyHead _ _).budgetRemaining.val
+    have hp := sc.roundRobinCharge_partial 1 (by decide) hu
+    have hu2 := UInt64.lt_iff_toNat_lt.mp hu
+    simp only [Budget.val, UInt64.reduceToNat] at hp hu2
+    rw [SchedContext.releaseReadyHead_of_pos _ _ (by simp only [Budget.val]; omega)]
+    simp only [Budget.val]; omega
 
 
 -- ============================================================================

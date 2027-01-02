@@ -22,9 +22,9 @@ WS-ZA ZA1.3.  `syscallEntryCheckedR` is `syscallEntryChecked` in the
 `RefusalCarrying` form (`syscallEntryCheckedR_agrees`): the syscalls whose
 arguments all sit in registers and whose checks all precede their first write
 are routed on the register file to the dispatches of `RefusalCarryingDispatch`,
-`RefusalCarryingEndpoint`, `RefusalCarryingReplyRecv`, `RefusalCarryingInvocation`
-and `RefusalCarryingDeclassification`; every other call takes
-`RefusalCarrying.ofKernel` of the specification.
+`RefusalCarryingEndpoint`, `RefusalCarryingReplyRecv` and
+`RefusalCarryingInvocation`; every other call takes `RefusalCarrying.ofKernel`
+of the specification.
 -/
 
 namespace SeLe4n.Kernel
@@ -1483,7 +1483,6 @@ theorem replyRecvAnsweringThenR_stoppedState_induct {ctx : LabelingContext}
     | error es => rw [hY] at hX; exact hX
     | ok r => exact hRefl st hInv
 
-
 /-- **A relation every reply-receive leg keeps holds across an after-reply
 report** (`replyRecvAnsweringThenR_stoppedState_induct` at the entry's
 reply-receive). -/
@@ -2036,11 +2035,9 @@ theorem syscallEntryCheckedR_eq_of_not_invocation (ctx : LabelingContext)
         simp only [RefusalCarrying.ofKernel, syscallEntryChecked, hCtx, hCur, hRegs,
           Bool.false_eq_true, ↓reduceIte]
 
-
 -- ============================================================================
 -- The entry with its operand's failed resolution told apart
 -- ============================================================================
-
 
 /-- **An overflowed invocation agrees with its specification**: its arm, read
 from the long message's words, is the checked dispatch of the decode they read
@@ -2557,7 +2554,6 @@ def ReplyRecvAfterReplyOutcome {β : Type} (ctx : LabelingContext)
     replyRecvRefusedOnEntry? ctx decoded tid st = some (gate, q) ∧
     result = replyRecvAfterReplyOutcome tid (replyRecvDecodeNorm decoded) gate st kRes
       (kLook .replyRecv) (syscallEntryCheckedR ctx executingCore st)
-
 
 /-- **`syscallEntryCheckedR`, continued, its operand's failed resolution told
 apart** (`syscallEntryCheckedK_spec`): each call routed to an operand dispatch
@@ -3747,7 +3743,6 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
           · rfl
         rw [hR, hRO]
         simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
-
 
 /-- `syscallEntryCheckedK_spec` with the report told apart: a result handed to
 `kGen` is one whose refusals report the state the entry was handed

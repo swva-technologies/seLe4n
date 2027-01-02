@@ -118,7 +118,7 @@ def ipcGuarantees : List Name := [
   ``SeLe4n.Kernel.Lifecycle.Suspend.suspendThreadOnCore_total,
   ``SeLe4n.Kernel.NtfnLabelsKept.detachStoreHeadPopped,
   ``SeLe4n.Kernel.OffSchedulerAgrees.ghostsKept,
-  ``SeLe4n.Kernel.QueueLabelsFrame.cancelReceiveBusyReply,
+  ``SeLe4n.Kernel.QueueLabelsStage.cancelReceiveBusyReply_of_fault,
   ``SeLe4n.Kernel.QueueLabelsFrame.of_eq,
   ``SeLe4n.Kernel.QueueLabelsFrame.replyRecvReplyStep,
   ``SeLe4n.Kernel.QueueLabelsFrame.restoreToReady,
@@ -771,6 +771,11 @@ def ipcGuarantees : List Name := [
   ``SeLe4n.Kernel.rendezvousCallDonationReplenishCores_of_donation,
   ``SeLe4n.Kernel.rendezvousCapsDestination?_ungranted,
   ``SeLe4n.Kernel.replyAnsweredCaller?_eq_match,
+  -- WS-SX SX69.2: the reply's timeout tail (seL4 `doReplyTransfer`): an
+  -- answered timeout fault never re-faults, and a re-fault leaves the context
+  -- on a release queue.
+  ``SeLe4n.Kernel.replyTimeoutOutcome_answeredTimeout,
+  ``SeLe4n.Kernel.replyTimeoutOutcome_refaults_releaseQueued,
   ``SeLe4n.Kernel.replyCallerLinkage_refutes_woken_linked_caller,
   ``SeLe4n.Kernel.replyCancelTail_ntfnContextsAgree,
   ``SeLe4n.Kernel.replyDelivery_tcb_frame,
@@ -1144,6 +1149,7 @@ def schedulerGuarantees : List Name := [
   ``SeLe4n.Kernel.SchedContext.releaseKey?_eq_head,
   ``SeLe4n.Kernel.SchedContext.releaseOne_notificationCode,
   ``SeLe4n.Kernel.SchedContext.releaseOne_yieldFromCode,
+  ``SeLe4n.Kernel.SchedContext.roundRobinCharge_spent,
   ``SeLe4n.Kernel.SchedContext.scheduleUsed_refillMax,
   ``SeLe4n.Kernel.SchedContext.setTailSlot_badge,
   ``SeLe4n.Kernel.SchedContext.setTailSlot_boundThreadCode,
@@ -1587,7 +1593,16 @@ def schedulerGuarantees : List Name := [
   ``SeLe4n.Model.SystemState.setConsumed_writesTcbScOnly,
   ``SeLe4n.Model.TCB.eq_withRunAndSpaceLinks_of_eq,
   ``SeLe4n.Model.TCB.withConsumedMsg_false,
-  ``SeLe4n.Model.TCB.withConsumedMsg_true]
+  ``SeLe4n.Model.TCB.withConsumedMsg_true,
+  -- the EDF model over the sporadic refills (`Scheduler/EdfModel`): its
+  -- guarantee, the domain supply it assumes, and its refill steps as the
+  -- kernel's own functions
+  ``SeLe4n.Kernel.EdfModel.Run.guarantee,
+  ``SeLe4n.Kernel.EdfModel.blockSlot_supply,
+  ``SeLe4n.Kernel.EdfModel.absCtx_refillBudgetCheck,
+  ``SeLe4n.Kernel.EdfModel.absCtx_chargeRefills,
+  ``SeLe4n.Kernel.EdfModel.absCtx_releaseReadyHead,
+  ``SeLe4n.Kernel.EdfModel.absCtx_refillUnblockCheck]
 
 /-- Concurrency: lock sets, lock footprints and per-core state. -/
 def concurrencyGuarantees : List Name := [
@@ -2093,7 +2108,6 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.Architecture.IpcBufferRead.syncUserWords_memory,
   ``SeLe4n.Kernel.Architecture.IpcBufferRead.syncUserWords_syncUserWords,
   ``SeLe4n.Kernel.Architecture.IpcBufferRead.userWordAt_captured,
-  ``SeLe4n.Kernel.Architecture.IpcBufferRead.withKernelHeapFreeBytes_syncUserWords,
   ``SeLe4n.Kernel.Architecture.IpcBufferValidation.ipcBuffer_within_page,
   ``SeLe4n.Kernel.Architecture.PhysicalWrite.icacheMaintenance_isSome_iff,
   ``SeLe4n.Kernel.Architecture.PhysicalWrite.tag_le_nine,
@@ -2290,7 +2304,6 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.Architecture.frameForShape_unit,
   ``SeLe4n.Kernel.Architecture.frameForShape_value,
   ``SeLe4n.Kernel.Architecture.fromPagePermissions_attrIndex,
-  ``SeLe4n.Kernel.Architecture.fromPagePermissions_wx_excludes_W_and_X,
   ``SeLe4n.Kernel.Architecture.handleInterrupt_bound,
   ``SeLe4n.Kernel.Architecture.handleInterrupt_unmapped,
   ``SeLe4n.Kernel.Architecture.handleTlbShootdownReqOnCoreFrom_frame,
@@ -2595,7 +2608,6 @@ def lifecycleGuarantees : List Name := [
   ``SeLe4n.Kernel.CoreDispatch.resumeThreadOnCore_remote_sgi,
   ``SeLe4n.Kernel.CoreDispatch.resumeThreadOnCore_sets_threadState,
   ``SeLe4n.Kernel.resumeThreadOnCore_target_quiescent,
-  ``SeLe4n.Kernel.CarveRequest.heapAdmittedW_words,
   ``SeLe4n.Kernel.Lifecycle.Suspend.cancelledCallerDonation?_eq_unguarded_of_linkage,
   ``SeLe4n.Kernel.Lifecycle.Suspend.clearPendingState_lifecycle_eq,
   ``SeLe4n.Kernel.Lifecycle.Suspend.replyRecordsCaller_congr,
@@ -2671,21 +2683,16 @@ def lifecycleGuarantees : List Name := [
   ``SeLe4n.Kernel.setCapFreeIndex_preserves_objectTypeMetadataConsistent,
   ``SeLe4n.Kernel.untypedMemoryInvariant_of_pristine,
   ``SeLe4n.Kernel.untypedRetypeAdmittedCode_eq,
-  ``SeLe4n.Kernel.untypedRetypeObject_heapRefused,
-  ``SeLe4n.Kernel.untypedRetypeObject_heapRefused_stateUnchanged,
+  ``SeLe4n.Kernel.untypedRetypeObject_storeFull,
+  ``SeLe4n.Kernel.untypedRetypeObject_storeFull_stateUnchanged,
   ``SeLe4n.Kernel.untypedRetypeObject_ok_cnode,
   ``SeLe4n.Kernel.untypedRetypeObject_ok_endpoint,
-  ``SeLe4n.Kernel.untypedRetypeObject_ok_heapAdmitted,
+  ``SeLe4n.Kernel.untypedRetypeObject_ok_childSlot,
   ``SeLe4n.Kernel.untypedRetypeObject_ok_vspaceRoot,
   ``SeLe4n.Kernel.untypedRetypeObject_refused,
   ``SeLe4n.Kernel.untypedRetypeObject_refused_allocSizeTooSmall,
   ``SeLe4n.Kernel.untypedRetypeObject_refused_regionExhausted,
   ``SeLe4n.Kernel.untypedRetypeObject_refused_typeMismatch,
-  ``SeLe4n.Kernel.untypedRetypeAdmittedAt_heapRefused,
-  ``SeLe4n.Kernel.untypedRetypeObject_heapRefused_heapFree,
-  ``SeLe4n.Kernel.untypedRetypeRefusalWith_heapFree,
-  ``SeLe4n.Kernel.untypedRetypeWindowRefusalWith_heapFree,
-  ``SeLe4n.Kernel.untypedRetypeWindowRefusal_heapFree,
   ``SeLe4n.Kernel.untypedRetypePerformCode_eq,
   ``SeLe4n.Kernel.untypedRetypeRefusalCode_eq,
   ``SeLe4n.Kernel.untypedRetypeWindow_admitsEveryCarve,
@@ -3455,7 +3462,6 @@ def modelGuarantees : List Name := [
   ``SeLe4n.Model.SystemState.linksOnlyWrite.cnode_fwd,
   ``SeLe4n.Model.SystemState.linksOnlyWrite.fields,
   ``SeLe4n.Model.SystemState.linksOnlyWrite.objects_of_not_slots,
-  ``SeLe4n.Model.SystemState.liveMappingsRecorded.pageWxExclusive,
   ``SeLe4n.Model.SystemState.lookupSlotCap_eq_none_of_lookupCNode_eq_none,
   ``SeLe4n.Model.SystemState.mappingFactsKept.refl,
   ``SeLe4n.Model.SystemState.mappingFactsKept.trans,

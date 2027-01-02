@@ -42,17 +42,9 @@ import SeLe4n.Kernel.InformationFlow.Policy
 import SeLe4n.Kernel.InformationFlow.Projection
 import SeLe4n.Kernel.InformationFlow.Invariant
 import SeLe4n.Kernel.InformationFlow.Enforcement.Wrappers
--- WS-SM SM8.C.9: the live `.declassify` transition.  Deliberately the small
--- production module, not the staged `DeclassificationPerCore` that carries the
--- per-core audit theory on top of the SM8.A/SM8.B non-interference layer.
+
 import SeLe4n.Kernel.InformationFlow.Enforcement.Soundness
--- WS-SM SM9.A: the audit trail's reader and drain.  Production, like the
--- transition it reads: the live `.auditRead` / `.auditDrain` arms import it, so
--- staging it would break the production/staged partition gate.
--- WS-SM SM9.C: the data-carrying declassification.  Production for the same
--- reason: the live `.declassifySignal` arm calls it, and it is deliberately the
--- transition module rather than the staged `NonInterferenceCrossCore` that
--- carries its declassification-relative non-interference on top.
+
 import SeLe4n.Kernel.IPC.CrossCore.NotificationInvariant
 
 import SeLe4n.Kernel.Architecture.Assumptions
@@ -940,7 +932,7 @@ theorem clearWokenReceiverStash_machine_eq
 
 open SeLe4n.Model.SystemState in
 /-- **WS-RR RR2.16**: `clearWokenReceiverStash` — the dispatch-level
-post-processing step the live `.send`, `.signal` and `.declassifySignal` arms run
+post-processing step the live `.send` and `.signal` arms run
 after their transition — preserves the whole IPC invariant bundle.
 
 Every arm but one returns the state untouched.  The one that stores writes a
@@ -1424,7 +1416,8 @@ def operationRequiredRight : OperationId → Option AccessRight
   -- capability's (`maskVMRights`), and a capability without read makes the
   -- mapping kernel-only and execute-never (`makeUserPagePTE`'s `cap_read`);
   -- `maskedPageMapRights` and `maskedPageMapAttr` are that mask, applied in
-  -- `vspaceMapArgsOfWords` before this kernel's W^X check.
+  -- `vspaceMapArgsOfWords`; a writable and executable request is admitted,
+  -- as seL4 admits it.
   | .vspaceMap       => none
   -- `seL4_ARM_Page_Unmap` (`decodeARMFrameInvocation`) checks no right either.
   | .vspaceUnmap     => none
@@ -1520,9 +1513,7 @@ slot holds with a present object. -/
 
 /-- **The kind of object each syscall invokes through an `.object`
 capability**, or `none` where it invokes none: the `none` syscalls invoke a
-capability of another target (WS-SX SX6.7: the declassifications invoke the
-audit-trail capability, their object an extra capability; the service calls
-invoke the service-registry capability, their endpoint an extra capability).  No wildcard: a new syscall states its kind. -/
+capability of another target (WS-SX SX6.7).  No wildcard: a new syscall states its kind. -/
 def operationObjectKind? : OperationId → Option KernelObjectType
   | .send | .receive | .call | .replyRecv => some .endpoint
   | .notificationSignal | .notificationWait => some .notification
@@ -1552,10 +1543,8 @@ dispatch on the capability's type.  The type is the capability's `CapTarget`
 constructor and, for an `.object` capability, the kind of the object it names,
 read in place (`objectKindIs`).  The gate checks it after the lookup and before
 any right (`operationInvokeTyped`), so a capability of the wrong type answers
-`.invalidCapability` whatever rights it carries.  The declassifications are
-invocations of the audit-trail capability (WS-SX SX6.7), and the service calls
-of the service-registry capability, so no `.object` capability selects them; the yield invokes no capability and accepts none.  Compiled as
-`operationTargetAcceptedW`. -/
+`.invalidCapability` whatever rights it carries. The yield invokes no capability
+and accepts none. Compiled as `operationTargetAcceptedW`. -/
 noncomputable def operationTargetAccepted (sid : OperationId) (st : SystemState)
     (cap : Capability) : Bool :=
   match cap.target with
@@ -4642,8 +4631,8 @@ theorem resolveVSpaceMapFrame_ok_authorised
 /-- **WS-BP BP7.1: what a frame capability authorises a mapping to do.**
 
 Two refusals, each the fact a hardware mapping of this frame would otherwise
-violate.  (W^X needs no third: the front already refuses a writable-and-
-executable request, through `vspaceMapArgsOfWords`.)  A **writable** mapping needs a frame capability carrying `.write`.
+violate.  A writable and executable mapping is admitted, as seL4 admits
+it: keeping a page write-or-execute exclusive is user space's.  A **writable** mapping needs a frame capability carrying `.write`.
 Since WS-SX SX44 the request reaching here is already masked by the invoked
 frame capability's rights, as seL4's `maskVMRights` masks it
 (`maskedPageMapRights`, applied in `vspaceMapArgsOfWords`), so the decode never
@@ -4669,23 +4658,12 @@ memory, which the kernel never writes (`HardwareTables.lean`'s module
 docstring states the encoding this makes exact).  A thread that needs RAM
 shared with a non-coherent bus master has no such master to share it with:
 the model admits none (`CoherentAgent`'s tripwire), and adding one is where
-the buffer protocol belongs.
-
-**WS-SX SX43 (D72): and the frame's sticky mode.**  A frame mapped writable is
-never mapped executable, nor one mapped executable writable, until it is
-retyped (`FrameObject.modeConflicts`): per-frame W^X, seLe4n hardening beyond seL4's
-ABI.  The refusal is seL4's rights refusal for an invocation,
-`seL4_InvalidCapability` on the invoked capability (`decodeInvocation`,
-`src/object/objecttype.c`, answering a capability whose rights do not allow the
-call), numbered as the frame capability, `vspaceMapFrameCapNumber`.  Read from
-the frame before any write, on the fresh mapping's path and on the remap's
-(`vspaceRemapRefusal`), so a refused map writes nothing. -/
+the buffer protocol belongs. -/
 noncomputable def frameMappingAdmissible (frameCap : Capability) (frame : FrameObject)
     (perms : PagePermissions) : Except KernelError Unit :=
   if perms.write && !frameCap.hasRight .write then .error .illegalAuthority
   else if perms.cacheable == frame.isDevice || (frame.isDevice && perms.execute) then
     .error .policyDenied
-  else if frame.modeConflicts perms then .error (.invalidCapability vspaceMapFrameCapNumber)
   else .ok ()
 
 /-- `frameMappingAdmissible` on whether the frame capability has the write
@@ -4695,7 +4673,6 @@ def frameMappingAdmissibleW (canWrite : Bool) (frame : FrameObject)
   if perms.write && !canWrite then .error .illegalAuthority
   else if perms.cacheable == frame.isDevice || (frame.isDevice && perms.execute) then
     .error .policyDenied
-  else if frame.modeConflicts perms then .error (.invalidCapability vspaceMapFrameCapNumber)
   else .ok ()
 
 /-- `frameMappingAdmissible` as compiled. -/
@@ -4705,20 +4682,6 @@ def frameMappingAdmissibleW (canWrite : Bool) (frame : FrameObject)
 
 @[csimp] theorem frameMappingAdmissible_eq_impl :
     @frameMappingAdmissible = @frameMappingAdmissibleImpl := rfl
-
-/-- **WS-SX SX43 (D72): an admitted mapping does not conflict with its frame's
-mode.** -/
-theorem frameMappingAdmissible_mode (frameCap : Capability) (frame : FrameObject)
-    (perms : PagePermissions) (h : frameMappingAdmissible frameCap frame perms = .ok ()) :
-    frame.modeConflicts perms = false := by
-  unfold frameMappingAdmissible at h
-  split at h
-  · cases h
-  · split at h
-    · cases h
-    · split at h
-      · cases h
-      · next hC => exact Bool.eq_false_iff.mpr hC
 
 /-- **WS-BP BP7.1**: an admitted writable mapping is backed by a writable frame
 capability. -/
@@ -4833,7 +4796,7 @@ noncomputable def vspaceMapFromFrameCap (tid : SeLe4n.ThreadId) (executingCore :
             -- PR #904 review (`v0.36.41`): the mapping takes the frame's next
             -- epoch, written beside the translation, so the record below names
             -- this mapping and no later one (`mappedPageLive`).
-            match tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) args.perms st1 with
+            match tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) st1 with
             | .error e => .error e
             | .ok (epoch, st2) =>
             -- WS-BP BP7.1 (`v0.36.7`): the mapping now belongs to the
@@ -4861,7 +4824,7 @@ theorem vspaceMapFromFrameCap_ok (tid : SeLe4n.ThreadId) (executingCore : Concur
         executingCore args.asid args.vaddr frame.base args.perms st
         = .ok ((), st1) ∧
       ∃ (epoch : UInt64) (st2 : SystemState),
-        tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) args.perms st1 = .ok (epoch, st2) ∧
+        tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) st1 = .ok (epoch, st2) ∧
         cspaceRecordFrameMapping frameSlot
           { asid := args.asid, vaddr := args.vaddr, epoch := epoch } st2 = .ok ((), st') := by
   unfold vspaceMapFromFrameCap at h
@@ -4899,7 +4862,7 @@ theorem vspaceMapFromFrameCap_ok (tid : SeLe4n.ThreadId) (executingCore : Concur
             obtain ⟨u, st1⟩ := pr; cases u
             rw [hM] at h
             simp only at h
-            cases hT : tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) args.perms st1 with
+            cases hT : tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) st1 with
             | error e => rw [hT] at h; cases h
             | ok pr =>
               obtain ⟨epoch, st2⟩ := pr
@@ -5018,7 +4981,7 @@ lookup fault and the bits left, `Architecture.mapWalkRefusal`).  After them come
 checks this kernel adds to the decode, in the fresh mapping's order: the rights
 the capability grants and the memory type (`frameMappingAdmissible`), the user
 window, the frame's memory kind, the canonical address and the physical-address
-width, and W^X.  Every check the fresh mapping makes is here except the two the
+width.  Every check the fresh mapping makes is here except the two the
 unmap clears (the capability's live record and the address already mapped), so
 a remap that passes these is refused by nothing the unmap leaves behind. -/
 @[inline] def vspaceRemapRefusal (st : SystemState) (args : VSpaceMapArgs) (frameCap : Capability)
@@ -5043,7 +5006,6 @@ a remap that passes these is refused by nothing the unmap leaves behind. -/
             if !args.vaddr.isCanonical then .error .addressOutOfBounds
             else if !(frame.base.toNat < 2 ^ st.machine.physicalAddressWidth) then
               .error .addressOutOfBounds
-            else if !args.perms.wxCompliant then .error .policyDenied
             -- WS-SX SX53.3 part 3.1 (D101): the new mapping's epoch, after
             -- every refusal seL4 makes and before the unmap writes, as the
             -- fresh map's tag checks it (`tagFrameMapping`); unreachable in
@@ -5078,7 +5040,6 @@ address or of the bound. -/
             if !args.vaddr.isCanonical then .error .addressOutOfBounds
             else if !wordBelowPow2 frame.base.word st.machine.physicalAddressWidth then
               .error .addressOutOfBounds
-            else if !args.perms.wxCompliant then .error .policyDenied
             -- WS-SX SX53.3 part 3.1 (D101): the new mapping's epoch, after
             -- every refusal seL4 makes and before the unmap writes, as the
             -- fresh map's tag checks it (`tagFrameMapping`); unreachable in
@@ -5229,10 +5190,8 @@ theorem resolvePageMapOperands_ok {tid : SeLe4n.ThreadId} {frameCPtr rootCPtr : 
             unfold vspaceMapArgsOfWords at hW
             split at hW
             · cases hW
-            · split at hW
-              · cases hW
-              · cases hW
-                exact ⟨rootCap, root, rfl, hV, rfl, rfl, r, by rw [hA, hEq]⟩
+            · cases hW
+              exact ⟨rootCap, root, rfl, hV, rfl, rfl, r, by rw [hA, hEq]⟩
 
 /-- **`seL4_ARM_Page_Map` refuses an unassigned address space** — seL4's
 `isValidNativeRoot`: a root the caller's capability names that holds no ASID
@@ -7900,7 +7859,6 @@ theorem notificationWaitCrossCoreDispatchChecked_ok_inner {ctx : LabelingContext
     · simp only [hF, hE, Bool.false_eq_true, ↓reduceIte] at h; exact h
   · simp only [hF, Bool.false_eq_true, ↓reduceIte] at h; cases h
 
-
 /-- A receive that completes a signal finds its bound notification's word
 pending: the wait it runs consumes and never parks. -/
 theorem receiveCompletesSignal_pendingBadge_ne_none {ctx : LabelingContext}
@@ -10449,7 +10407,7 @@ theorem dispatchWithCapChecked_vspaceMap_maps_frame_base
         executingCore args.asid args.vaddr frame.base args.perms st0
         = .ok ((), st1) ∧
       ∃ (epoch : UInt64) (st2 : SystemState),
-        tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) args.perms st1 = .ok (epoch, st2) ∧
+        tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) st1 = .ok (epoch, st2) ∧
         cspaceRecordFrameMapping frameSlot
           { asid := args.asid, vaddr := args.vaddr, epoch := epoch } st2 = .ok ((), st') := by
   rw [dispatchWithCapChecked_vspaceMap_delegates ctx decoded tid executingCore gate cap objId
@@ -10461,7 +10419,7 @@ theorem dispatchWithCapChecked_vspaceMap_maps_frame_base
         Architecture.vspaceMapPageCheckedWithShootdownFromStatePerCore
           executingCore args.asid args.vaddr frame.base args.perms s = .ok ((), st1) ∧
         ∃ (epoch : UInt64) (st2 : SystemState),
-          tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) args.perms st1 = .ok (epoch, st2) ∧
+          tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) st1 = .ok (epoch, st2) ∧
           cspaceRecordFrameMapping frameSlot
             { asid := args.asid, vaddr := args.vaddr, epoch := epoch } st2 = .ok ((), st') := by
     intro s hS
@@ -10561,12 +10519,9 @@ theorem dispatchWithCapChecked_reply_populates_msg
 -- path stages exactly the value its shape declares, so the boundary's
 -- pass-through read is of fresh data, never the caller's staged arguments.
 -- `operationReturnShape_value_returning` pins the value surface at exactly
--- {.receive, .call, .notificationWait, .replyRecv, .auditRead,
--- .auditDrain}; the six theorems below cover it (`.call` through the reply
--- arm, per §3.5: a call never returns at its own boundary).  WS-SM SM9.A.10
--- added the last two, and for them the staging step is not a refinement but
--- the point: a reader that computes the right word and does not stage it hands
--- back the caller's own preloaded `x0`.
+-- {.receive, .call, .notificationWait, .replyRecv}; the theorems below cover
+-- it (`.call` through the reply arm, per §3.5: a call never returns at its own
+-- boundary).
 
 /-- **A donation leaves every return frame**: it writes no register
 (`maybeDonateSchedContext_registersAgree`). -/
@@ -10841,7 +10796,8 @@ delivery is itself a Call, and the two cannot be the same one.
 The frame reports the reply's capability transfer (`replyTransferCaps`, seL4's
 `doReplyTransfer` → `doIPCTransfer` under the reply capability's grant right):
 the boundary reads the delivered reply with the transfer's `capInfo`, in the
-state the transfer leaves. -/
+state the transfer leaves.  The reply then runs its timeout tail
+(`replyTimeoutTail`, seL4 `doReplyTransfer`'s last step) on that state. -/
 theorem dispatchArm_call_frame_delivered_by_reply
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (rid : SeLe4n.ReplyId) (reply : Reply)
@@ -10865,14 +10821,17 @@ theorem dispatchArm_call_frame_delivered_by_reply
     (hMsg : tcb.pendingMessage = some msg)
     (hObjInv : stX.objects.invExt) :
     Architecture.operationReturnShape .call = .message ∧
-    ∃ stPost, dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), stPost) ∧
-      Architecture.readReturnFrame stPost callerTid
+    ∃ stDel, dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
+        .ok ((), replyTimeoutTail ctx executingCore stDel callerTid
+          (answersTimeoutFault st callerTid)) ∧
+      Architecture.readReturnFrame stDel callerTid
         = (Architecture.returnFrameOfMessage msg summary.capInfo
             (Architecture.messageOverflowWrites stX tcb msg).length).deliveredOver
             tcb.registerContext := by
   refine ⟨rfl, Architecture.stageDeliveredMessage stX callerTid summary.capInfo, ?_, ?_⟩
   · simp [dispatchWithCapChecked, dispatchCapabilityOnly, hSyscall, hTarget,
-      replyAnsweredCaller?, hReply, hCaller, hFlow, replyTransferOnCoreChecked, hNoFault, hDispatch, hX]
+      replyAnsweredCaller?, hReply, hCaller, hFlow, replyTransferOnCoreChecked,
+      replyDeliverOnCoreChecked, hNoFault, hDispatch, hX]
   · exact Architecture.blockedReturn_staged_in_waiter_frame stX callerTid tcb msg summary.capInfo
       hTcb hReady hMsg hObjInv
 
@@ -11142,11 +11101,10 @@ theorem dispatchCapabilityOnly_preserves_projection
 `tid` not the thread current on `executingCore` — is refused `.illegalState`
 by the checked dispatcher before any lookup.
 
-Capability resolution and the flow checks act as `tid`, while the
-`.declassify`, `.declassifySignal` and audit arms take their acting subject from
-`currentOnCore executingCore`.  An integrator calling the dispatcher directly
-with a core on which `tid` is not current would otherwise have had one core's
-subject authorize or attribute a downgrade for another core's caller. -/
+Capability resolution and the flow checks act as `tid`, while the cross-core
+transitions act for `executingCore`.  An integrator calling the dispatcher
+directly with a core on which `tid` is not current would otherwise have one
+core act for another core's caller. -/
 theorem dispatchSyscallChecked_refuses_mismatched_core
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (st : SystemState)
@@ -11155,9 +11113,8 @@ theorem dispatchSyscallChecked_refuses_mismatched_core
   simp only [dispatchSyscallChecked, hMismatch, ne_eq, not_false_eq_true, ↓reduceIte]
 
 /-- **A successful checked dispatch acted as the executing core's current
-thread.**  Every arm's subject — `tid` for resolution and flow checks,
-`currentOnCore executingCore` for the declassification and audit arms — is
-therefore the same thread. -/
+thread.**  The thread the resolution and the flow checks act as is
+therefore the thread `executingCore` runs. -/
 theorem dispatchSyscallChecked_ok_caller_current
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (st st' : SystemState)

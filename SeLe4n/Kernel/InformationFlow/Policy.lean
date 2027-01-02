@@ -1039,8 +1039,7 @@ def verifiesDeclaredSeparation (ctx : LabelingContext) : Bool :=
     `publicLabel`, so probe `0` failed, the conjunction short-circuited, and the
     guard passed the very context the pre-boot labeling reference held.  Every
     flow between entities that can actually run was permitted, which makes the
-    SM8/SM9 non-interference and declassification results vacuous in that
-    configuration.
+    non-interference results vacuous in that configuration.
 
     It is now the **exact** check `verifiesDeclaredSeparation` describes: the
     deployment declares which two admissible threads its labeling separates and
@@ -1987,7 +1986,6 @@ theorem securityFlowsTo_lattice_verified :
     securityFlowsTo SecurityLabel.kernelTrusted SecurityLabel.publicLabel = false := by
   decide
 
-
 -- ============================================================================
 -- WS-E5/H-04: Generic labeling context
 -- ============================================================================
@@ -2005,7 +2003,6 @@ domain to a destination entity's domain under a generic labeling context. -/
 noncomputable def genericFlowCheck (ctx : GenericLabelingContext)
     (srcDomain dstDomain : SecurityDomain) : Bool :=
   domainFlowsTo ctx.policy srcDomain dstDomain
-
 
 /-- Check flow with per-endpoint override: if the endpoint has a custom policy,
 use it; otherwise fall back to the global context policy. -/
@@ -2320,7 +2317,7 @@ def endpointGateRestricted (ctx : LabelingContext) : Prop :=
 This is what the conjunctive design buys, and it is strictly stronger than
 V6-G's conditional form: V6-G says a *well-formed* configuration cannot widen,
 and leaves a misconfigured one able to.  Conjoining makes widening structurally
-impossible, so an operator cannot open a downgrade path by writing a bad
+impossible, so an operator cannot open a forbidden flow by writing a bad
 override — the worst a misconfiguration can do is deny traffic that the lattice
 would have allowed. -/
 theorem endpointGateRestricted_always (ctx : LabelingContext) :

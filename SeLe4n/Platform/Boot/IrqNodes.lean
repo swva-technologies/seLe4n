@@ -339,7 +339,7 @@ theorem installIrqNodes_bootStartShape {n : Nat} {ist : IntermediateState}
     (hFresh : irqNodesFresh n ist.state = true) (h : bootStartShape ist) :
     bootStartShape (installIrqNodes n ist) := by
   obtain ⟨hShape, hFields, hAsidShape, hUnt, ⟨rq, re, rp, hSch⟩, hRun, ⟨hNodup, hQ⟩, hBind,
-    hMaps⟩ := h
+    hMaps, hSCB⟩ := h
   have hTcb := installIrqNodes_getTcb? hFresh
   have hRootB : ∀ (id : SeLe4n.ObjId) (r' : VSpaceRoot),
       (installIrqNodes n ist).state.objects[id]? = some (KernelObject.vspaceRoot r') →
@@ -379,7 +379,7 @@ theorem installIrqNodes_bootStartShape {n : Nat} {ist : IntermediateState}
         · rw [e] at hR; cases hR)
       (SystemState.mappingRecordsKept.of_fwd
         (fun r cap hc _ => ⟨r, cap, by rw [installIrqNodes_slotCapAt hFresh]; exact hc, rfl, rfl⟩)
-        (fun fid f hf => ⟨f, installIrqNodes_objects_of_some hFresh hf, rfl, FrameObject.modeLe_refl _⟩))
+        (fun fid f hf => ⟨f, installIrqNodes_objects_of_some hFresh hf, rfl⟩))
       (SystemState.threadSlotsDrawnFrom.of_tcbSlots fun k => by
         rcases installIrqNodes_objects_cases hFresh k with e | ⟨e0, e⟩
         · rw [e]
@@ -389,7 +389,8 @@ theorem installIrqNodes_bootStartShape {n : Nat} {ist : IntermediateState}
           (installIrqNodes_asidPoolAt? hFresh)))
       (fun hT => SeLe4n.Kernel.Architecture.tableRefsRecorded_of_objectsFall hT hOF
         fun _ pt hp => ⟨pt, installIrqNodes_objects_of_some hFresh hp, rfl⟩)
-      (fun hC => SeLe4n.Kernel.Architecture.clearTablesInvalid_of_tablesKept hC hPtB) hMaps⟩
+      (fun hC => SeLe4n.Kernel.Architecture.clearTablesInvalid_of_tablesKept hC hPtB) hMaps,
+    schedContextBindingConsistent_of_bindingKept (fun k hk => ?_) (fun k o hO => ?_) hSCB⟩
   · rcases installIrqNodes_objects_cases hFresh oid with e | ⟨-, e⟩
     · rw [e] at hObj; exact hShape oid obj hObj
     · rw [e] at hObj; cases hObj; exact irqNodeCNode_bootObjectShape
@@ -411,6 +412,14 @@ theorem installIrqNodes_bootStartShape {n : Nat} {ist : IntermediateState}
   · have hB := fun k => installIrqNodes_reader SeLe4n.Kernel.notificationBindingCodes rfl hFresh k
     simp only [hB]
     exact hBind k
+  · rcases installIrqNodes_objects_cases hFresh k with e | ⟨-, e⟩
+    · rw [e]; exact hk
+    · rw [e]; simp
+  · rcases installIrqNodes_objects_cases hFresh k with e | ⟨e0, e⟩
+    · exact .inl (e ▸ hO)
+    · rw [e] at hO; cases hO
+      exact .inr (.inr ⟨fun _ e => (by cases e), fun _ e => (by cases e),
+        fun o₀ h₀ => (by rw [e0] at h₀; cases h₀)⟩)
 
 /-- **The install keeps what the linking reads of the slots**: every slot's
 capability, every untyped record, and every named object's presence. -/
@@ -460,6 +469,27 @@ theorem idleThreadId_toObjId_ne_irqNodeId (c : SeLe4n.Kernel.Concurrency.CoreId)
   generalize c.val = k at h1
   omega
 
+/-- **WS-SX SX60.2**: no idle context sits at an interrupt node's id. -/
+theorem idleSchedContextId_toObjId_ne_irqNodeId (c : SeLe4n.Kernel.Concurrency.CoreId) {l : Nat}
+    (hl : l < InterruptLineSet.capacity) :
+    (SeLe4n.Kernel.idleSchedContextId c).toObjId ≠ irqNodeId l := by
+  intro h
+  have hcap : InterruptLineSet.capacity < 2 ^ 31 := by decide
+  have h1 : (SeLe4n.Kernel.idleSchedContextId c).val = (irqNodeId l).val :=
+    congrArg SeLe4n.ObjId.val h
+  rw [SeLe4n.Kernel.idleSchedContextId_val] at h1
+  have hN : (irqNodeId l).val = irqNodeIdBase + l := by
+    unfold irqNodeId; split
+    · exact SeLe4n.ObjId.val_ofNat (by unfold irqNodeIdBase; omega)
+    · exfalso; unfold irqNodeIdBase at *; omega
+  rw [hN] at h1
+  simp only [SeLe4n.Kernel.idleThreadIdBase, irqNodeIdBase] at h1
+  have hl' : l < 320 := hl
+  have hM := SeLe4n.Kernel.Concurrency.numCores_le_max
+  unfold SeLe4n.Kernel.Concurrency.maxCoreCount at hM
+  generalize c.val = k at h1
+  omega
+
 /-- **The idle boot of a configuration that reserves the nodes' ids holds no
 object at any of them.** -/
 theorem bootFromPlatformCheckedWithIdleThreadsFor_irqNode_none
@@ -485,7 +515,8 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_irqNode_none
     injection h with h
     subst h
     rw [foldl_storeIdleThread_objects_frame_of_not_idle _ _ _
-      (fun c _ => idleThreadId_toObjId_ne_irqNodeId c hl)]
+      (fun c _ => idleThreadId_toObjId_ne_irqNodeId c hl)
+      (fun c _ => idleSchedContextId_toObjId_ne_irqNodeId c hl)]
     obtain ⟨_, _, hShape⟩ := bootFromPlatformChecked_ok_shape config ist0 hChecked
     cases hO : ist0.state.objects[irqNodeId l]? with
     | none => rfl

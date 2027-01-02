@@ -94,10 +94,16 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_ownedPagesClear
   | _ => exact hp.elim
 
 /-- **The starts give no object a page**: each rewrites a thread. -/
-theorem startInitialThreads_ownedPagesClear (config : PlatformConfig) (L : List SeLe4n.ThreadId)
+theorem startInitialThreads_ownedPagesClear (config : PlatformConfig) (L : List InitialThread)
     (ist ist' : IntermediateState) (h : startInitialThreads L ist = .ok ist')
     (hP : ownedPagesClear config ist.state) : ownedPagesClear config ist'.state :=
-  startInitialThreads_induct (fun i => ownedPagesClear config i.state)
+  startInitialThreads_induct₂ (fun i => ownedPagesClear config i.state)
+    (fun i tid scId _ hI => ownedPagesClear_of_back (fun oid o p hO hp => by
+      rcases bindInitialContextOnCore_objects_cases i.state tid scId i.hAllTables.objects.1 oid o hO
+        with e | ⟨_, -, -, rfl⟩ | ⟨_, -, -, rfl⟩
+      · exact ⟨o, e, hp⟩
+      · exact hp.elim
+      · exact hp.elim) hI)
     (fun i tid _ hI => ownedPagesClear_of_back (fun oid o p hO hp => by
       rcases startInitialThreadOnCore_objects_cases i.state tid i.hAllTables.objects.1 oid o hO
         with e | ⟨-, t', -, rfl, -⟩
@@ -211,7 +217,10 @@ theorem bootFromPlatformCheckedStartedFor_untyped_of_config
   obtain ⟨base, started, hBase, hStart, rfl⟩ := bootFromPlatformCheckedStartedFor_ok cores config ist h
   have hFresh := bootFromPlatformCheckedStartedFor_irqNodesFresh cores config base started hBase hStart
   have hS : started.state.getUntyped? = base.state.getUntyped? :=
-    startInitialThreads_induct (fun i => i.state.getUntyped? = base.state.getUntyped?)
+    startInitialThreads_induct₂ (fun i => i.state.getUntyped? = base.state.getUntyped?)
+      (fun i tid scId _ hP => by
+        show (bindInitialContextOnCore i.state tid scId).getUntyped? = _
+        rw [bindInitialContextOnCore_getUntyped? i.state tid scId i.hAllTables.objects.1]; exact hP)
       (fun i tid _ hP => by
         show (startInitialThreadOnCore i.state tid).getUntyped? = _
         rw [startInitialThreadOnCore_getUntyped? i.state tid i.hAllTables.objects.1]; exact hP)

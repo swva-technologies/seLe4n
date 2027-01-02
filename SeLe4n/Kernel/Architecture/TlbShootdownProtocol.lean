@@ -1712,8 +1712,6 @@ theorem vspaceMapPage_ok_fresh
       simp only [hRes] at hOk
       split at hOk
       · cases hOk
-      split at hOk
-      · cases hOk
       cases hMap : root.mapPageFresh (leafDescriptorAt st rootId vaddr) vaddr paddr perms with
       | none => rw [hMap] at hOk; cases hOk
       | some root' =>

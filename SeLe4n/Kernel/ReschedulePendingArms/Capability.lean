@@ -328,8 +328,8 @@ theorem writeSlotEntry_keyFrame {rootId : SeLe4n.ObjId} {level index : Nat} {d e
     (fun _ _ _ ho hs => storeObject_inert_keyFrame hObjInv hs (by rw [ho]; rfl) rfl) h
 
 theorem tagFrameMapping_keyFrame (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
-    (frameId : SeLe4n.ObjId) {perms : PagePermissions} (st st' : SystemState) (e : UInt64) (hObjInv : st.objects.invExt)
-    (hStep : tagFrameMapping asid vaddr frameId perms st = .ok (e, st')) :
+    (frameId : SeLe4n.ObjId) (st st' : SystemState) (e : UInt64) (hObjInv : st.objects.invExt)
+    (hStep : tagFrameMapping asid vaddr frameId st = .ok (e, st')) :
     capabilityKeyFrame st st' := by
   obtain ⟨f, rootId, root, st1, stW, -, hRootPre, -, -, -, h1, hW, h2, hI1, hIW, hFrW⟩ :=
     tagFrameMapping_ok_objects asid vaddr frameId hObjInv hStep

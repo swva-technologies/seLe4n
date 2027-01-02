@@ -3,6 +3,7 @@ Copyright (c) 2026 seLe4n contributors. All rights reserved.
 Released under GPL-3.0-or-later license as described in the file LICENSE.
 -/
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.BlockedNotResident
+import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.ReplyTimeoutTailReadiness
 import SeLe4n.Kernel.IPC.Invariant.ReplySignalFrame
 import SeLe4n.Kernel.SchedContext.Invariant.NotificationLinkStages
 import SeLe4n.Kernel.ReplyRecvRefusalErrors
@@ -199,13 +200,13 @@ theorem faultReplyOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop}
     rw [hR] at hE
     exact (readyKeptStage.of_stage hE).trans hE.1 (faultReplyApplyOnCore_readyKeptStage _ _ _)
 
-theorem replyTransferOnCoreChecked_readyKeptStage {S : SeLe4n.ThreadId → Prop}
+theorem replyDeliverOnCoreChecked_readyKeptStage {S : SeLe4n.ThreadId → Prop}
     {ctx : LabelingContext} {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo}
     {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool} {c : CoreId}
     {st st' : SystemState} (hD : st.currentDequeuedUnique) {keep : Bool}
-    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep = .ok ((), st')) :
+    (h : replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st keep = .ok ((), st')) :
     readyKeptStage S st st' := by
-  unfold replyTransferOnCoreChecked at h
+  unfold replyDeliverOnCoreChecked at h
   split at h
   · have hF := faultReplyOnCore_readyKeptStage (S := S) replier callerTid mi regs c st hD keep
     revert h hF
@@ -232,6 +233,28 @@ theorem replyTransferOnCoreChecked_readyKeptStage {S : SeLe4n.ThreadId → Prop}
         cases h
         exact .of_stage ((hE.trans (receiveTransferCaps_runQueueStage hX)).trans
           (stageDeliveredMessage_runQueueStage _ _ _))
+
+/-- WS-SX SX69.2: **the checked reply transfer blocks no thread it did not find
+blocked**: its delivery blocks none, and the tail's re-fault blocks only the
+answered thread, which waited for the reply at the start. -/
+theorem replyTransferOnCoreChecked_readyKeptStage {S : SeLe4n.ThreadId → Prop}
+    {ctx : LabelingContext} {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo}
+    {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool} {c : CoreId}
+    {st st' : SystemState} (hD : st.currentDequeuedUnique) (hRings : waitRingsConsistent st)
+    {keep : Bool}
+    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep = .ok ((), st')) :
+    readyKeptStage S st st' := by
+  obtain ⟨s1, hDel, rfl⟩ := replyTransferOnCoreChecked_ok_iff.mp h
+  intro hInv hR t hS hRdy
+  have hE := replyDeliverOnCoreChecked_runQueueEntryStage hInv hD hDel
+  obtain ⟨i1, r1⟩ := hE.1 hInv hR
+  have d1 := hE.2 hInv hR r1 hD
+  have g1 := replyDeliverOnCoreChecked_preserves_waitRingsConsistent hInv hR hD hRings hDel
+  obtain ⟨tcb, hT, hB⟩ := replyDeliverOnCoreChecked_caller_blocked hDel
+  have hNe : ¬ t = callerTid := by rintro rfl; exact hB (hRdy tcb hT)
+  exact replyTimeoutTail_readyKeptStage ctx c s1 callerTid _ i1 r1 d1
+    (endpointHeadsWakeable_of d1 g1.queueHeadBlockedConsistent) g1 (notIdle_of_blocked hD hT hB)
+    i1 r1 t hNe (replyDeliverOnCoreChecked_readyKeptStage (S := S) hD hDel hInv hR t hS hRdy)
 
 /-- **The reply step blocks no thread** (WS-SX SX32, the state a refused
 receive reports, WS-SX SX33): the reply leg, the pop and the transfer are
@@ -2034,12 +2057,13 @@ register written. -/
 theorem replyRecvCompletesSignalArm_readyKeptStage {S : SeLe4n.ThreadId → Prop}
     {ctx : LabelingContext} {tid prevCaller : SeLe4n.ThreadId} {label : Nat}
     {msg : IpcMessage} {grant : Bool} {c : CoreId} {st st' : SystemState}
-    (hInv : st.objects.invExt) (hD : st.currentDequeuedUnique)
+    (hInv : st.objects.invExt) (hRf : st.runQueueRefined) (hD : st.currentDequeuedUnique)
+    (hRings : waitRingsConsistent st)
     (h : replyRecvCompletesSignalArm ctx tid prevCaller label msg grant c st = .ok ((), st')) :
     readyKeptStage S st st' := by
   obtain ⟨st1, hR, hOr⟩ := replyRecvCompletesSignalArm_cases h
-  have hE := replyTransferOnCoreChecked_runQueueEntryStage hInv hD hR
-  have hK := replyTransferOnCoreChecked_readyKeptStage (S := S) hD hR
+  have hE := replyTransferOnCoreChecked_runQueueEntryStage hInv hRf hD hRings hR
+  have hK := replyTransferOnCoreChecked_readyKeptStage (S := S) hD hRings hR
   rcases hOr with rfl | ⟨st2, badge, _, _, hW, _, rfl⟩
   · exact hK
   · have hQ := notificationWaitOnCore_consumed_runQueueStage
@@ -2058,13 +2082,14 @@ theorem replyTransferOnCoreChecked_keeps_receiveCompletesSignal {ctx : LabelingC
     {tid prevCaller : SeLe4n.ThreadId} {mi : MessageInfo} {regs : Array SeLe4n.RegValue}
     {msg : IpcMessage} {grant : Bool} {c : CoreId} {st st1 : SystemState}
     (hInv : st.objects.invExt) (hRf : st.runQueueRefined) (hD : st.currentDequeuedUnique)
+    (hRings : waitRingsConsistent st)
     (hSig : receiveCompletesSignal ctx st tid = true) (hRdy : receiverIpcReady st tid = true)
     {keep : Bool}
     (hR : replyTransferOnCoreChecked ctx tid prevCaller mi regs msg grant c st keep = .ok ((), st1)) :
     receiveCompletesSignal ctx st1 tid = true ∧ receiverIpcReady st1 tid = true ∧
       receiverBoundNotification st1 tid = receiverBoundNotification st tid := by
   have K := notificationsAndBindingsKept.of_replyTransferOnCoreChecked hInv hR
-  have hKeep := replyTransferOnCoreChecked_readyKeptStage (S := fun _ => False) hD hR hInv hRf
+  have hKeep := replyTransferOnCoreChecked_readyKeptStage (S := fun _ => False) hD hRings hR hInv hRf
   obtain ⟨t, hT, hReady⟩ := (receiverIpcReady_iff st tid).mp hRdy
   have hTo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
   -- the replier's TCB survives with its bound-notification code
@@ -2179,7 +2204,7 @@ theorem replyRecvCompletesSignalArm_completes {ctx : LabelingContext}
     {tid prevCaller : SeLe4n.ThreadId} {label : Nat} {msg : IpcMessage} {grant : Bool}
     {c : CoreId} {st : SystemState}
     (hInv : st.objects.invExt) (hRf : st.runQueueRefined) (hD : st.currentDequeuedUnique)
-    (hRec : notificationBindingReciprocal st)
+    (hRings : waitRingsConsistent st) (hRec : notificationBindingReciprocal st)
     (hSig : receiveCompletesSignal ctx st tid = true) (hRdy : receiverIpcReady st tid = true) :
     replyRecvCompletesSignalArm ctx tid prevCaller label msg grant c st =
       match replyTransferOnCoreChecked ctx tid prevCaller (replyRecvReplyMessageInfo label msg)
@@ -2195,7 +2220,7 @@ theorem replyRecvCompletesSignalArm_completes {ctx : LabelingContext}
   | ok v =>
     obtain ⟨⟨⟩, st1⟩ := v
     obtain ⟨h1, h2, h3⟩ := replyTransferOnCoreChecked_keeps_receiveCompletesSignal
-      hInv hRf hD hSig hRdy hR
+      hInv hRf hD hRings hSig hRdy hR
     have hRec1 : notificationBindingReciprocal st1 :=
       .of_codes (notificationsAndBindingsKept.of_replyTransferOnCoreChecked hInv hR).2.1 hRec
     have hA := completeSignalAdmits_of_reciprocal hRec1 h1
@@ -2263,7 +2288,7 @@ theorem dispatchWithCapChecked_readyKeptStage (ctx : LabelingContext)
   case none.reply.replyCap rid =>
     repeat' split at h
     all_goals first | (cases h; done) | skip
-    exact replyTransferOnCoreChecked_readyKeptStage P.dequeued h
+    exact replyTransferOnCoreChecked_readyKeptStage P.dequeued P.rings h
   case none.cspaceMint.object cnodeId =>
     repeat' split at h
     all_goals first | (cases h; done) | skip
@@ -2339,7 +2364,7 @@ theorem dispatchWithCapChecked_readyKeptStage (ctx : LabelingContext)
     repeat' split at h
     -- WS-SX SX33: a refused reply runs the receive alone, as the skip does
     all_goals first | (cases h; done) | (exact receiveResolvedArm_readyKeptStage ctx decoded tid executingCore gate epId st st' P h) | skip
-    · exact replyRecvCompletesSignalArm_readyKeptStage P.objInv P.dequeued h
+    · exact replyRecvCompletesSignalArm_readyKeptStage P.objInv P.refined P.dequeued P.rings h
     rename_i summ stR hRR
     cases h
     replace hRR := (replyRecvTransferOnCore_ok hRR).2
@@ -2350,8 +2375,8 @@ theorem dispatchWithCapChecked_readyKeptStage (ctx : LabelingContext)
 
 /-- **The checked syscall dispatch keeps every ready thread other than the
 caller ready**: the yield moves no thread's IPC state, the capability
-resolution is a read, the routed arm keeps every thread but the caller ready,
-and the taint pass writes the taint table and the taint words alone. -/
+resolution is a read, and the routed arm keeps every thread but the caller
+ready. -/
 theorem dispatchSyscallChecked_readyKeptStage (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (st st' : SystemState)
@@ -2407,7 +2432,7 @@ theorem syscallEntryChecked_readyKeptStage {ctx : LabelingContext}
 /-- **The ABI dispatch keeps every ready thread other than the core's current
 thread ready**: the argument spill writes the caller's registers, then the
 checked entry, the capability-fault delivery suspending the caller, or a
-refusal record. -/
+refusal. -/
 theorem syscallDispatchFromAbi_readyKeptStage {ctx : LabelingContext} {e : CoreId}
     {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome}
@@ -2474,8 +2499,9 @@ theorem syscallDispatchFromAbi_readyKeptStage {ctx : LabelingContext} {e : CoreI
             decoded' tid e rid prev badge grant _ with h0 | ⟨st1, hR, h1⟩ | h2
         · rw [h0]; exact ⟨(SystemState.RunQueueStage.refl _).entry, .refl _⟩
         · rw [h1]
-          exact ⟨replyTransferOnCoreChecked_runQueueEntryStage E1.objInv E1.dequeued hR,
-            replyTransferOnCoreChecked_readyKeptStage E1.dequeued hR⟩
+          exact ⟨replyTransferOnCoreChecked_runQueueEntryStage E1.objInv E1.refined E1.dequeued
+              E1.rings hR,
+            replyTransferOnCoreChecked_readyKeptStage E1.dequeued E1.rings hR⟩
         · rw [h2]
           exact ⟨replyRecvTransferThenStoppedState_runQueueEntryStage E1.objInv E1.refined
               E1.dequeued E1.queueHeads hCur1 hNI,

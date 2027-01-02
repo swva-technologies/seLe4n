@@ -175,10 +175,11 @@ structure SyscallLockOperands where
   /-- **Cut C4**: the register payload a `.reply` carries, read by
   `decodeFaultReply` beside `replyMessageInfo`. -/
   replyRegisters : Option (Array SeLe4n.RegValue) := none
-  /-- The grant right of the reply capability a `.replyRecv` answers through
-  (seL4's `capReplyCanGrant`), which gates the reply leg's capability transfer;
-  the arm's scheduler footprint replays that transfer, because its receive leg
-  runs on the transfer's post-state. -/
+  /-- The grant right of the reply capability a `.reply` or `.replyRecv`
+  answers through (seL4's `capReplyCanGrant`), which gates the reply's
+  capability transfer; the arm's scheduler footprint replays that transfer,
+  because the reply's tail (and a `.replyRecv`'s receive leg) runs on the
+  transfer's post-state. -/
   replyGrant : Option Bool := none
   /-- Whether an answering `.replyRecv`'s receive capability is refused by the
   receive's flow gate on entry (seL4-MCS `handleRecv` after `handleInvocation`:

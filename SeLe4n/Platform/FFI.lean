@@ -96,7 +96,7 @@ each is typed `BaseIO`, so the compiler keeps its effects in program order.
   self-service, and the broadcast TLBI
 - **Inter-processor interrupts**, the timer tick and the per-core counters
 - **FP context**: capture, stage and load
-- **Memory**: the kernel heap's free bytes, RAM-map extension and
+- **Memory**: RAM-map extension and
   region-map reservation, and the remote-core stall check
 - **Halting every core**
 - **UART**: debug string output
@@ -817,6 +817,9 @@ noncomputable def updateKernelState (f : SystemState → SystemState) : BaseIO U
 name. -/
 def retypedObjectIdRefused : UInt64 := 0xFFFF_FFFF_FFFF_FFFF
 
+/-- The word `runningContextWord` answers for a core that runs no thread. -/
+def noRunningThreadWord : UInt64 := 0xFFFF_FFFF_FFFF_FFFE
+
 /-- **The object a window's carve put into the slot `offset` of its
 destination**, as a word: on core `core`, the destination its current thread
 names (`resolveRetypeSlotsK` at the untyped capability `untyped`, the root
@@ -902,6 +905,35 @@ readiness gate and inside the kernel-entry bracket
 @[export lean_object_kind]
 def objectKindExport (id : UInt32) : BaseIO UInt64 :=
   kernelStateRef.modifyGet fun st => (objectKindWord st id, st)
+
+/-- WS-SX SX61.1: **the thread running on core `c` and the scheduling context
+it holds**: the thread's id in the high half and its binding's context code
+(its own or one lent to it) in the low half, `0` there where the running thread
+holds none; `noRunningThreadWord` where the core runs no thread.  seL4-MCS never runs a thread without a scheduling context, and the
+heap exerciser reads this after every step to hold each of its threads to
+that.  A plain word: it builds nothing. -/
+def runningContextWord (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) : UInt64 :=
+  match st.scheduler.currentOnCore c with
+  | none => noRunningThreadWord
+  | some t =>
+    match st.getObject? t.toObjId with
+    | some (.tcb tcb) => (t.toObjId.word64 <<< 32) ||| tcb.scBindingScCode.toUInt64
+    | _ => retypedObjectIdRefused
+
+/-- WS-SX SX61.1: **the scheduling context of the thread running on a core, on
+the booted machine** (`runningContextWord`), or `retypedObjectIdRefused` for a
+core id past the last.  Read, never written; the HAL calls it behind the
+readiness gate and inside the kernel-entry bracket
+(`smp_exercisers::lean_running_context_word`, a `LEAN_READY_GATED_SEAMS` entry
+in `build.rs`). -/
+@[export lean_running_context]
+def runningContextExport (coreId : UInt64) : BaseIO UInt64 := do
+  if h : wordLtNat coreId SeLe4n.Kernel.Concurrency.numCores = true then
+    have hc := (wordLtNat_iff _ _).mp h
+    kernelStateRef.modifyGet fun st => (runningContextWord st ⟨wordToNatSmall coreId, by
+        rw [wordToNatSmall_eq (by have := SeLe4n.Kernel.Concurrency.numCores_lt_word32; omega)]
+        exact hc⟩, st)
+  else pure retypedObjectIdRefused
 
 /-- WS-SM SM5.I: read-modify-write of the kernel state, returning a
     by-product computed alongside the new state.  `f st = (a, st')` installs `st'`
@@ -3220,9 +3252,9 @@ as its words and the context read off the spilled registers
   unfold deliverSyscallCapFault deliverSyscallCapFaultImpl
   rw [faultDeliveredWords_eq]
 
-/-- A refusal on a syscall that returns its lookup failure (the recorded
-declassifying pair) produces no capability fault — one of the two discharges
-for every theorem below that is stated on the error-frame arm. -/
+/-- A refusal on a syscall with no capability-fault phase produces no capability
+fault — one of the two discharges for every theorem below that is stated on the
+error-frame arm. -/
 theorem syscallCapFaultAt_none_of_no_fault_phase (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout)
     (st s : SystemState) (tid : SeLe4n.ThreadId) (ke : KernelError) (tcb : TCB)
@@ -3266,7 +3298,7 @@ theorem operationReceivesOnCap_iff_receivePhase (sid : OperationId) :
 
 /-- **The operation the spilled frame selects, as the seam reads it** (WS-SX
 SX7.2): the seam takes seL4's syscall number, and the operation the
-refusal record and the return shape are keyed on is the one the selection
+return shape is keyed on is the one the selection
 answers for the caller's trapped registers on the spilled state
 (`selectedOperationCode`, the code the entry's own decode routes on);
 `OperationId.encodingBound`, which names no operation, for a caller with no
@@ -4601,18 +4633,6 @@ noncomputable def icMaintenanceBroadcast
 @[extern "ffi_entry_word_buffer"]
 opaque ffiEntryWordBuffer : BaseIO ByteArray
 
-/-- **The kernel heap's free bytes**: its free pages times the page size, read
-    under the heap's lock (`lean_heap::kernel_heap_free_bytes`), as a word, so
-    nothing is allocated.  The syscall entry reads it before its atomic step
-    and hands it to the state (`SystemState.withKernelHeapFreeBytes`), where a
-    retype reads it to refuse a carve the heap could not hold.  `0` when the
-    heap cannot be taken into service, which refuses every retype: a capacity
-    nothing can read is no capacity.
-
-    Rust: `ffi_kernel_heap_free_bytes` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_kernel_heap_free_bytes"]
-opaque ffiKernelHeapFreeBytes : BaseIO UInt64
-
 /-- **WS-BP BP7.8 (batched at the `v0.36.47` audit, into the entry-word buffer
     at WS-ZA ZA5.2): the `count` user words at `base`**, read into the
     executing core's entry-word buffer as pairs `index, index + 1, …` — a run
@@ -5260,7 +5280,7 @@ theorem syscallDispatchFromAbi_capFault_faulted
 /-- **WS-SX SX7.2 (an error only a `Call` receives)**: when the checked entry
 refuses a syscall other than `Call` and the refusal raises no fault, the seam
 answers `.resumes` — no error frame, no fifth payload word in the caller's IPC
-buffer — and commits the spilled state with only the refusal record, as seL4's
+buffer — and commits the spilled state, as seL4's
 `handleInvocation` does (`if (isCall) replyFromKernel_error`).  The caller's
 saved registers are those it trapped with (`syscallDispatchFromAbi_resumes_frame`),
 and `.resumes` stages nothing (`stageCallerReturn_resumes`). -/

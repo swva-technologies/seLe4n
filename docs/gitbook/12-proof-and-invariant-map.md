@@ -604,8 +604,8 @@ held them is deleted at `v0.37.198`, no kernel state holding one.
 
 ### 3.7 Architecture — `SeLe4n/Kernel/Architecture/`
 
-ARM64 page tables (`VSpace.lean`, `VSpaceInvariant.lean`) carry W^X exclusion
-(`wxExclusiveInvariant`), alignment and permission monotonicity. `Fault.lean`
+ARM64 page tables (`VSpace.lean`, `VSpaceInvariant.lean`) carry alignment and
+permission monotonicity; a user page may be writable and executable, as in seL4. `Fault.lean`
 carries the fault wire format with a round-trip theorem and a
 message-register-budget bound. `proofLayerInvariantBundle` composes the
 architecture layer with the scheduler bundle for the boot path.

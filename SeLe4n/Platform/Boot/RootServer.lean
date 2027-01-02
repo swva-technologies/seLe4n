@@ -71,10 +71,9 @@ def rootServerBufferPerms : PagePermissions :=
   { read := true, write := true, execute := false, user := true, cacheable := true }
 
 /-- The buffer frame: the reservation's first page, mapped once under epoch 1,
-    the counter's value (`tagFrameMapping` hands out the next epoch, 2).  WS-SX SX43 (D72): that mapping is writable, so the frame's
-    mode is write, as the map would have left it. -/
+    the counter's value (`tagFrameMapping` hands out the next epoch, 2). -/
 def rootServerFrame (r : RootServerReservation) : FrameObject :=
-  { base := r.pageAddr 0, mapEpoch := 1, writeMode := true }
+  { base := r.pageAddr 0, mapEpoch := 1 }
 
 /-- The level-`l` table: the reservation's page `l`, installed in address space
     `vsId` at the slot the walk to the buffer address takes.  WS-SX SX53.3 part
@@ -1616,7 +1615,7 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
         · rename_i h5; subst h5; rw [hC] at hf; cases hf
         split
         · rename_i h6; subst h6; rw [hT] at hf; cases hf
-        · exact hf), rfl, FrameObject.modeLe_refl _⟩)
+        · exact hf), rfl⟩)
   refine ⟨?_, ?_, rootServerObjects_tableRefsRecorded hT hC hV hI hO hMaps.2.2.1,
     rootServerObjects_clearTablesInvalid hT hC hV hI hO hMaps.2.2.2⟩
   · intro rid root v p perms ep hR hA hM hE
@@ -1652,7 +1651,7 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
       refine ⟨⟨t.cspaceRoot, r.cnodeSlot 0⟩, rootServerFrameCap r vs.asid, r.objId 0,
         rootServerFrame r, ?_,
         (by rw [rootServerFrameCap, show ((frameCapability (r.objId 0)).setMapped vs.asid r.bufferVAddr 1).target =
-          (frameCapability (r.objId 0)).target from rfl, frameCapability, Capability.of_target]), ?_, rfl, ?_,
+          (frameCapability (r.objId 0)).target from rfl, frameCapability, Capability.of_target]), ?_, rfl,
         by rw [rootServerVSpace_asid]; rfl⟩
       · have hne : ∀ i, i ≠ 0 → i < 2 ^ 64 → r.cnodeSlot 0 ≠ r.cnodeSlot i := fun i hi hw e => hi (by
           have := congrArg SeLe4n.Slot.word e
@@ -1669,7 +1668,6 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
           ite_eq_right (hne 3 (by decide) (by decide)),
           ite_eq_right (hne 2 (by decide) (by decide)), ite_eq_right (hne 1 (by decide) (by decide)), ite_eq_left rfl]
       · rw [hO]; exact rootServerObjects_frame _
-      · exact ⟨fun _ => ⟨rfl, rfl⟩, fun h => by cases h⟩
     split at hR
     · rename_i h5; cases hR
     split at hR
@@ -1679,7 +1677,7 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
       have hF : leafWordsFall ist.state (installRootServer config ist).state rid :=
         leafWordsFall_of_words fun i => .inl
           (rootServerObjects_entryWords_other hT hC hV hI hO hMaps.2.2.1 n4 (by decide) i)
-      exact hKept _ _ _ _ _ (hMaps.1 rid root v p perms ep hR hA (leafTranslationAt?_of_fall hF hM) (leafEntryLive_of_fall hF hE))
+      exact hKept _ _ _ _ (hMaps.1 rid root v p perms ep hR hA (leafTranslationAt?_of_fall hF hM) (leafEntryLive_of_fall hF hE))
   · intro tid t' s cap hT' hc
     rcases rootServerObjects_cases r t cn vs (fun k => ist.state.objects[k]?) tid with
       e | ⟨i, hi, e⟩ | e | e | e
@@ -1739,7 +1737,7 @@ theorem installRootServer_bootStartShape (config : PlatformConfig) (ist : Interm
   rcases installRootServer_installed config ist with e | ⟨r, t, cn, vs, hr, hT, hC, hV, hI, hO⟩
   · rw [e]; exact h
   obtain ⟨hShape, hFields, ⟨hAsid, -, hUnnamed⟩, hUnt,
-    ⟨rq, re, rp, hSch⟩, hRun, ⟨hNodup, hQ⟩, hBind, hMaps⟩ := h
+    ⟨rq, re, rp, hSch⟩, hRun, ⟨hNodup, hQ⟩, hBind, hMaps, hSCB⟩ := h
   obtain ⟨-, hS, -, -, -, -, -, hAl, hP, hCan, hNamed, -⟩ := rootServerInstallable_spec hI
   obtain ⟨-, hCT, hVT, hVC⟩ := rootServer_ids_ne hT hC hV hI
   have hFresh : ∀ i, i < rootServerPages → ist.state.objects[r.objId i]? = none :=
@@ -1754,7 +1752,8 @@ theorem installRootServer_bootStartShape (config : PlatformConfig) (ist : Interm
     ⟨rq, re, rp, hsch.trans hSch⟩,
     SystemState.runQueueRefined_of_frame (fun c tid => ?_)
       (congrArg SchedulerState.runQueue hsch) (congrArg SchedulerState.runQueueEnds hsch) hRun,
-    ⟨by rw [hsch]; exact hNodup, fun tid hm => ?_⟩, fun k => ?_, ⟨?_, ?_⟩⟩
+    ⟨by rw [hsch]; exact hNodup, fun tid hm => ?_⟩, fun k => ?_, ⟨?_, ?_⟩,
+    schedContextBindingConsistent_of_bindingKept (fun k hk => ?_) (fun k o hO' => ?_) hSCB⟩
   · exact installRootServer_objectShape hT hC hV hI hO hShape oid obj hObj
   · -- every registered ASID names a root with that ASID
     rw [installRootServer_asidLookup config ist] at hA
@@ -1816,6 +1815,23 @@ theorem installRootServer_bootStartShape (config : PlatformConfig) (ist : Interm
     · rw [hB] at hc ⊢; exact (hBind k).2 c hc
   · exact (installRootServer_liveMappingsRecorded hT hC hV hI hO hMaps).1
   · exact (installRootServer_liveMappingsRecorded hT hC hV hI hO hMaps).2
+  · rcases installRootServer_objects_cases config ist k with e | ⟨r', -, h⟩
+    · rw [e]; exact hk
+    · rcases h with ⟨-, h1 | ⟨_, _, h1⟩⟩ | ⟨_, -, h1⟩ | ⟨_, _, -, h1⟩ | ⟨_, -, -, h1⟩ <;>
+        (rw [h1]; simp)
+  · rcases installRootServer_objects_cases config ist k with e | ⟨r', -, h⟩
+    · exact .inl (e ▸ hO')
+    · rcases h with ⟨h0, h1 | ⟨_, _, h1⟩⟩ | ⟨_, h0, h1⟩ | ⟨_, _, h0, h1⟩ | ⟨t', -, h0, h1⟩ <;>
+        rw [h1] at hO' <;> cases hO'
+      · exact .inr (.inr ⟨fun _ e => (by cases e), fun _ e => (by cases e),
+          fun o₀ h₀ => (by rw [h0] at h₀; cases h₀)⟩)
+      · exact .inr (.inr ⟨fun _ e => (by cases e), fun _ e => (by cases e),
+          fun o₀ h₀ => (by rw [h0] at h₀; cases h₀)⟩)
+      · exact .inr (.inr ⟨fun _ e => (by cases e), fun _ e => (by cases e),
+          fun o₀ h₀ => (by rw [h0] at h₀; cases h₀; exact ⟨fun _ e => (by cases e), fun _ e => by cases e⟩)⟩)
+      · exact .inr (.inr ⟨fun _ e => (by cases e), fun _ e => (by cases e),
+          fun o₀ h₀ => (by rw [h0] at h₀; cases h₀; exact ⟨fun _ e => (by cases e), fun _ e => by cases e⟩)⟩)
+      · exact .inr (.inl ⟨t', _, h0, rfl, rfl⟩)
 
 -- ============================================================================
 -- §6  What the stage leaves the linking

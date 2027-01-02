@@ -49,11 +49,11 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.31` (`lakefile.toml`) |
+| **Package version** | `0.38.37` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
-| **Production LoC** | 722,275 across 893 Lean files |
-| **Test LoC** | 86,173 across 69 Lean test suites |
-| **Proved declarations** | 29,097 theorem/lemma declarations (zero sorry/axiom) |
+| **Production LoC** | 694,041 across 888 Lean files |
+| **Test LoC** | 79,232 across 69 Lean test suites |
+| **Proved declarations** | 27,948 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
 | **Active workstream** | **WS-BP (the bare-metal boot path)** — SM10.1's content, unblocked at v0.35.203; **BP0 (cross-implementation agreement) landed at v0.36.2** (§6.2.2), and **BP1 (aarch64 Lean object code) at v0.36.2** (§6.2.3), **BP2.1 (the Lean heap)** at v0.36.2 (§6.2.4), **BP2.2 (the kernel's Lean runtime, in Rust)** at v0.36.2 (§6.2.5), **BP2.3/BP2.4 (the library initializer, failing closed)** at v0.36.2 (§6.2.6), **BP2.6 (the boot map built from constants)** at v0.36.2 (§6.2.7), and **BP3 (the RPi5 deployment, which boots, and the proof-layer bundle of the state it installs)** at v0.36.2 (§6.2.8, §8.14.2), and **BP4.1/BP4.2 (the `lean_kernel_main` entry, and the install ordered before the secondaries by a type)** at v0.36.2 (§6.2.9), and **BP4.3/BP4.4 (the firmware's device tree reaching Lean, and the entry booting the deployment on the variant it describes)** at v0.36.2 (§6.2.10), and **BP4.5 (the image's loaded bytes cleaned to the Point of Unification before any thread can fetch)** at v0.36.2 (§6.2.11), and **BP4.6 (the verified board's RAM outside the kernel's extent mapped, and the boot map sealed before any secondary is released)** and **BP4.7 (that RAM handed to the root task as untypeds)** at v0.36.2 (§6.2.12), and **BP5.1 (the kernel image, a bare-metal binary entered at `_start` under `link.ld`)** and **BP5.2 (the Lean kernel linked into it, under `--gc-sections` from the archive lane's roots)** and **BP5.3 (the firmware's boot files, `kernel8.img` and `config.txt`, cut from that image and checked against it)** and **BP5.4 (its size and section map published with every CI run)** at v0.36.2 (§6.2.13), and **BP5.5 (the firmware's EL2 entry dropped to EL1, with the PSCI conduit following the entry level)** at v0.36.2 (§6.2.15), and **BP6 (every PE marks itself ready after its own per-PE runtime handshake and before it unmasks IRQs, and the boot halts unless every declared PE serves the kernel)** at v0.36.2 (§6.2.16), and **BP7.10 (the first gigabyte's RAM read off the firmware's account, and the constant boot map shrunk to the kernel's reserved extent)** at v0.36.3 (§6.2.17), and **BP7.1 slices 1–3 (frame capabilities, the untyped carve that mints them, and the untyped reset that returns their memory)** at v0.36.4, v0.36.5 and v0.36.6, slice 4a (child untypeds and subtree resets) at v0.36.8, the in-place VSpace-root refusal at v0.36.9, and slice 4b's VSpace-root carve at v0.36.10, `.tcbSetSpace` (a thread runs in a carved address space) at v0.36.11, intermediate page tables at v0.36.12, and every configured address space owning a table page at v0.36.13, which completes BP7.1 (§8.10.2a); BP7.2's user window and 16-bit hardware ASIDs at v0.36.14 and its physical-write ledger and translation install at v0.36.15; BP7.3–BP7.9 at v0.36.16–v0.36.22 (the whole trap frame saved, per-core restore staging, unblock-frame delivery, the live context restore, the delivered signal badge, overflow message registers, lazily switched FP/SIMD state); and BP7.11 (the boot starts both initial threads, one per domain) at v0.36.23, which completes BP7; BP8.1's first slice (the image built for QEMU's `virt` — its device map from `src/board.rs`, its link script derived from `link.ld`, an arm64 Image header on `_start` — booted there at EL1 and at EL2 by `scripts/test_qemu.sh`) at v0.36.24, and its second (the Lean `virt` binding `SeLe4n/Platform/QemuVirt/` — its board check the RPi5 bridge's own coverage predicates, the RPi5 deployment's layout on it with every boot gate decided, and its own boot entry `lean_kernel_main_qemu_virt`, held by the boot-entry contract's table to its own approved call) at v0.36.25, and its third (the Lean-linked image booted by `scripts/test_qemu.sh --lean-kernel` on four PEs at EL1 and EL2 to every core's first idle dispatch, on every PR — §6.2.18) at v0.36.26, completing BP8.1, and BP8.2 (the four-PE bring-up gate, executed on every PR — §6.2.18) at v0.36.27. **WS-RR (SMP release readiness)** is complete (v0.34.26 → v0.35.203, RR0–RR8). SM10 (release closure → v1.0.0) follows WS-BP. See [`REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
@@ -447,10 +447,12 @@ no size.
     executable;
   - every other page is writable and never executable.
 
-  The map this replaced used one writable, PXN-clear descriptor for all RAM
-  while `SCTLR_EL1.WXN` is set, and WXN makes a writable page execute-never.
-  So the kernel's first instruction fetch after enabling translation would
-  have faulted; no image had yet run far enough to show it.
+  These descriptors are what keeps the kernel's pages W^X
+  (`BootTranslation.bootTableWord_safe`: every boot table word is a table
+  descriptor or a leaf EL0 never executes that is read-only or EL1
+  execute-never).  `SCTLR_EL1.WXN` is clear, as seL4 leaves it: a set WXN makes every writable page
+  execute-never, a user page included, and seL4 maps a writable and
+  executable user page as asked.
 - **The section boundaries are the linker's.**  They are assigned inside the
   sections they bound.  `link.ld` asserts that they are page aligned and that
   the read-only data begins where the text ends, so no orphan section can be
@@ -1760,7 +1762,7 @@ internal; nothing a thread writes names one.
   guest's label, and one that only writes a guest's registers or capabilities
   needs a label that flows to the guest's. Left to D81, by name (each writes
   its target on the capability alone and answers its caller one bit or more of
-  the target's state per call, until `pasRefined`): the CNode Delete, Revoke and MintReplyCap; Untyped Retype (CC-9 is its registered heap bit); the VSpace Map and Unmap and the eight cache operations; the scheduling context's Configure, Unbind and UnbindObject; the IRQ handler's Ack, SetNotification and Clear, the IRQ control's Get; the ASID control's MakePool; the TCB's UnbindNotification, Suspend, Resume, SetPriority, SetMCPriority, SetIPCBuffer, SetAffinity, SetSpace and SetTimeoutEndpoint; every capability lookup through another label's CNode (its guard and bits-left fault); the scheduling effect of Resume and of WriteRegisters' and CopyRegisters' resume flag, which may take the caller's core; and the write to the source slot that CNode Copy, Mint and Move make only on success (the derivation link, an untyped source set full, the emptied source).
+  the target's state per call, until `pasRefined`): the CNode Delete, Revoke and MintReplyCap; Untyped Retype (its heap-admission bit, CC-9, retired at `v0.38.32`: a retype reads only its untyped's memory and the id range its untyped lies in, which carries one label); the VSpace Map and Unmap and the eight cache operations; the scheduling context's Configure, Unbind and UnbindObject; the IRQ handler's Ack, SetNotification and Clear, the IRQ control's Get; the ASID control's MakePool; the TCB's UnbindNotification, Suspend, Resume, SetPriority, SetMCPriority, SetIPCBuffer, SetAffinity, SetSpace and SetTimeoutEndpoint; every capability lookup through another label's CNode (its guard and bits-left fault); the scheduling effect of Resume and of WriteRegisters' and CopyRegisters' resume flag, which may take the caller's core; and the write to the source slot that CNode Copy, Mint and Move make only on success (the derivation link, an untyped source set full, the emptied source).
   What the non-interference theorems observe includes register state since
   `v0.38.30`: `projectKernelObject` shows a visible thread's saved registers,
   FP context and pending message, and `projectResident` each core's resident
@@ -4403,8 +4405,9 @@ provides a formal model of the 4-level translation table structure:
   pointer), Page (L3 leaf entry)
 - **Attributes**: `PageAttributes` captures access permissions (RW/RO/None,
   user/kernel), shareability (Non/Inner/Outer), and the access flag
-- **W^X enforcement**: `hwDescriptor_wxCompliant_bridge` bridges hardware
-  descriptor AP/UXN/PXN bits to the abstract VSpace W^X invariant
+- **W^X bridge**: `hwDescriptor_wxCompliant_bridge` bridges hardware
+  descriptor AP/UXN/PXN bits to `PagePermissions.wxCompliant`, which the
+  kernel's own boot mappings hold (user mappings need not, as in seL4)
 - **Walk**: `pageTableWalk` uses structural recursion (no fuel) with
   `pageTableWalk_fault_on_non_table_l0` (L0 fault condition) and
   `pageTableWalkPerms_wx_bridge` (W^X compliance transfer) proofs
@@ -4502,7 +4505,21 @@ Hardware-mode kernel state lives in two `IO.Ref` cells:
   idle slots are reserved by `PlatformConfig.wellFormed`
   (`idleSlotsReserved`), so a successful checked boot has them empty
   (`bootFromPlatformChecked_ok_idleSlotsFreshAt`) and the idle fold
-  overwrites no config object.  The per-core store the boot folds
+  overwrites no config object.  **WS-SX SX60.2**: as seL4-MCS's
+  `create_idle_thread` configures `ksIdleThreadSC`, each core's idle
+  thread runs on its own scheduling context: the store puts core `c`'s
+  idle context (`idleContextOf c`, round robin with the boot time slice
+  as budget and period, released at 0) at `idleSchedContextId c`, just
+  past the idle threads' ids inside the same reserved window
+  (`isIdleObjId` spans `2 * numCores` ids, so no capability names it and
+  no configuration places an object there,
+  `bootFromPlatformChecked_ok_idleContextSlotsFreshAt`), and binds the
+  idle TCB to it; the idle pairs name each other
+  (`schedContextBindingConsistent` in `bootStartShape`).  The tick never
+  charges a thread on its core's idle context
+  (`timerTickChargeCurrentOnCore_idle`, seL4's `chargeBudget` leaving
+  `ksIdleSC` alone), so the idle context never changes, and no thread
+  runs without a scheduling context.  The per-core store the boot folds
   **is** the kernel model's `storeIdleThreadOnCore` applied to the
   intermediate state's `state` (`Platform.Boot.storeIdleThread_state`,
   by `rfl`), with the four `IntermediateState` witnesses the
@@ -5583,14 +5600,13 @@ hardware target, the expected maximum object count is `maxObjects = 65536`.
   `objectsCapacity`).  Corollary
   `proofLayerInvariantBundle.objects_insert_eq_insertNoResize`.  Since
   v0.37.207 a carve is admitted only for a child id the table holds a slot for
-  (`ObjectStore.fits`, part of `CarveRequest.heapAdmitted`), so its store is
-  the in-place write (`storedState_eq_room`) and the heap model carries no
-  growth term.  Since v0.38.13 the compiled check, the window's and the carve's
-  index arithmetic run on 64-bit words: `MachineState.kernelHeapFreeBytes` is
-  a `UInt64`, the specification compares its `.toNat`, and the compiled forms
-  (`heapAdmittedW` over `windowHeapFitsW`, `CarveRequest.objectW` over the
-  `untypedNext*W` builders) are joined to it by `CarveRequest.windowHeapFitsW_eq`
-  and `CarveRequest.objectW_eq`, with no premise.
+  (`ObjectStore.fits`, the first conjunct of `untypedRetypeAdmittedAt`), so its
+  store is the in-place write (`storedState_eq_room`).  Since v0.38.13 the
+  window's and the carve's index arithmetic run on 64-bit words, joined to the
+  specification by `CarveRequest.objectW_eq` with no premise.  Since `v0.38.32`
+  the slot is the only capacity a carve asks beyond its untyped's region: the
+  kernel heap's capacity check, its free-bytes field and its entry read retired
+  with WS-UC UC11.
   The ASID pool table is a fixed-size vector, so it never resizes (since
   v0.37.108, when it replaced the ASID Robin Hood table).  Only the boot's
   own state holds a boot-sized table: the boot starts from
@@ -5811,9 +5827,14 @@ queue at the tick, where seL4 places it at the handler's reply: no program can
 tell the two apart, because the context runs nothing while its thread waits on
 the handler, release processing wakes only runnable threads, and the reply runs
 the thread at once when its refill is ready; the one trace is a timer
-interrupt at the refill time.  A reply to a thread whose refill is not ready
-waits for the refill rather than raising a second timeout fault until SX69.2
-adds `doReplyTransfer`'s re-fault branch.  The timer entry's write ledger is
+interrupt at the refill time.  A Reply to a thread whose refill is not ready
+raises a second timeout fault from inside the reply when the thread has an
+admitted timeout handler and the answered fault was not a timeout
+(`doReplyTransfer`'s re-fault branch, `replyTimeoutTail`); whenever it fires
+the context is on a release queue (`replyTimeoutOutcome_refaults_releaseQueued`).
+A ReplyRecv answer to such a thread waits for the refill instead until SX69.3
+puts the same tail on the reply-receive arms: the thread is not run before the
+refill and runs when it lands.  The timer entry's write ledger is
 bounded by one fault delivery (`maxExtraCaps + maxOverflowSlots`).
 
 What keeps a timeout from carrying information across labels is the gate every
@@ -6908,16 +6929,13 @@ past the CNode is `RangeError(0, slots − 1)`, a count of 0 or past the limit
 `RangeError(1, 26)`, a window past the CNode's end `RangeError(1, slots −
 offset)`), every slot empty (`DeleteFirst`), the reset, the region for all
 `n` objects and the device rule; then the model's checks of all `n` ids, the
-store's capacity for `n` more objects and the kernel heap for `n` objects with the tables'
-growth (`windowHeapBytes`).  The heap's refusal, like the region's, carries the
+store's capacity for `n` more objects.  The region's refusal carries the
 untyped's own bytes left (`untypedMemoryLeft`, seL4's `memoryLeft`), and so
-does a single carve's, which also asks the heap after every other check
-(`untypedRetypeRefusalWith`); no refusal carries the heap's free bytes, which
-every security label shares and the projection omits.  Every refusal reads the
-heap only through its admission bit (`untypedRetypeRefusalWith_heapFree`,
-`untypedRetypeWindowRefusalWith_heapFree`); that one bit is the accepted covert
-channel CC-9 (`acceptedCovertChannel_heapAdmission`) and registered debt until
-WS-UC UC11 retires the heap check (`v0.37.115`).  Only then do the carves run
+does a single carve's refusal for a child id with no slot of the object store,
+asked after every other check (`untypedRetypeRefusalWith`).  No check reads
+the kernel heap: from `v0.37.115` to `v0.38.32` one did, and its admission bit was
+the accepted covert channel CC-9; WS-UC UC11 retired both, since every carve's
+cells lie in its untyped's range.  Only then do the carves run
 (`untypedRetypeWindowWrites`).  On tables that hold `invExt`, an admitted
 window runs every carve (`untypedRetypeWindow_admitsEveryCarve`,
 `Lifecycle/Operations/RetypeWindowAdmission.lean`): no refusal follows a
@@ -6932,7 +6950,7 @@ All production VSpace operations must use TLB-flushing variants to ensure
 hardware TLB consistency:
 
 - **`vspaceMapPageCheckedWithFlush`**: Production path for mapping pages.
-  Performs W^X checks, bounds validation, and targeted per-(ASID,VAddr) TLB
+  Performs bounds validation and a targeted per-(ASID,VAddr) TLB
   flush after insertion (AJ4-B). Only the modified TLB entry is invalidated;
   other cached translations are preserved for performance.
 - **`vspaceUnmapPageWithFlush`**: Production path for unmapping pages.
@@ -7352,7 +7370,14 @@ Every kernel object has a decidable well-formedness predicate:
     (`refill_budget_check`), `scheduleUsed` merging into the tail refill at
     capacity, so no budget is dropped (`schedule_used`), and
     `refillUnblockCheck` / `releaseReadyHead` (`refill_unblock_check`).  A
-    configure is head-only: `refillUpdate` for a context in use (configured
+    round-robin context (budget equal to period, seL4's `isRoundRobin`, period
+    0) is charged by seL4's round-robin branch instead (`roundRobinCharge`,
+    through `chargeRefills`): a partial charge moves the time from the head to
+    a tail refill at the head's release time (`commitTime`), and the charge
+    that uses the head up folds the tail back (`chargeBudget`), so the thread
+    is appended to its run queue with its whole budget and never postponed;
+    `refill_unblock_check` leaves it alone and its timeslice end raises no
+    timeout fault (`endTimeslice`).  A configure is head-only: `refillUpdate` for a context in use (configured
     before, its bound thread runnable, not round robin) and `refillNew` for any
     other (`refill_update` / `refill_new`, `configureKeepsHead`,
     `configuredSchedContext`), so the budget is held once.  A configure tests
@@ -8517,39 +8542,20 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   delivered message register) through its cacheable identity map, so an
   uncached user alias of the same page is a mismatched-attribute alias (ARM ARM
   B2.8) that could observe the page's previous contents after the scrub.
-- **Per-frame W^X, sticky (WS-SX SX43, D72, v0.37.73)**: a frame carries a
-  mode, two flags (`FrameObject.writeMode`, `FrameObject.executeMode`):
-  unset, write or execute.  The first mapping that grants write or execute
-  sets its flag (`FrameObject.withMappingMode`, in
-  the same frame write that advances the frame's mapping epoch,
-  `tagFrameMapping`), and nothing clears it while the frame exists: a retype
-  makes a frame unset, and no unmap, table unmap, teardown or delete writes
-  a frame.  Page_Map refuses a mapping granting the right the mode excludes
-  (`FrameObject.modeConflicts`, the last check of `frameMappingAdmissible`, so read
-  before any write on the fresh map and on the remap) with seL4's rights
-  refusal for an invocation, `seL4_InvalidCapability` on the invoked frame
-  capability (`.invalidCapability 0`; `decodeInvocation`, `objecttype.c`).
-  The compiled fresh-map arm answers the frame's refusals on the call's own
-  state (`vspaceMapOrRemapFromFrameCap_of_frameRefused`), as the remap arm
-  answers its own, so the refusal holds no state and allocates nothing.
-  So a frame mapped writable, unmapped and mapped executable is refused until
-  it is retyped — seLe4n hardening beyond seL4's ABI, which masks rights and
-  refuses nothing here.  The frame lock was already a write member of
-  `lockSet_vspaceMap`, so the footprint is unchanged: at most six members (`lockSet_vspaceMap_size_le`).  The invariant is
-  carried in the proof-layer bundle's 18th component: every live mapping is
-  recorded on a capability to a frame whose mode admits the mapping's rights
-  (`SystemState.mappingRecordedAt`, `FrameObject.modeAdmits`), so it is preserved by
-  every step that keeps `liveMappingsRecorded` (Page_Map, Page_Unmap,
-  PageTable_Unmap, every teardown, retype and reset).  From it: no mode admits
-  both a writable and an executable mapping
-  (`FrameObject.modeAdmits_not_execute_of_write`); a writable and an executable
-  mapping of one page, in one address space or two, are recorded on two
-  different frames (`liveMappingsRecorded.writable_executable_distinctFrames`);
-  and on a state whose frames own distinct pages
-  (`SystemState.framesOwnDistinctPages`, a premise, not yet a bundle
-  invariant) no page is mapped writable and executable at once
-  (`liveMappingsRecorded.pageWxExclusive`).  Per-mapping W^X
-  (`wxExclusiveInvariant`) stays.
+- **User pages are mapped as seL4 maps them (page lock removed, v0.38.35)**:
+  Page_Map masks the requested rights and attributes by the frame
+  capability's (`maskVMRights`, `makeUserPagePTE`'s `cap_read`) and refuses no
+  writable and executable request.  The per-frame sticky write-or-execute mode
+  of WS-SX SX43 (D72, v0.37.73), the per-mapping refusal of WS-H11 and the
+  bundle clause `wxExclusiveInvariant` are gone, and with them the claims
+  `writable_executable_distinctFrames` and `pageWxExclusive`: they read one
+  frame's history across labels, and seL4 has neither.  Keeping a user page
+  from being writable and executable at once is user space's policy (in Odo,
+  the monitor's), and a loader that writes code calls
+  `seL4_ARM_Page_Unify_Instruction` before running it.  A mapping record names
+  the frame and its base (`SystemState.mappingRecordedAt`), and every step
+  that keeps `liveMappingsRecorded` keeps it.  The kernel's own mappings stay
+  write-or-execute exclusive at boot (W^X at EL1, above).
 - **Composition**: `vspaceMapFromFrameCap` is the arm past its address-space
   check; `dispatchWithCapChecked_vspaceMap_requires_frame_cap` and
   `dispatchWithCapChecked_vspaceMap_maps_frame_base` state the two claims.
@@ -9928,7 +9934,7 @@ seLe4n extension: it sits after the type and before the length.
 | `reply` | no MCS counterpart (MCS replies through the reply object) | lookup, type, right (extension) | `.illegalAuthority` |
 | `cspaceMint`, `cspaceCopy`, `cspaceMove`, `cspaceDelete`, `cspaceRevoke`, `mintReplyCap` | `decodeCNodeInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
 | `untypedRetype` | `decodeUntypedInvocation` | lookup, type, length (no right, as seL4; `untypedRetypeAuthority` asks only that the capability name the untyped) | none |
-| `vspaceMap`, `vspaceUnmap` | `decodeARMFrameInvocation` | lookup, type, length (no right, as seL4); Page_Map masks the requested rights and attributes by the frame capability's (`maskedPageMapRights`, `maskedPageMapAttr`: seL4's `maskVMRights` and `makeUserPagePTE`'s `cap_read`) before this kernel's W^X check | none |
+| `vspaceMap`, `vspaceUnmap` | `decodeARMFrameInvocation` | lookup, type, length (no right, as seL4); Page_Map masks the requested rights and attributes by the frame capability's (`maskedPageMapRights`, `maskedPageMapAttr`: seL4's `maskVMRights` and `makeUserPagePTE`'s `cap_read`), and admits a writable and executable request as seL4 does | none |
 | the four VSpace root flushes | `decodeARMVSpaceRootInvocation` | lookup, type, length (no right, as seL4) | none |
 | the four frame flushes, `pageGetAddress` | `decodeARMFrameInvocation` | lookup, type, length for a flush (no right, as seL4) | none |
 | `pageTableMap`, `pageTableUnmap` | `decodeARMPageTableInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
@@ -10545,7 +10551,9 @@ budget management operations with machine-checked invariants:
 
 - **The charge**: `refillBudgetCheck` (seL4-MCS's `refill_budget_check`) takes a
   thread's usage off its context's refills and schedules the used part one
-  period on; `chargeBudget` is the form the timer tick and the yield run.
+  period on; a round-robin context's charge moves the time to its tail and
+  folds it back at the timeslice's end (`roundRobinCharge`, `chargeRefills`);
+  `chargeBudget` is the form the timer tick and the yield run.
 - **The release**: `releaseReadyHead` merges the refills whose time has come
   into the head, and `refillUnblockCheck` is seL4-MCS's `refill_unblock_check`.
 - **The configure**: `refillNew` and `refillUpdate` (seL4-MCS's `refill_new` and
@@ -13381,12 +13389,12 @@ contention), which is what leaves the lock-contention channel CC-5 a
 hardware *timing* channel and nothing more.
 
 **The accepted covert channels are data.**  `acceptedCovertChannelsPerCore`
-lists CC-1 … CC-7 and CC-9 (CC-8, the declassification log, is removed with
-it) as `CovertChannel` records carrying the plan's channel
+lists CC-1 … CC-7 as `CovertChannel` records carrying the plan's channel
 number, the WS-W mitigation note, the severity, whether the channel is
-*model-visible* (carried by the model: `ObservableState`, or for CC-9's retype heap admission the caller's own syscall
-outcome) and whether SMP gives it one instance per core — four model-visible,
-four hardware-only, five per-core,
+*model-visible* (carried by `ObservableState`) and whether SMP gives it one
+instance per core — three model-visible, four hardware-only, five per-core
+(CC-8, the declassification log's occupancy, retired at `v0.38.37` with the log;
+CC-9, the retype's heap admission, at `v0.38.32`),
 each split checked rather than asserted, and each entry paired with the
 theorem that fixes its status.  `enforcementBoundaryPerCore` was, at this round, the canonical
 38-entry boundary plus the one operation SMP adds — the 2PL bracket,

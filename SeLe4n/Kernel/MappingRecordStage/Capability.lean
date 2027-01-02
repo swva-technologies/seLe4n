@@ -246,21 +246,19 @@ theorem vspaceMapPage_preserves_bookkeepingAgrees {asid : SeLe4n.ASID} {vaddr : 
     simp only at h
     split at h
     · cases h
-    · split at h
-      · cases h
-      · cases hMp : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr paddr
-            perms with
-        | none => rw [hMp] at h; cases h
-        | some root' =>
-          rw [hMp] at h
-          simp only at h
-          obtain ⟨s1, hS, hWE⟩ := Architecture.storeThenWriteEntry_ok h
-          have hB1 := storeObject_preserves_bookkeepingAgrees_of_some
-            (st := Architecture.recordPhysicalWrites st _) (hB.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩) hObjInv hS
-            (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hRes).2.1
-          exact writeSlotEntry_preserves_bookkeepingAgrees
-            (storeObject_preserves_objects_invExt (Architecture.recordPhysicalWrites st _) _ _ _
-              hObjInv hS) hB1 hWE
+    · cases hMp : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr paddr
+          perms with
+      | none => rw [hMp] at h; cases h
+      | some root' =>
+        rw [hMp] at h
+        simp only at h
+        obtain ⟨s1, hS, hWE⟩ := Architecture.storeThenWriteEntry_ok h
+        have hB1 := storeObject_preserves_bookkeepingAgrees_of_some
+          (st := Architecture.recordPhysicalWrites st _) (hB.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩) hObjInv hS
+          (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hRes).2.1
+        exact writeSlotEntry_preserves_bookkeepingAgrees
+          (storeObject_preserves_objects_invExt (Architecture.recordPhysicalWrites st _) _ _ _
+            hObjInv hS) hB1 hWE
 
 /-- **The map keeps the agreement**: the root's store, the frame's and the
 root's epoch stores, and the record on the capability are each a store, and
