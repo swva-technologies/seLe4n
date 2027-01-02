@@ -884,7 +884,7 @@ run_check "INVARIANT" rg -n '^theorem receiveFaultNoLinkTake_delivered_ok($|[ ({
 run_check "INVARIANT" rg -n '^theorem receiveCallNoLinkTakeCapsTransfer_delivered($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 run_check "INVARIANT" rg -n '^theorem receiveCallNoLinkTakeCapsTransferLong_delivered($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 run_check "INVARIANT" bash -lc 'rg -U -n "def endpointCallOnCore[^\n]*(\n([ \t][^\n]*)?)*storeTcbReceiveComplete st. receiver(\n([ \t][^\n]*)?)*match lookupTcb st caller with\n *\| none => \(st, \.error \.objectNotFound\)" SeLe4n/Kernel/IPC/CrossCore/EndpointCall.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReplyLongArmOnR[^\n]*(\n([ \t][^\n]*)?)*\.ok \(\(\), performReplyPopCapsLongOfReplier " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReplyLongArmOnR[^\n]*(\n([ \t][^\n]*)?)*\.ok \(\(\), replyTimeoutTailAfter ctx executingCore c \(!ct\.lendsOnTake\)\n[ \t]*\(performReplyPopCapsLongOfReplier " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
 run_check "INVARIANT" rg -n '^theorem replyTransferChecked_popCapsWritten($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyCapsReturnDelivered.lean
 run_check "INVARIANT" rg -n '^theorem replyTransferChecked_popCapsWrittenLong($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/LongReplyPopDelivered.lean
 run_check "INVARIANT" rg -n '^theorem capTransferInert_receiveCapRequest_of_W($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/InertCapTransferInPlace.lean

@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Kernel.KernelRecords.IpcCall
+import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.ReplyTimeoutTail
 
 /-!
 # The reply keeps the records
@@ -202,6 +203,17 @@ theorem applyReplyDonationOnCore {st st' : SystemState} {rid : SeLe4n.ReplyId}
           exact SchedContextOps.settleReturnedContext_objects_invExt _ _ _ F1.invExt
       · exact keepDonatedSchedContextResolved hInv h
     · cases h
+
+/-- A scheduling context rewritten in place. -/
+theorem updateSchedContext (st : SystemState) (scId : SeLe4n.SchedContextId)
+    (f : SchedContext → SchedContext) (hInv : st.objects.invExt) :
+    RecordsFrame st (st.updateSchedContext scId f) := by
+  unfold SystemState.updateSchedContext
+  split
+  · rename_i sc h _
+    have hRaw := (SystemState.getSchedContext?_eq_some_iff st scId sc).mp h
+    exact rewriteObject _ hInv (by rw [hRaw]; rfl)
+  · exact refl hInv
 
 end RecordsFrame
 
@@ -402,6 +414,23 @@ theorem endpointReplyCrossCoreDispatchChecked {ctx : LabelingContext}
 
 end ReplyLegStep
 
+/-- The queue heads read endpoints and threads alone, which a write to
+scheduling contexts keeps. -/
+theorem queueHeadBlockedConsistent_of_agreeOffSchedContexts {st st' : SystemState}
+    (h : queueHeadBlockedConsistent st) (hA : objectsAgreeOffSchedContexts st' st) :
+    queueHeadBlockedConsistent st' := fun epId ep hd tcb hE hT =>
+  h epId ep hd tcb ((hA _ _ (fun _ e => KernelObject.noConfusion e)).mp hE)
+    ((hA _ _ (fun _ e => KernelObject.noConfusion e)).mp hT)
+
+/-- The queue heads read endpoints and threads' IPC states, which a write to run
+links keeps. -/
+theorem queueHeadBlockedConsistent_of_agreeOffRunLinks {st st' : SystemState}
+    (h : queueHeadBlockedConsistent st) (hA : st'.objectsAgreeOffRunLinks st) :
+    queueHeadBlockedConsistent st' := fun epId ep hd tcb hE hT => by
+  obtain ⟨t0, hT0, e⟩ := hA.get_tcb' hT
+  rw [TCB.proj_eq_of_withoutRunLinks_eq (·.ipcState) e]
+  exact h epId ep hd t0 (hA.get_of_not_tcb' (fun _ e => KernelObject.noConfusion e) hE) hT0
+
 namespace RecordsStep
 
 /-- The decoded outcome applied: a restart or an abandon, each clearing the
@@ -454,15 +483,15 @@ theorem faultReplyOnCore {replier faulted : SeLe4n.ThreadId} {mi : MessageInfo}
         obtain ⟨S, hN⟩ := faultReplyApplyOnCore st1 faulted _ A.1.invExt
         exact (A.1.trans (.of_step S)).close hN
 
-/-- **The reply transfer keeps the records**: a faulted caller through the fault
+/-- **The reply delivery keeps the records**: a faulted caller through the fault
 reply, any other through the checked reply leg from a state where it carries no
 fault record. -/
-theorem replyTransferOnCoreChecked {ctx : LabelingContext} {replier callerTid : SeLe4n.ThreadId}
+theorem replyDeliverOnCoreChecked {ctx : LabelingContext} {replier callerTid : SeLe4n.ThreadId}
     {mi : MessageInfo} {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool}
     {c : CoreId} {st st' : SystemState} {keep : Bool} (hInv : st.objects.invExt)
-    (h : _root_.SeLe4n.Kernel.replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c
+    (h : _root_.SeLe4n.Kernel.replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c
       st keep = .ok ((), st')) : RecordsStep st st' := by
-  unfold _root_.SeLe4n.Kernel.replyTransferOnCoreChecked at h
+  unfold _root_.SeLe4n.Kernel.replyDeliverOnCoreChecked at h
   split at h
   · have S := faultReplyOnCore (replier := replier) (faulted := callerTid) (mi := mi)
       (regs := regs) (c := c) hInv keep

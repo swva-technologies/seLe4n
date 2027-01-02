@@ -1396,8 +1396,10 @@ noncomputable def schedLockSet_replyRecvArmOnCore (endpointId : SeLe4n.ObjId)
           (replyRecvLegMessage (replyRecvCallerFaultAnswer? st prevCaller label msg) msg) grant
           executingCore st
        else [])) ++
-      (replyTransferWriteSet receiver prevCaller (replyRecvReplyMessageInfo label msg)
-        msg.registers msg executingCore st ++ replyRecvDonationCores st receiver))
+      ((replyTransferWriteSet receiver prevCaller (replyRecvReplyMessageInfo label msg)
+        msg.registers msg executingCore st ++
+          replyTransferTailCores receiver prevCaller (replyRecvReplyMessageInfo label msg)
+            msg.registers msg grant executingCore st true) ++ replyRecvDonationCores st receiver))
     (replyRecvHandoffReplenishCores (replyRecvCallerFaultAnswer? st prevCaller label msg)
         endpointId receiver replyId prevCaller
         (replyRecvLegMessage (replyRecvCallerFaultAnswer? st prevCaller label msg) msg) grant
@@ -1431,8 +1433,10 @@ theorem schedLockSet_replyRecvArmOnCore_receiveAdmitted (endpointId : SeLe4n.Obj
       schedFootprintOfCores
         (replyRecvTransferWriteSet endpointId receiver replyId prevCaller label msg grant
             executingCore st ++
-          (replyTransferWriteSet receiver prevCaller (replyRecvReplyMessageInfo label msg)
-            msg.registers msg executingCore st ++ replyRecvDonationCores st receiver))
+          ((replyTransferWriteSet receiver prevCaller (replyRecvReplyMessageInfo label msg)
+            msg.registers msg executingCore st ++
+          replyTransferTailCores receiver prevCaller (replyRecvReplyMessageInfo label msg)
+            msg.registers msg grant executingCore st true) ++ replyRecvDonationCores st receiver))
         (replyRecvHandoffReplenishCores (replyRecvCallerFaultAnswer? st prevCaller label msg)
             endpointId receiver replyId prevCaller
             (replyRecvLegMessage (replyRecvCallerFaultAnswer? st prevCaller label msg) msg) grant

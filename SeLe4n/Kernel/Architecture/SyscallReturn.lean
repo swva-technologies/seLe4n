@@ -2121,3 +2121,44 @@ asserts the identical literal; a bump that forgets one side fails there. -/
 theorem syscallAbiVersion_pinned : syscallAbiVersion = 5 := rfl
 
 end SeLe4n.Kernel.Architecture
+
+namespace SeLe4n.Kernel
+open SeLe4n.Model
+
+/-- **WS-ZA ZA4.7**: the delivery write keeps the object-store invariant. -/
+theorem writeDeliveredFrameToTcb_preserves_objects_invExt
+    (st : SystemState) (tid : SeLe4n.ThreadId) (frame : Architecture.SyscallReturnFrame)
+    (hObjInv : st.objects.invExt) :
+    (Architecture.writeDeliveredFrameToTcb st tid frame).objects.invExt :=
+  SystemState.updateTcb_preserves_objects_invExt st tid _ hObjInv
+
+/-- Review round (PR #887): the delivered-message staging is a single
+`writeReturnFrameToTcb` insert or the identity, so it preserves the
+object-store invariant. -/
+theorem stageDeliveredMessage_objects_invExt
+    (st : SystemState) (tid : SeLe4n.ThreadId) (capInfo : Nat)
+    (hObjInv : st.objects.invExt) :
+    (Architecture.stageDeliveredMessage st tid capInfo).objects.invExt := by
+  unfold Architecture.stageDeliveredMessage
+  cases st.getTcb? tid with
+  | none => exact hObjInv
+  | some tcb =>
+      dsimp only
+      split
+      · cases tcb.pendingMessage with
+        | none => exact hObjInv
+        | some msg => exact writeDeliveredFrameToTcb_preserves_objects_invExt st tid _ hObjInv
+      · exact hObjInv
+
+/-- Review round (PR #887): and so does the woken-delivery wrapper. -/
+theorem stageWokenDelivery_preserves_objects_invExt
+    (st : SystemState) (woken? : Option SeLe4n.ThreadId) (capInfo : Nat)
+    (hObjInv : st.objects.invExt) :
+    (Architecture.stageWokenDelivery st woken? capInfo).objects.invExt := by
+  cases woken? with
+  | none => exact hObjInv
+  | some tid =>
+      rw [Architecture.stageWokenDelivery_some]
+      exact stageDeliveredMessage_objects_invExt st tid capInfo hObjInv
+
+end SeLe4n.Kernel

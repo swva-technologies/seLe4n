@@ -428,6 +428,41 @@ theorem schedLockSet_endpointCallOnCore_coversWrites (endpointId : SeLe4n.ObjId)
     (fun d hd => endpointCallCrossCoreDispatch_replenishQueueOnCore_ne endpointId caller payload
       executingCore st d hd)
 
+/-- WS-SX SX69.2: **the whole reply writes no core outside its delivery's write
+set and its tail's cores, and no release queue outside its delivery's replenish
+cores**: the delivery's bounds (it is the unchecked delivery under the flow
+gate) composed with the tail's (`replyTimeoutTail_confinedToCores`, and the tail
+writes no release queue). -/
+theorem replyTransferOnCoreChecked_confinedToCores {ctx : LabelingContext}
+    {replier callerTid : SeLe4n.ThreadId}
+    {mi : MessageInfo} {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool}
+    {executingCore : CoreId} {st st' : SystemState} {keep : Bool}
+    (hObjInv : st.objects.invExt)
+    (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf callerTid) = true)
+    (hStep : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant executingCore st
+      keep = .ok ((), st')) :
+    observableSlotsConfinedToCores st st'
+      (replyTransferWriteSet replier callerTid mi regs msg executingCore st ++
+        replyTransferTailCores replier callerTid mi regs msg grant executingCore st keep) ∧
+    ∀ d, d ∉ replyTransferReplenishCores replier callerTid msg executingCore st →
+      st'.scheduler.replenishQueueOnCore d = st.scheduler.replenishQueueOnCore d := by
+  obtain ⟨s1, hD, rfl⟩ := replyTransferOnCoreChecked_ok_iff.mp hStep
+  have hI1 := replyDeliverOnCoreChecked_objects_invExt hObjInv hD
+  rw [replyDeliverOnCoreChecked_eq_unchecked_of_flow_allowed ctx replier callerTid mi regs msg
+    grant executingCore st hFlow keep] at hD
+  have hTail : replyTransferTailCores replier callerTid mi regs msg grant executingCore st keep =
+      replyTimeoutTailCores executingCore s1 callerTid (answersTimeoutFault st callerTid) := by
+    unfold replyTransferTailCores; rw [hD]
+  refine ⟨?_, fun d hd => ?_⟩
+  · rw [hTail]
+    exact observableSlotsConfinedToCores.append
+      (replyTransferOnCore_confinedToCores replier callerTid mi regs msg grant executingCore st s1
+        hObjInv hD)
+      (replyTimeoutTail_confinedToCores ctx executingCore s1 callerTid _ hI1)
+  · rw [replyTimeoutTail_replenishQueueOnCore]
+    exact replyTransferOnCore_replenishQueueOnCore_ne replier callerTid mi regs msg
+      grant executingCore st s1 d hObjInv hd hD
+
 /-- **WS-RR RR8.12 Cut C6d**: `.reply`'s footprint covers its writes — of the
 **arm**, `replyTransferOnCore`, not of the dispatch beneath it.
 
@@ -448,23 +483,19 @@ What the abandon's core costs is measured rather than assumed: it is
 (`tests/FaultHandlingSuite.lean` §7c). The declaration is derived from the arm
 anyway, because one tightened to that coincidence would become false the moment
 either side moved. -/
-theorem schedLockSet_replyTransferOnCore_coversWrites (replier callerTid : SeLe4n.ThreadId)
+theorem schedLockSet_replyTransferOnCore_coversWrites (ctx : LabelingContext)
+    (replier callerTid : SeLe4n.ThreadId)
     (mi : MessageInfo) (regs : Array SeLe4n.RegValue) (msg : IpcMessage) (grant : Bool)
-    (executingCore : CoreId) (st st' : SystemState) (S : LockSet)
+    (executingCore : CoreId) (st st' : SystemState) (S : LockSet) (keep : Bool)
     (hObjInv : st.objects.invExt)
+    (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf callerTid) = true)
     (hS : LockSet.ofList? (schedLockSet_replyTransferOnCore replier callerTid mi regs
-      msg executingCore st) = some S)
-    (hStep : replyTransferOnCore replier callerTid mi regs msg grant executingCore st
-      = .ok ((), st')) :
+      msg grant executingCore st keep) = some S)
+    (hStep : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant executingCore st
+      keep = .ok ((), st')) :
     footprintCoversWrites S st st' :=
-  footprintCoversWrites_of_confined S
-    (replyTransferWriteSet replier callerTid mi regs msg executingCore st)
-    (replyTransferReplenishCores replier callerTid msg executingCore st) st st'
-    (LockSet.ofList?_pairs hS)
-    (replyTransferOnCore_confinedToCores replier callerTid mi regs msg grant executingCore st st'
-      hObjInv hStep)
-    (fun d hd => replyTransferOnCore_replenishQueueOnCore_ne replier callerTid mi regs msg
-      grant executingCore st st' d hObjInv hd hStep)
+  have h := replyTransferOnCoreChecked_confinedToCores hObjInv hFlow hStep
+  footprintCoversWrites_of_confined S _ _ st st' (LockSet.ofList?_pairs hS) h.1 h.2
 
 /-- **WS-RR RR8.12 Cut C6e**: `.replyRecv`'s footprint covers its writes.
 

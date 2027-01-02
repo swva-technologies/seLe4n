@@ -118,7 +118,7 @@ def ipcGuarantees : List Name := [
   ``SeLe4n.Kernel.Lifecycle.Suspend.suspendThreadOnCore_total,
   ``SeLe4n.Kernel.NtfnLabelsKept.detachStoreHeadPopped,
   ``SeLe4n.Kernel.OffSchedulerAgrees.ghostsKept,
-  ``SeLe4n.Kernel.QueueLabelsFrame.cancelReceiveBusyReply,
+  ``SeLe4n.Kernel.QueueLabelsStage.cancelReceiveBusyReply_of_fault,
   ``SeLe4n.Kernel.QueueLabelsFrame.of_eq,
   ``SeLe4n.Kernel.QueueLabelsFrame.replyRecvReplyStep,
   ``SeLe4n.Kernel.QueueLabelsFrame.restoreToReady,
@@ -782,6 +782,11 @@ def ipcGuarantees : List Name := [
   ``SeLe4n.Kernel.rendezvousCallDonationReplenishCores_of_donation,
   ``SeLe4n.Kernel.rendezvousCapsDestination?_ungranted,
   ``SeLe4n.Kernel.replyAnsweredCaller?_eq_match,
+  -- WS-SX SX69.2: the reply's timeout tail (seL4 `doReplyTransfer`): an
+  -- answered timeout fault never re-faults, and a re-fault leaves the context
+  -- on a release queue.
+  ``SeLe4n.Kernel.replyTimeoutOutcome_answeredTimeout,
+  ``SeLe4n.Kernel.replyTimeoutOutcome_refaults_releaseQueued,
   ``SeLe4n.Kernel.replyCallerLinkage_refutes_woken_linked_caller,
   ``SeLe4n.Kernel.replyCancelTail_ntfnContextsAgree,
   ``SeLe4n.Kernel.replyDelivery_tcb_frame,

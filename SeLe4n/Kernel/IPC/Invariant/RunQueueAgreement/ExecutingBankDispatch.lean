@@ -783,7 +783,7 @@ theorem dispatchWithCapChecked_bankAgree {ctx : LabelingContext}
     repeat' split at h
     all_goals first | (cases h; done) | skip
     exact (hW (replyTransferOnCoreChecked_stepCovers e' hInv h).1
-      (replyTransferOnCoreChecked_savedRegsWrittenFree P.dequeued hRT hBNR hInv h)).bankAgree hA
+      (replyTransferOnCoreChecked_savedRegsWrittenFree P.dequeued hRT hBNR hInv P.refined P.rings h)).bankAgree hA
   case none.cspaceMint.object cnodeId =>
     repeat' split at h
     all_goals first | (cases h; done) | skip
@@ -878,7 +878,7 @@ theorem dispatchWithCapChecked_bankAgree {ctx : LabelingContext}
       obtain ⟨st1, hR, hOr⟩ := replyRecvCompletesSignalArm_cases h
       obtain ⟨hC1, hI1⟩ := replyTransferOnCoreChecked_stepCovers e' hInv hR
       have w1 := replyTransferOnCoreChecked_savedRegsWrittenFree (e := e') P.dequeued hRT hBNR
-        hInv hR
+        hInv P.refined P.rings hR
       rcases hOr with rfl | ⟨st2, badge, _, _, hWt, _, rfl⟩
       · exact (hW hC1 w1).bankAgree hA
       · obtain ⟨hS, -⟩ := stepCovers_of_pair_eq

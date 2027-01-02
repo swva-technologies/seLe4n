@@ -12,6 +12,7 @@ import SeLe4n.Kernel.ContextLenders.Reply
 import SeLe4n.Kernel.ReplyStepCNodeSlotsKept
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyNI
 import SeLe4n.Kernel.IPC.CrossCore.CancellationNI
+import SeLe4n.Kernel.InformationFlow.ReplyTimeoutTailNonInterference
 
 /-!
 # The reply arm, stated over its operation
@@ -334,7 +335,7 @@ theorem faultReplyOnCore_preserves_projection {replier faulted : SeLe4n.ThreadId
         rw [faultReplyApplyOnCore_preserves_projection hTH hTO hI]
         exact hP
 
-/-- **The `.reply` arm's operation (`replyTransferOnCoreChecked`) is invisible**
+/-- **The `.reply` arm's leg (`replyDeliverOnCoreChecked`) is invisible**
 at a hidden replier the reply gate admitted (`hFlow`, the one-way gate from the
 replier to the caller, so the caller is hidden with it): a faulted caller
 through the fault reply (`faultReplyOnCore_preserves_projection`), any other
@@ -344,7 +345,7 @@ capability transfer at the state it leaves, which keeps every CNode
 (`endpointReplyCrossCoreDispatch_cnodeSlotsKept`), its CNodes taken hidden
 (`capTransferHidden`), and the delivered message staged in the caller's
 slot. -/
-theorem replyTransferOnCoreChecked_preserves_projection {replier callerTid : SeLe4n.ThreadId}
+theorem replyDeliverOnCoreChecked_preserves_projection {replier callerTid : SeLe4n.ThreadId}
     {mi : MessageInfo} {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool}
     {c : CoreId} {st st' : SystemState} {keep : Bool} (hValid : LabelingContextValid ctx)
     (hReplierHigh : threadObservable ctx observer replier = false)
@@ -354,11 +355,11 @@ theorem replyTransferOnCoreChecked_preserves_projection {replier callerTid : SeL
     (hObjInv : st.objects.invExt) (hIdx : objectIndexSetComplete st)
     (hLend : lendingLabelsEqual ctx st)
     (hLink : replyCallerLinkageReciprocal st)
-    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep =
+    (h : replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st keep =
       .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st := by
   have hCH := threadHigh_of_flowsTo hFlow hReplierHigh
-  unfold replyTransferOnCoreChecked at h
+  unfold replyDeliverOnCoreChecked at h
   split at h
   · have hP := faultReplyOnCore_preserves_projection (replier := replier) (mi := mi)
       (regs := regs) (c := c) (keep := keep) hValid hCH hObjInv hIdx
@@ -399,6 +400,43 @@ theorem replyTransferOnCoreChecked_preserves_projection {replier callerTid : SeL
             (receiveTransferCaps_objects_invExt hI hX),
           receiveTransferCaps_preserves_projection (hTransfer st1 hK) hI hX]
         exact hP
+
+/-- **The `.reply` arm's operation (`replyTransferOnCoreChecked`) is invisible**
+at a hidden replier the reply gate admitted (`hFlow`, so the caller is hidden
+with it): its leg (`replyDeliverOnCoreChecked_preserves_projection`), then the
+timeout tail at the hidden answered caller
+(`replyTimeoutTail_preserves_projection`, WS-SX SX69.2), read at the state the
+leg leaves, which carries the labels, the bookkeeping, the run queues and the
+rings across. -/
+theorem replyTransferOnCoreChecked_preserves_projection {replier callerTid : SeLe4n.ThreadId}
+    {mi : MessageInfo} {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool}
+    {c : CoreId} {st st' : SystemState} {keep : Bool} (hValid : LabelingContextValid ctx)
+    (hReplierHigh : threadObservable ctx observer replier = false)
+    (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf callerTid) = true)
+    (hTransfer : ∀ s, CNodeSlotsKept st s → capTransferHidden ctx observer
+      (replyCapRequest st replier grant) (receiverCapTarget? st callerTid) s)
+    (hObjInv : st.objects.invExt) (hK : st.bookkeepingAgrees)
+    (hLend : lendingLabelsEqual ctx st)
+    (hLink : replyCallerLinkageReciprocal st)
+    (hW : endpointWaitersLabelsEqual ctx st) (hN : notificationLabelsAgree ctx st)
+    (hQ : endpointQueueLabelsAgree ctx st) (hB : asidBindingsLabelled ctx st)
+    (hRQ : st.runQueueRefined) (hD : st.currentDequeuedUnique) (hRings : waitRingsConsistent st)
+    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep =
+      .ok ((), st')) :
+    projectState ctx observer st' = projectState ctx observer st := by
+  obtain ⟨s1, h1, rfl⟩ := replyTransferOnCoreChecked_ok_iff.mp h
+  have hIdx : objectIndexSetComplete st := fun oid hx => (hK.indexSet oid).mpr hx
+  have hP1 := replyDeliverOnCoreChecked_preserves_projection hValid hReplierHigh hFlow hTransfer
+    hObjInv hIdx hLend hLink h1
+  have F := QueueLabelsFrame.replyDeliverOnCoreChecked hObjInv hRQ hD h1
+  have S := replyDeliverOnCoreChecked_runQueueEntryStage hObjInv hD h1
+  have r1 := (S.1.links hObjInv hRQ).2
+  obtain ⟨hW1, hN1, hQ1, hB1⟩ := F.stage ⟨hW, hN, hQ, hB⟩
+  have L := LendersStep.replyDeliverOnCoreChecked (ctx := ctx) hObjInv hLink h1
+  have M := (replyDeliverOnCoreChecked_mappingStage (H := True) h1) hObjInv
+  exact (replyTimeoutTail_preserves_projection hValid (threadHigh_of_flowsTo hFlow hReplierHigh)
+    hQ1 hN1 hW1 hB1 (L.stage hLend) (M.2.2.1 hK) F.invExt r1
+    (replyDeliverOnCoreChecked_preserves_waitRingsConsistent hObjInv hRQ hD hRings h1)).trans hP1
 
 end ReplyProjection
 

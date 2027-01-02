@@ -715,6 +715,11 @@ theorem stageWokenDelivery_keyFrame (st : SystemState) (woken? : Option SeLe4n.T
   · exact stageDeliveredMessage_keyFrame st _ n hInv
   · exact capabilityKeyFrame_of_objects_scheduler_eq hInv rfl rfl
 
+theorem recordPendingFault_keyFrame (st : SystemState) (tid : SeLe4n.ThreadId) (tf : ThreadFault)
+    (hInv : st.objects.invExt) : capabilityKeyFrame st (recordPendingFault st tid tf) :=
+  updateTcb_keyFrame st tid (f := fun tcb => { tcb.setPendingFault (some tf) with ipcFaultSend := true }) (fun _ => rfl)
+    hInv
+
 /-! ### Call -/
 
 theorem linkServerStashedReply_keyFrame {caller server : SeLe4n.ThreadId}
@@ -1120,15 +1125,15 @@ theorem faultReplyOnCore_stepCovers (e : CoreId) {replier faulted : SeLe4n.Threa
     exact (faultReplyApplyOnCore_stepCovers e st1 faulted _ hRInv).imp_left
       (stepCovers_trans hR)
 
-/-- The checked reply transfer covers on its `.ok`. -/
-theorem replyTransferOnCoreChecked_stepCovers (e : CoreId) {ctx : LabelingContext}
+/-- The checked reply delivery covers on its `.ok`. -/
+theorem replyDeliverOnCoreChecked_stepCovers (e : CoreId) {ctx : LabelingContext}
     {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo} {regs : Array SeLe4n.RegValue}
     {msg : IpcMessage} {grant : Bool} {executingCore : CoreId} {st st' : SystemState}
     {keep : Bool} (hInv : st.objects.invExt)
-    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant executingCore st keep
+    (h : replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant executingCore st keep
       = .ok ((), st')) :
     stepCovers e st st' ∧ st'.objects.invExt := by
-  unfold replyTransferOnCoreChecked at h
+  unfold replyDeliverOnCoreChecked at h
   split at h
   · have hF := faultReplyOnCore_stepCovers e (replier := replier) (faulted := callerTid)
       (mi := mi) (regs := regs) (executingCore := executingCore) hInv keep
@@ -1416,5 +1421,46 @@ theorem replyRecvPostReceiveDonation_stepCovers (e : CoreId)
         exact ⟨stepCovers_trans hH.1 hDc, hDInv⟩
     · cases h
       exact descheduleAtPlacement_stepCovers e st holder hInv
+
+/-- WS-SX SX69.2: **the reply's timeout tail covers**: the consumed count's
+restart moves no key input, the answered thread leaves its placement, and the
+timeout Call, the woken handler's frame and the fault record each cover. -/
+theorem replyTimeoutTail_stepCovers (e : CoreId) (ctx : LabelingContext) (c : CoreId)
+    (st : SystemState) (t : SeLe4n.ThreadId) (a : Bool) (hInv : st.objects.invExt) :
+    stepCovers e st (replyTimeoutTail ctx c st t a) ∧
+      (replyTimeoutTail ctx c st t a).objects.invExt :=
+  ⟨replyTimeoutTail_induction (R := stepCovers e) (stepCovers_refl e)
+    (fun h1 h2 => stepCovers_trans h1 h2)
+    (fun _ _ _ hI _ => stepCovers_of_keys_sched (keyInputsEq_updateSchedContext hI)
+      (SystemState.updateSchedContext_scheduler _ _ _)
+      (by rw [SystemState.updateSchedContext_machine])
+      (banksKeptOffCore_of_eq (by rw [SystemState.updateSchedContext_machine])))
+    (fun s t hI => (descheduleAtPlacement_stepCovers e s t hI).1)
+    (fun _ ep t payload c hI => (endpointCallWithCapsOnCore_stepCovers e (endpointId := ep)
+      (caller := t) (payload := payload) (executingCore := c) hI).1)
+    (fun s w n hI => (stageWokenDelivery_keyFrame s w n hI).stepCovers
+      (by rw [Architecture.stageWokenDelivery_machine_eq])
+      (banksKeptOffCore_of_eq (by rw [Architecture.stageWokenDelivery_machine_eq]))
+      (by rw [Architecture.stageWokenDelivery_machine_eq]))
+    (fun s t tf hI => (recordPendingFault_keyFrame s t tf hI).stepCovers
+      (by unfold recordPendingFault; rw [SystemState.updateTcb_machine])
+      (banksKeptOffCore_of_eq (by unfold recordPendingFault; rw [SystemState.updateTcb_machine]))
+      (by unfold recordPendingFault; rw [SystemState.updateTcb_machine]))
+    ctx c st t a hInv,
+   replyTimeoutTail_objects_invExt ctx c st t a hInv⟩
+
+/-- The checked reply transfer covers on its `.ok`: the delivery, then the
+timeout tail. -/
+theorem replyTransferOnCoreChecked_stepCovers (e : CoreId) {ctx : LabelingContext}
+    {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo} {regs : Array SeLe4n.RegValue}
+    {msg : IpcMessage} {grant : Bool} {executingCore : CoreId} {st st' : SystemState}
+    {keep : Bool} (hInv : st.objects.invExt)
+    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant executingCore st keep
+      = .ok ((), st')) :
+    stepCovers e st st' ∧ st'.objects.invExt := by
+  obtain ⟨s1, h1, rfl⟩ := replyTransferOnCoreChecked_ok_iff.mp h
+  obtain ⟨hC, hI⟩ := replyDeliverOnCoreChecked_stepCovers e hInv h1
+  exact (replyTimeoutTail_stepCovers e ctx executingCore s1 callerTid _ hI).imp_left
+    (stepCovers_trans hC)
 
 end SeLe4n.Kernel

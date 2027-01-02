@@ -520,6 +520,26 @@ theorem currentNowhere_of_blockedIfTcb {st : SystemState} {t : SeLe4n.ThreadId}
     (hD : st.currentDequeuedUnique) (h : blockedIfTcb st t) : st.currentNowhere t :=
   fun _ hc => let ⟨x, hx, hr⟩ := hD.runnable hc; h x hx hr.1
 
+/-- **Every idle thread is `.ready`** (WS-SX SX69.2): the one fact of
+`currentDequeuedUnique` (`idleRunnable`) a reply's run-queue stage reads, so a
+blocked thread is no idle thread. -/
+def idleThreadsReady (st : SystemState) : Prop :=
+  ∀ c tcb, st.getTcb? (idleThreadId c) = some tcb → tcb.ipcState = .ready
+
+theorem idleThreadsReady_of_currentDequeuedUnique {st : SystemState}
+    (hD : st.currentDequeuedUnique) : idleThreadsReady st := fun c tcb hT => by
+  obtain ⟨x, hx, hr⟩ := hD.idleRunnable c
+  rw [hT] at hx; cases hx; exact hr.1
+
+/-- A thread blocked in IPC is no idle thread when every idle thread is ready. -/
+theorem notIdle_of_blocked_of_idleThreadsReady {st : SystemState} (hI : idleThreadsReady st)
+    {t : SeLe4n.ThreadId} {tcb : TCB} (hT : st.getTcb? t = some tcb)
+    (hB : tcb.ipcState ≠ .ready) : isIdleThreadId t = false := by
+  cases h : isIdleThreadId t
+  · rfl
+  · obtain ⟨c, rfl⟩ := (isIdleThreadId_iff _).mp h
+    exact absurd (hI c tcb hT) hB
+
 /-- Between scheduling points a thread blocked in IPC is no idle thread: every
 idle thread is runnable. -/
 theorem notIdle_of_blocked {st : SystemState} (hD : st.currentDequeuedUnique)

@@ -55,7 +55,7 @@ pop, then the fault answer. -/
 than four, to a faulted caller blocked on it, the pop's refusal code reading
 nothing, commits the fault answer over `replyDispatchWritten`'s state, for every
 reply-stack shape. -/
-theorem faultReplyTransferChecked_popWrittenLong (ctx : LabelingContext) (st : SystemState)
+theorem faultReplyDeliverChecked_popWrittenLong (ctx : LabelingContext) (st : SystemState)
     (replier c : SeLe4n.ThreadId) (ct : TCB)
     (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId) (len extraCaps label : Nat)
     (rf : SeLe4n.RegisterFile) (msg : IpcMessage) (grant : Bool) (core : CoreId)
@@ -67,7 +67,7 @@ theorem faultReplyTransferChecked_popWrittenLong (ctx : LabelingContext) (st : S
     (hK : replyPopRefusalCode st rid c = 0)
     (hF : ct.faultWords.isFault = true)
     (keep : Bool := false) :
-    replyTransferOnCoreChecked ctx replier c
+    replyDeliverOnCoreChecked ctx replier c
         { length := len, extraCaps := extraCaps, label := label }
         (Architecture.regMessageRegs SeLe4n.arm64DefaultLayout rf ++
           (overflowRegsFrom st replier 0 (len - 4)).toArray) msg grant core
@@ -88,7 +88,7 @@ theorem faultReplyTransferChecked_popWrittenLong (ctx : LabelingContext) (st : S
   have hHas : threadHasPendingFault st c = true := by
     simp only [threadHasPendingFault, hTc, Option.bind_some, hPF, Option.isSome_some]
   have hW := (ipcBufferReadsAgree_replyDispatchWritten_empty st c rid core keep).words
-  unfold replyTransferOnCoreChecked
+  unfold replyDeliverOnCoreChecked
   rw [hHas]
   simp only [↓reduceIte]
   unfold faultReplyOnCore
@@ -98,6 +98,33 @@ theorem faultReplyTransferChecked_popWrittenLong (ctx : LabelingContext) (st : S
   simp only []
   rw [faultReplyApplyOnCore_decode_eq_performFaultAnswerLong _ c ct tf hPF _ _ replier rf len
     (replyWordOr_longSendRegs st _ replier rf len extraCaps label hLen hW)]
+
+/-- The checked transfer: the delivery above, then the reply's timeout tail. -/
+theorem faultReplyTransferChecked_popWrittenLong (ctx : LabelingContext) (st : SystemState)
+    (replier c : SeLe4n.ThreadId) (ct : TCB)
+    (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId) (len extraCaps label : Nat)
+    (rf : SeLe4n.RegisterFile) (msg : IpcMessage) (grant : Bool) (core : CoreId)
+    (hLen : 4 ≤ len)
+    (hT : st.objects[c.toObjId]? = some (.tcb ct))
+    (hIpc : ct.ipcState = .blockedOnReply ep)
+    (hRO : ct.replyObject = some rid)
+    (hCRes : c.isReserved = false)
+    (hK : replyPopRefusalCode st rid c = 0)
+    (hF : ct.faultWords.isFault = true)
+    (keep : Bool := false) :
+    replyTransferOnCoreChecked ctx replier c
+        { length := len, extraCaps := extraCaps, label := label }
+        (Architecture.regMessageRegs SeLe4n.arm64DefaultLayout rf ++
+          (overflowRegsFrom st replier 0 (len - 4)).toArray) msg grant core
+        st keep =
+      .ok ((), replyTimeoutTail ctx core
+        (performFaultAnswerLong (replyDispatchWritten st c rid IpcMessage.empty core keep)
+        c ct.faultKind label ct.faultIp ct.faultSp ct.faultLr
+        ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5 ct.faultX6 ct.faultX7
+        replier rf len)
+        c (answersTimeoutFault st c)) := by
+  rw [replyTransferOnCoreChecked_eq, faultReplyDeliverChecked_popWrittenLong ctx st replier c ct ep rid len extraCaps label rf msg grant core hLen hT hIpc hRO hCRes hK hF keep]
+  rfl
 
 /-- The long fault answer over the written dispatch is
 `performFaultReplyPopAnswerLong`. -/
@@ -130,7 +157,7 @@ written pop, the transfer, then the long frame. -/
 more than four words to an unfaulted caller blocked on it, the pop's refusal
 code reading nothing, commits `performReplyPopCapsDeliveredLong`'s state, for
 every reply-stack shape. -/
-theorem replyTransferChecked_popCapsWrittenLong (ctx : LabelingContext) (st : SystemState)
+theorem replyDeliverChecked_popCapsWrittenLong (ctx : LabelingContext) (st : SystemState)
     (replier c : SeLe4n.ThreadId) (ct stcb : TCB) (ep : SeLe4n.ObjId)
     (rid : SeLe4n.ReplyId) (mi' : MessageInfo) (regs : Array SeLe4n.RegValue)
     (rf : SeLe4n.RegisterFile) (badgeWord : SeLe4n.Badge) (badged : Bool)
@@ -151,7 +178,7 @@ theorem replyTransferChecked_popCapsWrittenLong (ctx : LabelingContext) (st : Sy
     (hRead : ∀ j, j < mi.length - 4 →
       ∃ w, Architecture.IpcBufferRead.ipcBufferReadMr st replier j = .ok w)
     (keep : Bool := false) :
-    replyTransferOnCoreChecked ctx replier c mi' regs
+    replyDeliverOnCoreChecked ctx replier c mi' regs
         (longReplyMessage st replier rf mi.length badgeWord badged) g core st keep =
       .ok ((), performReplyPopCapsDeliveredLong st c rid rf mi.length replier badgeWord
         badged core stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
@@ -175,7 +202,7 @@ theorem replyTransferChecked_popCapsWrittenLong (ctx : LabelingContext) (st : Sy
   have hAX := (ipcBufferReadsAgree_replyPopWritten _ rid c
       (determineTargetCore (storeReplyLegReady st c rid) c) keep core).trans
       (ipcBufferReadsAgree_storeReplyLegReady st c rid)
-  unfold replyTransferOnCoreChecked
+  unfold replyDeliverOnCoreChecked
   rw [hNF, endpointReplyCrossCoreDispatchChecked_flow_allowed _ _ _ _ _ _ hFlow keep]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [hD]
@@ -190,5 +217,40 @@ theorem replyTransferChecked_popCapsWrittenLong (ctx : LabelingContext) (st : Sy
   exact replyHeldCapsLong_eq_delivered st _ c replier rf mi.length badgeWord badged stcb ct _
     hAX hLen ((replyPopWritten_agreeOffPop _ _ _ _ _ _).keepsReady
       (storeReplyLegReady_callerReady _ _ _))
+
+/-- The checked transfer: the delivery above, then the reply's timeout tail. -/
+theorem replyTransferChecked_popCapsWrittenLong (ctx : LabelingContext) (st : SystemState)
+    (replier c : SeLe4n.ThreadId) (ct stcb : TCB) (ep : SeLe4n.ObjId)
+    (rid : SeLe4n.ReplyId) (mi' : MessageInfo) (regs : Array SeLe4n.RegValue)
+    (rf : SeLe4n.RegisterFile) (badgeWord : SeLe4n.Badge) (badged : Bool)
+    (core : CoreId) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) (sid : OperationId)
+    (g : Bool)
+    (hT : st.objects[c.toObjId]? = some (.tcb ct))
+    (hIpc : ct.ipcState = .blockedOnReply ep)
+    (hRO : ct.replyObject = some rid)
+    (hCRes : c.isReserved = false)
+    (hK : replyPopRefusalCode st rid c = 0)
+    (hNoF : ct.faultWords.isFault = false)
+    (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
+    (hS : st.getTcb? replier = some stcb) (hRf : stcb.registerContext = rf)
+    (hR : (registerRoutedSyscall opCode SeLe4n.arm64DefaultLayout rf 32 = .replyLong capAddr mi ∧
+        sid = .reply) ∨
+      (registerRoutedSyscall opCode SeLe4n.arm64DefaultLayout rf 32 = .replyRecvLong capAddr mi ∧
+        sid = .replyRecv))
+    (hRead : ∀ j, j < mi.length - 4 →
+      ∃ w, Architecture.IpcBufferRead.ipcBufferReadMr st replier j = .ok w)
+    (keep : Bool := false) :
+    replyTransferOnCoreChecked ctx replier c mi' regs
+        (longReplyMessage st replier rf mi.length badgeWord badged) g core st keep =
+      .ok ((), replyTimeoutTail ctx core
+        (performReplyPopCapsDeliveredLong st c rid rf mi.length replier badgeWord
+        badged core stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+          stcb.rootNode stcb.rootGuard stcb.rootGuardSize
+        (if g then routedExtraCaps rf else 0) ct.bufferFrame ct.bufferRights ct.ipcBuffer
+          ct.rootNode ct.rootGuard ct.rootGuardSize
+        keep)
+        c (answersTimeoutFault st c)) := by
+  rw [replyTransferOnCoreChecked_eq, replyDeliverChecked_popCapsWrittenLong ctx st replier c ct stcb ep rid mi' regs rf badgeWord badged core capAddr mi sid g hT hIpc hRO hCRes hK hNoF hFlow hS hRf hR hRead keep]
+  rfl
 
 end SeLe4n.Kernel

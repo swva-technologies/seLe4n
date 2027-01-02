@@ -34,7 +34,7 @@ open SeLe4n.Model SeLe4n.Kernel.Concurrency
 /-- **The checked fault reply, written**: a reply to a faulted caller blocked
 on it, the pop's refusal code reading nothing, commits the fault answer over
 `replyDispatchWritten`'s state, for every reply-stack shape. -/
-theorem faultReplyTransferChecked_popWritten (ctx : LabelingContext) (st : SystemState)
+theorem faultReplyDeliverChecked_popWritten (ctx : LabelingContext) (st : SystemState)
     (replier c : SeLe4n.ThreadId) (ct : TCB)
     (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
     (mi : MessageInfo) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
@@ -46,7 +46,7 @@ theorem faultReplyTransferChecked_popWritten (ctx : LabelingContext) (st : Syste
     (hK : replyPopRefusalCode st rid c = 0)
     (hF : ct.faultWords.isFault = true)
     (keep : Bool := false) :
-    replyTransferOnCoreChecked ctx replier c mi (Architecture.regMessageRegs layout rf) msg grant core
+    replyDeliverOnCoreChecked ctx replier c mi (Architecture.regMessageRegs layout rf) msg grant core
         st keep =
       .ok ((), performFaultAnswer (replyDispatchWritten st c rid IpcMessage.empty core keep)
         c ct.faultKind mi.label ct.faultIp ct.faultSp ct.faultLr
@@ -63,7 +63,7 @@ theorem faultReplyTransferChecked_popWritten (ctx : LabelingContext) (st : Syste
     Option.isSome_iff_exists.mp (by rw [TCB.pendingFault_isSome]; exact hF)
   have hHas : threadHasPendingFault st c = true := by
     simp only [threadHasPendingFault, hTc, Option.bind_some, hPF, Option.isSome_some]
-  unfold replyTransferOnCoreChecked
+  unfold replyDeliverOnCoreChecked
   rw [hHas]
   simp only [↓reduceIte]
   unfold faultReplyOnCore
@@ -75,6 +75,30 @@ theorem faultReplyTransferChecked_popWritten (ctx : LabelingContext) (st : Syste
     (min mi.length layout.msgRegs.size)
     (by simp only [Architecture.regMessageRegs, Array.size_map])
     (fun i _ => wordAt_regMessageRegs layout rf i)]
+
+/-- The checked transfer: the delivery above, then the reply's timeout tail. -/
+theorem faultReplyTransferChecked_popWritten (ctx : LabelingContext) (st : SystemState)
+    (replier c : SeLe4n.ThreadId) (ct : TCB)
+    (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
+    (mi : MessageInfo) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
+    (msg : IpcMessage) (grant : Bool) (core : CoreId)
+    (hT : st.objects[c.toObjId]? = some (.tcb ct))
+    (hIpc : ct.ipcState = .blockedOnReply ep)
+    (hRO : ct.replyObject = some rid)
+    (hCRes : c.isReserved = false)
+    (hK : replyPopRefusalCode st rid c = 0)
+    (hF : ct.faultWords.isFault = true)
+    (keep : Bool := false) :
+    replyTransferOnCoreChecked ctx replier c mi (Architecture.regMessageRegs layout rf) msg grant core
+        st keep =
+      .ok ((), replyTimeoutTail ctx core
+        (performFaultAnswer (replyDispatchWritten st c rid IpcMessage.empty core keep)
+        c ct.faultKind mi.label ct.faultIp ct.faultSp ct.faultLr
+        ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5 ct.faultX6 ct.faultX7
+        layout rf (min mi.length layout.msgRegs.size))
+        c (answersTimeoutFault st c)) := by
+  rw [replyTransferOnCoreChecked_eq, faultReplyDeliverChecked_popWritten ctx st replier c ct ep rid mi layout rf msg grant core hT hIpc hRO hCRes hK hF keep]
+  rfl
 
 /-- The fault answer over the written dispatch is
 `performFaultReplyPopAnswer`. -/

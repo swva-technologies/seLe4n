@@ -687,21 +687,6 @@ theorem cancelIpcBlocking_preserves_ipcInvariant
 -- WS-ZA ZA6.33: the suspend's head cut — what it keeps
 -- ============================================================================
 
-/-- WS-ZA ZA6.33: a context's head cleared is a kind-preserving
-write. -/
-theorem updateSchedContext_kindPreservingWrite (st : SystemState)
-    (scId : SeLe4n.SchedContextId) (f : SchedContext → SchedContext)
-    (hInv : st.objects.invExt) :
-    kindPreservingWrite st (st.updateSchedContext scId f) := by
-  unfold SystemState.updateSchedContext
-  split
-  · next sc h _ =>
-    refine SystemState.rewriteObject_kindPreservingWrite _ _ _ _ hInv (fun old hOld => ?_)
-      (fun old hOld => ?_) (fun old hOld => ?_) (fun old hOld => ?_) (fun old hOld => ?_)
-    all_goals
-      rw [(SystemState.getSchedContext?_eq_some_iff st scId sc).mp h] at hOld; cases hOld; rfl
-  · exact kindPreservingWrite.refl st
-
 /-- WS-ZA ZA6.33: the head cut keeps the store's invariant. -/
 theorem cutHeadFrameKeepingContext_preserves_objects_invExt (st : SystemState)
     (rid : SeLe4n.ReplyId) (hInv : st.objects.invExt) :
@@ -729,7 +714,7 @@ theorem cutHeadFrameKeepingContext_kindPreservingWrite (st : SystemState)
         rfl (by simp [KernelObject.objectType])
     have hI1 := storeObject_preserves_objects_invExt s s1 _ _ h hS
     exact ⟨SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hI1,
-      hK.trans (hK1.trans (updateSchedContext_kindPreservingWrite _ _ _ hI1))⟩
+      hK.trans (hK1.trans (SystemState.updateSchedContext_kindPreservingWrite _ _ _ hI1))⟩
   · intro s _ holder _ _ ⟨h, hK⟩ _ _ _
     refine ⟨by rw [markKeyChangeFrom_objects]; exact SystemState.updateTcb_preserves_objects_invExt _ _ _ h, ?_⟩
     exact hK.trans ((SystemState.updateTcb_kindPreservingWrite s holder _ h).trans

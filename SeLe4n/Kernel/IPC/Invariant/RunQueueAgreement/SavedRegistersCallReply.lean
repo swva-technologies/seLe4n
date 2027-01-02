@@ -958,14 +958,14 @@ theorem faultReplyOnCore_savedRegsWrittenFree {replier faulted : SeLe4n.ThreadId
 /-- WS-ZA ZA6.26: **the reply arm writes only the answered caller**: the fault
 reply's restart frame or the delivered reply's staging, each into a thread the
 reply leg found blocked on its reply at the entry's start. -/
-theorem replyTransferOnCoreChecked_savedRegsWrittenFree {ctx : LabelingContext}
+theorem replyDeliverOnCoreChecked_savedRegsWrittenFree {ctx : LabelingContext}
     {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo} {regs : Array SeLe4n.RegValue}
     {msg : IpcMessage} {grant : Bool} {ec e : CoreId} {st st' : SystemState}
     (hD : st.currentDequeuedUnique) (hRT : st.residentsHaveTcbs) (hBNR : st.blockedNotResident)
     (hInv : st.objects.invExt) {keep : Bool}
-    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant ec st keep = .ok ((), st')) :
+    (h : replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant ec st keep = .ok ((), st')) :
     savedRegsWrittenFree e st st st' := by
-  unfold replyTransferOnCoreChecked at h
+  unfold replyDeliverOnCoreChecked at h
   split at h
   · revert h
     generalize hF : faultReplyOnCore replier callerTid mi regs ec st keep = r
@@ -994,6 +994,117 @@ theorem replyTransferOnCoreChecked_savedRegsWrittenFree {ctx : LabelingContext}
         exact h2.writtenFree.trans (.of_kept (stageDeliveredMessage_savedRegsKeptExcept sX
           callerTid summary.capInfo h2.2).1 fun _ e => e ▸ offCoreFree_of_notReady hD hRT hBNR
             (endpointReplyCrossCoreDispatchChecked_ok_target_notReady hR))
+
+/-- WS-SX SX69.2: **a thread heading a receive queue after a step that blocked
+no thread ready at its start was held by no core at that start**: it waits on
+the receive side after the step, so it was not ready before it, and a blocked
+thread is current and resident nowhere. -/
+theorem offCoreFree_of_receiveHeadAfter {e : CoreId} {st s : SystemState} {epId : SeLe4n.ObjId}
+    {t : SeLe4n.ThreadId} (hD : st.currentDequeuedUnique) (hRT : st.residentsHaveTcbs)
+    (hBNR : st.blockedNotResident) (hK : readyKeptExcept (fun _ => False) st s)
+    (hRg : waitRingsConsistent s) (h : (s.getEndpoint? epId).bind (·.recvHead) = some t) :
+    offCoreFree e st t := by
+  refine offCoreFree_of_notReady hD hRT hBNR fun x hx hr => ?_
+  have h2 := hK t id (fun y hy => by rw [hx] at hy; cases hy; exact hr)
+  cases hE : s.getEndpoint? epId with
+  | none => rw [hE] at h; cases h
+  | some ep =>
+    rw [hE] at h
+    obtain ⟨tcb, hT, hRv, -⟩ := hRg.epHead_waits
+      ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) (isReceiveQ := true) (hd := t) h
+    have h3 := h2 tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hT)
+    rw [hRv rfl] at h3; cases h3
+
+/-- The fault record writes a thread's pending fault and its fault-send bit. -/
+theorem recordPendingFault_savedRegsKeptExcept (s : SystemState) (tid : SeLe4n.ThreadId)
+    (tf : ThreadFault) (hInv : s.objects.invExt) :
+    savedRegsKeptExcept (fun _ => False) s (recordPendingFault s tid tf) := by
+  unfold recordPendingFault
+  exact .updateTcb _ _ _ hInv fun _ => rfl
+
+/-- WS-SX SX69.2: **the reply's timeout tail writes only the woken handler**:
+the consumed count's restart writes a context, the answered thread's removal
+writes run links, the timeout Call writes no saved register (a fault sender keeps
+its context, `SendPayload.rewindsCaller`), the handler's frame is the endpoint's
+receive head, which `hHead` gives free at `base`, and the fault record writes a
+pending fault. -/
+theorem replyTimeoutTail_savedRegsWrittenFree {e : CoreId} {base st : SystemState}
+    {ctx : LabelingContext} {c : CoreId} {t : SeLe4n.ThreadId} {a : Bool}
+    (hInv : st.objects.invExt)
+    (hHead : ∀ ep w, (st.getEndpoint? ep).bind (·.recvHead) = some w → offCoreFree e base w) :
+    savedRegsWrittenFree e base st (replyTimeoutTail ctx c st t a) := by
+  rcases replyTimeoutTail_shape ctx c st t a with h | ⟨scId, sc, f, fctx, -, -, h⟩ <;> rw [h]
+  · exact .refl _
+  have hA := objectsAgreeOffSchedContexts.updateSchedContext' st scId
+    SchedContext.updateConsumed hInv
+  have hI1 := SystemState.updateSchedContext_preserves_objects_invExt st scId
+    SchedContext.updateConsumed hInv
+  have k0 : savedRegsKeptExcept (fun _ => False) st
+      (st.updateSchedContext scId SchedContext.updateConsumed) :=
+    .of_eq fun t => by unfold SystemState.savedRegs; rw [hA.getTcb?]
+  have u2 : savedRegsUnwritten (st.updateSchedContext scId SchedContext.updateConsumed)
+      (descheduleAtPlacement (st.updateSchedContext scId SchedContext.updateConsumed) t) := by
+    unfold descheduleAtPlacement descheduleAt
+    split
+    · exact savedRegsUnwritten.of_removeRunnableOnCore _ _ _ hI1
+    · exact .refl hI1
+  have hR2 := descheduleAtPlacement_objectsAgreeOffRunLinks
+    (st.updateSchedContext scId SchedContext.updateConsumed) t
+  have hE2 : ∀ ep w, ((descheduleAtPlacement (st.updateSchedContext scId
+      SchedContext.updateConsumed) t).getEndpoint? ep).bind (·.recvHead) = some w →
+      offCoreFree e base w := by
+    intro ep w hw
+    apply hHead ep w
+    rw [← hA.getEndpoint? ep]
+    cases hX : (descheduleAtPlacement (st.updateSchedContext scId
+        SchedContext.updateConsumed) t).getEndpoint? ep with
+    | none => rw [hX] at hw; cases hw
+    | some x =>
+      rw [hX] at hw
+      rw [(SystemState.getEndpoint?_eq_some_iff _ _ _).mpr (hR2.get_of_not_tcb'
+        (fun _ e => KernelObject.noConfusion e) ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hX))]
+      exact hw
+  have w12 := (savedRegsWrittenFree.of_kept (e := e) (base := base) k0
+    fun _ h => h.elim).trans u2.writtenFree
+  generalize descheduleAtPlacement (st.updateSchedContext scId SchedContext.updateConsumed) t
+    = X at w12 u2 hE2
+  rcases timeoutFaultDeliverOnCore_shape X t f fctx c with
+    hx | ⟨tgt, -, ⟨st', er, hc, hx⟩ | ⟨st', sm, sg, hc, hx⟩⟩ <;> rw [hx]
+  · exact w12
+  · obtain ⟨k1, -⟩ := endpointCallWithCapsOnCore_savedRegsKept tgt.endpoint t
+      (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c u2.2
+    rw [hc] at k1
+    exact w12.trans (savedRegsWrittenFree.of_kept (e := e) (base := base) (W := fun _ => False)
+      (k1.mono fun _ h => absurd h.2 (by simp [SendPayload.rewindsCaller])) fun _ h => h.elim)
+  · obtain ⟨k1, i1⟩ := endpointCallWithCapsOnCore_savedRegsKept tgt.endpoint t
+      (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c u2.2
+    rw [hc] at k1 i1
+    have u3 : savedRegsUnwritten X st' :=
+      ⟨k1.mono fun _ h => absurd h.2 (by simp [SendPayload.rewindsCaller]), i1⟩
+    obtain ⟨w, i⟩ := stageWokenDelivery_savedRegsWrittenFree (e := e) (base := base)
+      (w := (X.getEndpoint? tgt.endpoint).bind (·.recvHead)) sm.capInfo i1
+      (fun w hw => hE2 tgt.endpoint w hw)
+    exact ((w12.trans u3.writtenFree).trans w).trans
+      (.of_kept (recordPendingFault_savedRegsKeptExcept _ t _ i) fun _ h => h.elim)
+
+/-- WS-ZA ZA6.26, WS-SX SX69.2: **the reply arm writes only the answered caller
+and the timeout handler**: the delivery's writes, then the tail's, whose handler
+is the receive head the delivery left, blocked at the entry's start. -/
+theorem replyTransferOnCoreChecked_savedRegsWrittenFree {ctx : LabelingContext}
+    {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo} {regs : Array SeLe4n.RegValue}
+    {msg : IpcMessage} {grant : Bool} {ec e : CoreId} {st st' : SystemState}
+    (hD : st.currentDequeuedUnique) (hRT : st.residentsHaveTcbs) (hBNR : st.blockedNotResident)
+    (hInv : st.objects.invExt) (hRf : st.runQueueRefined) (hRings : waitRingsConsistent st)
+    {keep : Bool}
+    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant ec st keep = .ok ((), st')) :
+    savedRegsWrittenFree e st st st' := by
+  obtain ⟨s1, h1, rfl⟩ := replyTransferOnCoreChecked_ok_iff.mp h
+  have hI1 := (replyDeliverOnCoreChecked_readyKeptStage (S := fun _ => False) hD h1 hInv hRf)
+  exact (replyDeliverOnCoreChecked_savedRegsWrittenFree hD hRT hBNR hInv h1).trans
+    (replyTimeoutTail_savedRegsWrittenFree
+      (replyDeliverOnCoreChecked_objects_invExt hInv h1)
+      fun _ _ hw => offCoreFree_of_receiveHeadAfter hD hRT hBNR hI1
+        (replyDeliverOnCoreChecked_preserves_waitRingsConsistent hInv hRf hD hRings h1) hw)
 
 /-- Answering the `.replyRecv` caller writes the saved registers of that caller
 only: the staging of its delivered message, or the fault outcome (a restart frame

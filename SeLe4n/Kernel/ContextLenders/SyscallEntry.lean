@@ -246,7 +246,8 @@ theorem LendersStep.cancelReceiveBusyReply (ctx : LabelingContext) (e : CoreId)
         prevCaller replyBadge replyGrant st with hE | ⟨st1, hR, hE⟩ | hE <;> rw [hE]
     · exact LendersStep.refl hInv
     · exact LendersStep.replyTransferOnCoreChecked hInv
-        (P0 Capability.null).reach.ipcInvariantFull.replyCallerLinkage.1 hR
+        (P0 Capability.null).reach.ipcInvariantFull.replyCallerLinkage.1
+        (P0 Capability.null).reach.donationChainWellFormed hR
     · exact LendersStep.replyRecvTransferThenStoppedState hInv hC
 
 /-- **What the ABI dispatch reads**: for the caller the core runs, the checked
@@ -325,13 +326,13 @@ theorem syscallDispatchFromAbi_lendersStage {ctx : LabelingContext} {e : CoreId}
         exact F.stage.trans (LendersStage.of_kept (chainObjectsKept.of_objects_eq rfl))
       · cases h
         unfold Platform.FFI.deliverSyscallCapFault
-        have W := (W1.andThen fun hI => QueueLabelsFrame.cancelReceiveBusyReply ctx e _ hI
-            E1.rings E1.refined E1.dequeued (by rw [Platform.FFI.writeFfiRegistersToTcb_scheduler]; exact hCur) hE hF).andThen
-          (hPopQ _) |>.andThen
+        have C := QueueLabelsStage.cancelReceiveBusyReply_of_fault ctx e _ W1.invExt
+            E1.rings E1.refined E1.dequeued (by rw [Platform.FFI.writeFfiRegistersToTcb_scheduler]; exact hCur) hE hF
+        have W := (hPopQ _ C.2.1).andThen
           fun hI => QueueLabelsFrame.writeFaultRegistersToTcb _ tid
             (Platform.FFI.syscallWindow syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30) hI
         exact F.stage.trans fun hFl => faultDeliverOnCoreChecked_preserves_lendingLabelsEqual _ tid _ _
-          e (P.capFault tid _ hCur) (W.waiters hW).2
+          e (P.capFault tid _ hCur) (W.waiters (C.2.2 (W1.waiters hW))).2
           (LendersStage.of_kept (chainObjectsKept.writeFaultRegistersToTcb _ tid _ F.invExt) hFl)
     · split at h
       · cases h

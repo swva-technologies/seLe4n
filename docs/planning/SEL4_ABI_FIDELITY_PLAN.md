@@ -2147,7 +2147,8 @@ Carried from SX53.3 part 2 (2026-12-06): nothing writes `Running` yet, so a thre
 |---|---|---|---|
 | SX69.1 | A running thread's budget overrun raises `seL4_Fault_Timeout` (MCS tag 5, with the context's badge and consumed time) only when its context is not round-robin and its timeout handler is valid, as seL4's `endTimeslice` (`can_timeout_fault && !isRoundRobin(sc) && validTimeoutHandler(thread)`, `src/kernel/thread.c`); otherwise the round-robin append or the postpone runs. The fault is the only change: the budget-expiry pass that timed out a blocked IPC was removed at `v0.37.219`, and the `ipcTimeout` error code (42) stays in the ABI. Consumes SX68.1's slot. | The budget and CBS theorems; `faultLabel_ne_timeout` retires into the timeout fault's label theorem. | `fault_handling_4core.expected`; `smp_4core_scheduler.expected` |
 
-| SX69.2 | `doReplyTransfer`'s re-fault branch (`src/kernel/thread.c`): a reply to a thread whose context's refill is not ready raises a timeout fault from inside the reply when the thread has a valid timeout handler and the answered fault was not a timeout, as seL4 does; check first what seL4's SMP code does for an answered thread homed on another core, and design the lock set from that. Until it lands the thread waits for its refill instead (the conformance row's deviation). | The context is on a release queue whenever the branch would fire (no refill stranded); the reply arms' lock sets and preservation with the nested fault delivery. | a QEMU scenario per reply path |
+| SX69.2 | `doReplyTransfer`'s re-fault branch (`src/kernel/thread.c`) on the Reply arm: a reply to a thread whose context's refill is not ready raises a timeout fault from inside the reply when the thread has a valid timeout handler and the answered fault was not a timeout, as seL4 does; check first what seL4's SMP code does for an answered thread homed on another core, and design the lock set from that. The fault suite drives the Reply re-fault through the compiled arm; it has not yet run on a booted image, and SX69.3's QEMU scenario adds it. | The context is on a release queue whenever the branch would fire (no refill stranded); the reply arm's lock set and preservation with the nested fault delivery. | the fault suite's re-fault cases; the archive lane at zero allocations on the existing reply trips |
+| SX69.3 | The same tail on the reply-receive arms: seL4's `handleReplyRecv` runs `doReplyTransfer`, tail included, before `receiveIPC`, so the tail sits between the caller's answer and the receive leg, in one shared step the composites take. Until it lands a ReplyRecv answer waits for the refill (the conformance row's deviation). A ReplyRecv answer to a thread with no budget leaves it off the run queue, as seL4's postpone. Depends on SX69.2. | The reply-receive arms' lock sets, write ledger and every preservation family with the nested fault delivery. | a QEMU scenario showing both re-faults (Reply and ReplyRecv) and the ReplyRecv answer with no budget staying off the run queue |
 
 **Acceptance:** `timeout-fault-delivered`, `round-robin-overrun-not-faulted`,
 `blocked-call-not-timed-out`.
@@ -2159,7 +2160,7 @@ Carried from SX53.3 part 2 (2026-12-06): nothing writes `Running` yet, so a thre
   why).  QEMU: `timeout-fault-delivered`, `timeout-no-donation-yield-to`,
   `timeout-refill-while-held-*`, `timeout-configure-queued-context`,
   `timeout-round-robin-overrun-not-faulted-*`, `blocked-call-not-timed-out`,
-  all at zero allocations.  The re-fault branch is SX69.2.
+  all at zero allocations.  The re-fault branch is SX69.2 (Reply) and SX69.3 (ReplyRecv).
 
 ### SX70 — CNode Delete, Revoke and Mutate (D16, D17, D74)
 

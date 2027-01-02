@@ -9471,6 +9471,21 @@ theorem updateSchedContext_preserves_objects_invExt (st : SystemState)
   · exact rewriteObject_preserves_objects_invExt _ _ _ _ hInv
   · exact hInv
 
+
+/-- WS-ZA ZA6.33: a context's rewrite is a kind-preserving write. -/
+theorem updateSchedContext_kindPreservingWrite (st : SystemState)
+    (scId : SeLe4n.SchedContextId) (f : SeLe4n.Kernel.SchedContext → SeLe4n.Kernel.SchedContext)
+    (hInv : st.objects.invExt) :
+    kindPreservingWrite st (st.updateSchedContext scId f) := by
+  unfold updateSchedContext
+  split
+  · next sc h _ =>
+    refine rewriteObject_kindPreservingWrite _ _ _ _ hInv (fun old hOld => ?_)
+      (fun old hOld => ?_) (fun old hOld => ?_) (fun old hOld => ?_) (fun old hOld => ?_)
+    all_goals
+      rw [(getSchedContext?_eq_some_iff st scId sc).mp h] at hOld; cases hOld; rfl
+  · exact kindPreservingWrite.refl st
+
 theorem updateSchedContext_objects_ne (st : SystemState) (scId : SeLe4n.SchedContextId)
     (f : SeLe4n.Kernel.SchedContext → SeLe4n.Kernel.SchedContext) (k : SeLe4n.ObjId)
     (hNe : scId.toObjId ≠ k) (hInv : st.objects.invExt) :

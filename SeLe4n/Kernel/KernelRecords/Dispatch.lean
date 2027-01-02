@@ -100,12 +100,16 @@ theorem RecordsStage.of_fst_eq {α : Type} {st st' : SystemState} {p : SystemSta
 the reachable bundle the deletes carry, every `.Inactive` thread's IPC
 quiescence, which the resume reads of its target, and the store's retype
 readiness, which the retype arm's carves read their ids' freshness off
-(`SystemState.retypeReady`). -/
+(`SystemState.retypeReady`), and the current threads dequeued. -/
 structure RecordsArmPremises (st : SystemState) : Prop where
   deletes : reachableDeleteBundle st
   inactiveQuiescent : ∀ t tcb, st.getTcb? t = some tcb → tcb.threadState = .Inactive →
     threadIpcFieldsQuiescent st t
   ready : st.retypeReady
+  /-- WS-SX SX69.2: every core's current thread is on no run queue and on one
+  core, what a reply's re-fault reads to take the answered thread off its
+  placement. -/
+  dequeued : st.currentDequeuedUnique
 
 /-- **A reply holder's cancel keeps the records** (WS-SX SX4): the suspend's IPC
 cancel and its revert, as the suspend runs them, then the `Inactive` write,
@@ -1293,11 +1297,13 @@ records**: the reply leg (`RecordsStage.replyTransferOnCoreChecked`), then the
 notification's completion on the replier the reply leg left `.ready`. -/
 theorem replyRecvCompletesSignalArm_recordsStage {ctx : LabelingContext}
     {tid prevCaller : SeLe4n.ThreadId} {label : Nat} {msg : IpcMessage} {grant : Bool}
-    {c : Concurrency.CoreId} {st st' : SystemState} (hInv : st.objects.invExt)
+    {c : Concurrency.CoreId} {st st' : SystemState} (hReach : ipcReachable st)
+    (hD : st.currentDequeuedUnique)
     (h : replyRecvCompletesSignalArm ctx tid prevCaller label msg grant c st = .ok ((), st')) :
     RecordsStage st st' := by
+  have hInv := hReach.objects_invExt
   obtain ⟨st1, hR, hOr⟩ := replyRecvCompletesSignalArm_split h
-  have hS := RecordsStage.replyTransferOnCoreChecked hR
+  have hS := RecordsStage.replyTransferOnCoreChecked hReach hD hR
   rcases hOr with rfl | ⟨_, ⟨t, hT, hReady⟩, hC⟩
   · exact hS
   · exact hS.trans (completeSignalArm_recordsStage (replyTransferOnCoreChecked_stepCovers c hInv hR).2
@@ -1368,7 +1374,7 @@ theorem dispatchWithCapChecked_recordsStage (ctx : LabelingContext)
   case none.reply.replyCap rid =>
     repeat' split at h
     all_goals first | (cases h; done) | skip
-    exact RecordsStage.replyTransferOnCoreChecked h
+    exact RecordsStage.replyTransferOnCoreChecked P.deletes.1 P.dequeued h
   case none.replyRecv.object epId =>
     split at h
     · cases h
@@ -1384,7 +1390,7 @@ theorem dispatchWithCapChecked_recordsStage (ctx : LabelingContext)
     repeat' split at h
     -- WS-SX SX33: a refused reply runs the receive alone, as the skip does
     all_goals first | (cases h; done) | (exact receiveResolvedArm_recordsStage ctx decoded tid executingCore gate epId st st' P hCaller h) | skip
-    · exact replyRecvCompletesSignalArm_recordsStage P.deletes.2.1.2.1 h
+    · exact replyRecvCompletesSignalArm_recordsStage P.deletes.1 P.dequeued h
     rename_i hX
     cases h
     exact (RecordsStage.replyRecvTransferOnCore P.deletes.1 hCaller hX).trans

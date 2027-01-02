@@ -295,16 +295,16 @@ theorem faultReplyOnCore {replier faulted : SeLe4n.ThreadId} {mi : MessageInfo}
         dsimp only
         exact A.andThen fun h => of_frame (LendersFrame.faultReplyApplyOnCore st1 faulted _ h)
 
-/-- **The checked reply transfer** (seL4 `doReplyTransfer`): a faulted caller
-through the fault reply, any other through the checked reply leg, the reply's
-capability transfer and the staged frame. -/
-theorem replyTransferOnCoreChecked {replier callerTid : SeLe4n.ThreadId}
+/-- **The checked reply leg** (seL4 `doReplyTransfer` before its timeout tail):
+a faulted caller through the fault reply, any other through the checked reply
+leg, the reply's capability transfer and the staged frame. -/
+theorem replyDeliverOnCoreChecked {replier callerTid : SeLe4n.ThreadId}
     {mi : MessageInfo} {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool}
     {c : CoreId} {st st' : SystemState} (hInv : st.objects.invExt)
     (hLink : replyCallerLinkageReciprocal st) {keep : Bool}
-    (h : _root_.SeLe4n.Kernel.replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c
+    (h : _root_.SeLe4n.Kernel.replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c
       st keep = .ok ((), st')) : LendersStep ctx st st' := by
-  unfold _root_.SeLe4n.Kernel.replyTransferOnCoreChecked at h
+  unfold _root_.SeLe4n.Kernel.replyDeliverOnCoreChecked at h
   split at h
   · have S := faultReplyOnCore (ctx := ctx) (replier := replier) (faulted := callerTid) (mi := mi)
       (regs := regs) (c := c) hInv hLink keep
