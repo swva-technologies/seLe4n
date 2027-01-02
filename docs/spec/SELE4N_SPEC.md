@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.31` (`lakefile.toml`) |
+| **Package version** | `0.38.33` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 722,275 across 893 Lean files |
 | **Test LoC** | 86,173 across 69 Lean test suites |
@@ -1761,7 +1761,7 @@ internal; nothing a thread writes names one.
   guest's label, and one that only writes a guest's registers or capabilities
   needs a label that flows to the guest's. Left to D81, by name (each writes
   its target on the capability alone and answers its caller one bit or more of
-  the target's state per call, until `pasRefined`): the CNode Delete, Revoke and MintReplyCap; Untyped Retype (CC-9 is its registered heap bit); the VSpace Map and Unmap and the eight cache operations; the scheduling context's Configure, Unbind and UnbindObject; the IRQ handler's Ack, SetNotification and Clear, the IRQ control's Get; the ASID control's MakePool; the TCB's UnbindNotification, Suspend, Resume, SetPriority, SetMCPriority, SetIPCBuffer, SetAffinity, SetSpace and SetTimeoutEndpoint; every capability lookup through another label's CNode (its guard and bits-left fault); the scheduling effect of Resume and of WriteRegisters' and CopyRegisters' resume flag, which may take the caller's core; and the write to the source slot that CNode Copy, Mint and Move make only on success (the derivation link, an untyped source set full, the emptied source).
+  the target's state per call, until `pasRefined`): the CNode Delete, Revoke and MintReplyCap; Untyped Retype (its heap-admission bit, CC-9, retired at `v0.38.32`: a retype reads only its untyped's memory and the id range its untyped lies in, which carries one label); the VSpace Map and Unmap and the eight cache operations; the scheduling context's Configure, Unbind and UnbindObject; the IRQ handler's Ack, SetNotification and Clear, the IRQ control's Get; the ASID control's MakePool; the TCB's UnbindNotification, Suspend, Resume, SetPriority, SetMCPriority, SetIPCBuffer, SetAffinity, SetSpace and SetTimeoutEndpoint; every capability lookup through another label's CNode (its guard and bits-left fault); the scheduling effect of Resume and of WriteRegisters' and CopyRegisters' resume flag, which may take the caller's core; and the write to the source slot that CNode Copy, Mint and Move make only on success (the derivation link, an untyped source set full, the emptied source).
   What the non-interference theorems observe includes register state since
   `v0.38.30`: `projectKernelObject` shows a visible thread's saved registers,
   FP context and pending message, and `projectResident` each core's resident
@@ -5605,14 +5605,13 @@ hardware target, the expected maximum object count is `maxObjects = 65536`.
   `objectsCapacity`).  Corollary
   `proofLayerInvariantBundle.objects_insert_eq_insertNoResize`.  Since
   v0.37.207 a carve is admitted only for a child id the table holds a slot for
-  (`ObjectStore.fits`, part of `CarveRequest.heapAdmitted`), so its store is
-  the in-place write (`storedState_eq_room`) and the heap model carries no
-  growth term.  Since v0.38.13 the compiled check, the window's and the carve's
-  index arithmetic run on 64-bit words: `MachineState.kernelHeapFreeBytes` is
-  a `UInt64`, the specification compares its `.toNat`, and the compiled forms
-  (`heapAdmittedW` over `windowHeapFitsW`, `CarveRequest.objectW` over the
-  `untypedNext*W` builders) are joined to it by `CarveRequest.windowHeapFitsW_eq`
-  and `CarveRequest.objectW_eq`, with no premise.
+  (`ObjectStore.fits`, the first conjunct of `untypedRetypeAdmittedAt`), so its
+  store is the in-place write (`storedState_eq_room`).  Since v0.38.13 the
+  window's and the carve's index arithmetic run on 64-bit words, joined to the
+  specification by `CarveRequest.objectW_eq` with no premise.  Since `v0.38.32`
+  the slot is the only capacity a carve asks beyond its untyped's region: the
+  kernel heap's capacity check, its free-bytes field and its entry read retired
+  with WS-UC UC11.
   The ASID pool table is a fixed-size vector, so it never resizes (since
   v0.37.108, when it replaced the ASID Robin Hood table).  Only the boot's
   own state holds a boot-sized table: the boot starts from
@@ -6934,16 +6933,13 @@ past the CNode is `RangeError(0, slots − 1)`, a count of 0 or past the limit
 `RangeError(1, 26)`, a window past the CNode's end `RangeError(1, slots −
 offset)`), every slot empty (`DeleteFirst`), the reset, the region for all
 `n` objects and the device rule; then the model's checks of all `n` ids, the
-store's capacity for `n` more objects and the kernel heap for `n` objects with the tables'
-growth (`windowHeapBytes`).  The heap's refusal, like the region's, carries the
+store's capacity for `n` more objects.  The region's refusal carries the
 untyped's own bytes left (`untypedMemoryLeft`, seL4's `memoryLeft`), and so
-does a single carve's, which also asks the heap after every other check
-(`untypedRetypeRefusalWith`); no refusal carries the heap's free bytes, which
-every security label shares and the projection omits.  Every refusal reads the
-heap only through its admission bit (`untypedRetypeRefusalWith_heapFree`,
-`untypedRetypeWindowRefusalWith_heapFree`); that one bit is the accepted covert
-channel CC-9 (`acceptedCovertChannel_heapAdmission`) and registered debt until
-WS-UC UC11 retires the heap check (`v0.37.115`).  Only then do the carves run
+does a single carve's refusal for a child id with no slot of the object store,
+asked after every other check (`untypedRetypeRefusalWith`).  No check reads
+the kernel heap: from `v0.37.115` to `v0.38.32` one did, and its admission bit was
+the accepted covert channel CC-9; WS-UC UC11 retired both, since every carve's
+cells lie in its untyped's range.  Only then do the carves run
 (`untypedRetypeWindowWrites`).  On tables that hold `invExt`, an admitted
 window runs every carve (`untypedRetypeWindow_admitsEveryCarve`,
 `Lifecycle/Operations/RetypeWindowAdmission.lean`): no refusal follows a
@@ -13552,12 +13548,13 @@ contention), which is what leaves the lock-contention channel CC-5 a
 hardware *timing* channel and nothing more.
 
 **The accepted covert channels are data.**  `acceptedCovertChannelsPerCore`
-lists CC-1 … CC-9 as `CovertChannel` records carrying the plan's channel
+lists CC-1 … CC-8 as `CovertChannel` records carrying the plan's channel
 number, the WS-W mitigation note, the severity, whether the channel is
 *model-visible* (carried by the model: `ObservableState`, or for CC-8's audit
-trail and CC-9's retype heap admission the caller's own syscall outcome) and
-whether SMP gives it one instance per core — five model-visible, four
-hardware-only, five per-core,
+trail the caller's own syscall outcome) and
+whether SMP gives it one instance per core — four model-visible, four
+hardware-only, five per-core (CC-9, the retype's heap admission, retired at
+`v0.38.32`),
 each split checked rather than asserted, and each entry paired with the
 theorem that fixes its status.  `enforcementBoundaryPerCore` was, at this round, the canonical
 38-entry boundary plus the one operation SMP adds — the 2PL bracket,

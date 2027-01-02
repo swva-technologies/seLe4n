@@ -214,7 +214,7 @@
     {
      "operation": "operation 29",
      "scenario": "vspace-unify-instruction-unmapped",
-     "ceiling": 10573
+     "ceiling": 10460
     },
     {
      "operation": "operation 30",
@@ -240,7 +240,7 @@
     {
      "operation": "operation 35",
      "scenario": "cspace-revoke",
-     "ceiling": 15074
+     "ceiling": 14913
     },
     {
      "operation": "operation 36",
@@ -297,7 +297,7 @@
     {
      "operation": "operation 47",
      "scenario": "irq-handler-clear",
-     "ceiling": 13954
+     "ceiling": 13783
     },
     {
      "operation": "operation 48",

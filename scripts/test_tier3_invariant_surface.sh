@@ -3400,22 +3400,15 @@ run_check "INVARIANT" rg -n -U 'def untypedRetypeFromCap[^\n]*(\n([ \t][^\n]*)?)
 run_check "INVARIANT" rg -n -U 'def carveRequestOf\?[^\n]*(\n([ \t][^\n]*)?)*  \| \.vspaceRoot => if sizeBits = 0 then \.ok \.vspaceRoot else \.error \(\.invalidArgument 0\)$' SeLe4n/Kernel/API.lean
 run_negative_check "INVARIANT" rg -n 'freshAsid' SeLe4n tests
 run_negative_check "INVARIANT" rg -n 'CarveRequest\.admissible' SeLe4n
-# The single carve asks the heap last, after the capability and every other
-# check, as the window does and as seL4 checks the capability first.
+# The single carve asks the object store's slot for the child last, after the
+# capability and every other check, as the window does and as seL4 checks the
+# capability first.  WS-UC UC11 retired the kernel heap's capacity check: every
+# carve's cells lie in its untyped's range, so no retype reads a capacity
+# other labels share, and nothing in the kernel names the heap's free bytes.
 run_check "INVARIANT" rg -n -U '^@\[inline\] def untypedRetypeRefusalWith[^\n]*\n[^\n]*\n[^\n]*\n  match SystemState\.lookupSlotCap st src with$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n -U '^              \.untypedRegionExhausted \(untypedMemoryLeftAt ut idx\)\n            else if !heapOk then \.untypedRegionExhausted \(untypedMemoryLeftAt ut idx\)\n            else \.illegalState$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-# A refused retype never answers the kernel heap's free bytes: the heap is
-# shared by every security label and lies outside the information-flow
-# projection.  Every memory refusal answers the issuing untyped's own bytes
-# left (`untypedMemoryLeft`, seL4's `memoryLeft`); the window's heap refusal
-# is the region refusal's payload.
-run_negative_check "INVARIANT" rg -n 'untypedRegionExhausted.*kernelHeapFreeBytes' SeLe4n
-run_check "INVARIANT" rg -n -U '^              if !heapOk then\n                some \(\.untypedRegionExhausted \(untypedMemoryLeftAt ut idx\)\)$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean
-# The split carve's admission asks the kernel heap's capacity in its
-# conjunction, so the compiled dispatch never performs a carve the heap cannot
-# hold; which refusal answers is the refusal's order, where the heap is last.
-run_check "INVARIANT" rg -n -U '^@\[inline\] noncomputable def untypedRetypeAdmittedAt [^\n]*\n[^\n]*\n  req\.heapAdmitted st childId &&$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n -U '^noncomputable def CarveRequest\.heapAdmitted \(st : SystemState\) \(req : CarveRequest\) \(childId : SeLe4n\.ObjId\) :\n    Bool :=\n  decide \(req\.heapBytes ≤ st\.machine\.kernelHeapFreeBytes\.toNat\) && st\.objects\.fits childId$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
+run_check "INVARIANT" rg -n -U '^              \.untypedRegionExhausted \(untypedMemoryLeftAt ut idx\)\n            else if !slotOk then \.untypedRegionExhausted \(untypedMemoryLeftAt ut idx\)\n            else \.illegalState$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
+run_negative_check "INVARIANT" rg -n 'kernelHeapFreeBytes|heapAdmitted|ffiKernelHeapFreeBytes' SeLe4n
+run_check "INVARIANT" rg -n -U '^@\[inline\] noncomputable def untypedRetypeAdmittedAt [^\n]*\n[^\n]*\n  st\.objects\.fits childId &&$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 # The routed retype arm answers every refusal of the window from the checks'
 # words (`untypedRetypeWindowRefusalCodeW`) before any write, then resets the
 # untyped (`untypedRetypeResetK`, answering `preempted` through the
@@ -3519,7 +3512,7 @@ run_check "INVARIANT" rg -n -U '^  memory : projectMemory ctx observer st. = pro
 # WS-SX SX53.1 part 2 (D87): the window checks its ids only for the address
 # space; its admission takes the pools' soundness and the tree's shape in place
 # of the self, collision, interrupt-node, idle and sentinel checks.
-run_check "INVARIANT" rg -n -U 'def untypedRetypeWindowRefusalWith[^\n]*(\n([ \t][^\n]*)?)*          else if drawableObjIds st\.idPools untypedId < count then\n            some \.objectStoreCapacityExceeded\n          else\n            match retypeWindowAddressRefusal st untypedId 0 count with$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean
+run_check "INVARIANT" rg -n -U 'def untypedRetypeWindowRefusalWith[^\n]*(\n([ \t][^\n]*)?)*          else if drawableObjIds st\.idPools untypedId < count then\n            some \.objectStoreCapacityExceeded\n          else\n            retypeWindowAddressRefusal st untypedId 0 count$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean
 run_negative_check "INVARIANT" rg -n 'retypeWindowIdsRefusal' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean SeLe4n/Kernel/Lifecycle/Operations/RetypeWindowAdmission.lean
 run_check "INVARIANT" rg -n -U '^theorem untypedRetypeWindow_admitsEveryCarve[^\n]*\n[^\n]*\n    \(hInv : st\.objects\.invExt\) \(hB : st\.bookkeepingAgrees\)$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindowAdmission.lean
 run_check "INVARIANT" rg -n '^theorem windowObjId_admissible($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindowAdmission.lean
@@ -5469,7 +5462,7 @@ run_check "INVARIANT" rg -n '^  pstate : UInt64 := 0$' SeLe4n/Machine.lean
 run_check "INVARIANT" rg -n '^  rf\.pstate % 16 == 0$' SeLe4n/Kernel/Architecture/TrapFrameSave.lean
 # PR #904 (v0.36.41): the syscall entry's save rewinds a vacated core's frame to
 # its SVC, so the resident thread re-issues the syscall its deschedule interrupted.
-run_check "INVARIANT" rg -n -U '^            \(Architecture\.saveCapturedSyscallFrame\n              \(Architecture\.StalledFrameSave\.saveStalledFrames st execCore\n                stallCode₀ stalled₀ stallKind₀ stallCode₁ stalled₁ stallKind₁\)\n              execCore frame\) wordBytes\n            \(wordToNatSmall wordCount\)\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n -U '^          \(Architecture\.saveCapturedSyscallFrame\n            \(Architecture\.StalledFrameSave\.saveStalledFrames st execCore\n              stallCode₀ stalled₀ stallKind₀ stallCode₁ stalled₁ stallKind₁\)\n            execCore frame\) wordBytes\n          \(wordToNatSmall wordCount\)\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_negative_check "INVARIANT" rg -n 'Architecture\.saveCapturedTrapFrame st execCore frame' SeLe4n/Kernel/SyscallDispatchEntry.lean
 # WS-BP BP7.8: the sender's overflow words are read from RAM and synced into the
 # model before the decode, at the seam and in its structural marker.  WS-ZA
@@ -5491,7 +5484,7 @@ run_check "INVARIANT" rg -n '^        let n2 ← captureOverflowRuns ks sstop ss
 run_check "INVARIANT" rg -n '^    let n1 ← captureSenderCapAddrs tidW msgInfo n0$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_check "INVARIANT" rg -n '^        captureSenderCapAddrs ks sInfo n2$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_check "INVARIANT" rg -n -U '^    if captured\.is_none\(\) \{\n        crate::gic::halt_all\(\);$' rust/sele4n-hal/src/ffi.rs
-run_check "INVARIANT" rg -n '^          \(Architecture\.IpcBufferRead\.syncUserWords$' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n '^        \(Architecture\.IpcBufferRead\.syncUserWords$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_check "INVARIANT" rg -n -U '^          let st := Architecture\.saveCapturedTrapFrame st0 c \(some frame\)\n          let pending0 := reschedulePendingSnapshot st\n          let mid := faultEntryStepState lctx st ectx w coreId$' SeLe4n/Kernel/FaultEntry.lean
 run_check "INVARIANT" rg -n -U '^          let st := Architecture\.saveCapturedSyscallFrame st0 c \(some frame\)\n          let pending0 := reschedulePendingSnapshot st\n          let mid := unknownSyscallEntryStepState lctx st ectx w coreId$' SeLe4n/Kernel/FaultEntry.lean
 # An unknown syscall's restart PC is the SVC itself, seL4's FaultIP (lel_syscall
@@ -5962,12 +5955,7 @@ run_check "INVARIANT" rg -n '^theorem receiveReplyFaultsW_eq($|[ ({:\[\]])' SeLe
 run_negative_check "INVARIANT" rg -n 'match syscallLookupCap gate st with' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '\(faultDeliverOnCoreChecked ctx stW tid fault fctx executingCore\)\.1' SeLe4n/Platform/FFI.lean
 run_negative_check "INVARIANT" rg -n 'faultDeliverOnCore ctx stW' SeLe4n/Platform/FFI.lean
-run_check "INVARIANT" rg -n -U '^      let r := syscallDispatchCrossCoreBracketedStepWords ctx execCore trapped\n        \(SeLe4n\.Model\.SystemState\.withKernelHeapFreeBytes\n          \(Architecture\.IpcBufferRead\.syncUserWords\n            \(Architecture\.saveCapturedSyscallFrame\n              \(Architecture\.StalledFrameSave\.saveStalledFrames st execCore\n                stallCode₀ stalled₀ stallKind₀ stallCode₁ stalled₁ stallKind₁\)\n              execCore frame\) wordBytes\n            \(wordToNatSmall wordCount\)\)\n          heapFree\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
-# The kernel heap's free bytes are read as a word before the atomic step, from
-# the HAL's export, which the exerciser image alone may cap.
-run_check "INVARIANT" rg -n -U '^  let wordBytes ← Platform\.FFI\.ffiEntryWordBuffer\n([ \t]*(--[^\n]*)?\n)*  let heapFree ← Platform\.FFI\.ffiKernelHeapFreeBytes$' SeLe4n/Kernel/SyscallDispatchEntry.lean
-run_check "INVARIANT" rg -n -U '^pub extern "C" fn ffi_kernel_heap_free_bytes\(\) -> u64 \{\n    crate::lean_heap::reported_kernel_heap_free_bytes\(\)\n\}$' rust/sele4n-hal/src/ffi.rs
-run_check "INVARIANT" rg -n -U '^#\[cfg\(feature = "smp_exercisers"\)\]\npub fn set_reported_free_bytes_ceiling\(' rust/sele4n-hal/src/lean_heap.rs
+run_check "INVARIANT" rg -n -U '^      let r := syscallDispatchCrossCoreBracketedStepWords ctx execCore trapped\n        \(Architecture\.IpcBufferRead\.syncUserWords\n          \(Architecture\.saveCapturedSyscallFrame\n            \(Architecture\.StalledFrameSave\.saveStalledFrames st execCore\n              stallCode₀ stalled₀ stallKind₀ stallCode₁ stalled₁ stallKind₁\)\n            execCore frame\) wordBytes\n          \(wordToNatSmall wordCount\)\)' SeLe4n/Kernel/SyscallDispatchEntry.lean
 # The syscall's number and arguments cross the boundary once: the HAL passes
 # no argument, and the Lean side reads them all from the context it takes whole
 # (WS-ZA ZA6.27).  Capture and restore are one call each, not one per word.
@@ -9181,11 +9169,8 @@ run_check "INVARIANT" rg -n '^theorem auditReadFromCore_crossCoreNonInterference
 # monitor-controlled drain flips lower-domain declassification results.
 run_check "INVARIANT" rg -n '^noncomputable def acceptedCovertChannel_auditOccupancy($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
 run_check "INVARIANT" rg -n '^theorem acceptedCovertChannel_auditOccupancy_capacity_gates($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
-# CC-9: the retype's heap admission, its one-bit evidence the two refusals'
-# heap-independence theorems, bound to the entry through the typed evidence arm.
-run_check "INVARIANT" rg -n '^noncomputable def acceptedCovertChannel_heapAdmission($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
-run_check "INVARIANT" rg -n '^theorem acceptedCovertChannel_heapAdmission_one_bit($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
-run_check "INVARIANT" rg -n '^  \| \.heapAdmission => acceptedCovertChannel_heapAdmission_one_bit$' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
+# CC-9 (the retype's heap admission) retired with the heap check at WS-UC UC11.
+run_negative_check "INVARIANT" rg -n 'heapAdmission' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
 run_check "INVARIANT" rg -n '^theorem auditOccupancy_alphabet_bounded($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/AuditRead.lean
 run_check "INVARIANT" rg -n '^theorem declassifyObjectFromCore_audit_log_full($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/Declassification.lean
 run_check "INVARIANT" rg -n '^theorem auditDrain_flips_declassify_outcome($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/AuditRead.lean
@@ -10264,8 +10249,8 @@ run_check "INVARIANT" rg -n '^theorem rescheduleSgisFromFlags_recordSyscallRefus
 # diagnosis says it is (three conjuncts fail `isDefEq` for structural reasons).
 run_check "INVARIANT" rg -n '^theorem proofLayerInvariantBundle_setDeclassificationRefusals($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/Invariant.lean
 run_check "INVARIANT" rg -n '^theorem recordSyscallRefusal_preserves_proofLayerInvariantBundle($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
-run_check "INVARIANT" rg -n -U 'the accepted-channel inventory is nine — the ledger adds none"\n    \(decide \(acceptedCovertChannelsPerCore\.length = 9\) &&\n     decide \(CovertChannelId\.all\.length = 9\)\)$' tests/SmpInformationFlowSuite.lean
-run_check "INVARIANT" rg -n '^theorem acceptedCovertChannel_perCoreCount : acceptedCovertChannelsPerCore\.length = 9 := by rfl$' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
+run_check "INVARIANT" rg -n -U 'the accepted-channel inventory is eight — the ledger adds none"\n    \(decide \(acceptedCovertChannelsPerCore\.length = 8\) &&\n     decide \(CovertChannelId\.all\.length = 8\)\)$' tests/SmpInformationFlowSuite.lean
+run_check "INVARIANT" rg -n '^theorem acceptedCovertChannel_perCoreCount : acceptedCovertChannelsPerCore\.length = 8 := by rfl$' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
 run_check "INVARIANT" rg -n 'flooding the ring evicts, but the eviction is COUNTED' tests/SmpInformationFlowSuite.lean
 
 # SM9.B tests: the six runtime groups, their load-bearing negatives, and the
@@ -19820,20 +19805,6 @@ run_check "INVARIANT" rg -n '^    let v := classify env fwd pop \(codeRoots \+\+
 run_check "INVARIANT" rg -n '^  failures := failures \+\+ reconcile v\.unrooted pins anchorOnly$' tests/TheoremLivenessGate.lean
 run_check "INVARIANT" rg -n '^    let ws := ws \+\+ anchorOnlyUnkept env fwd v\.unrooted anchorOnly pins$' tests/TheoremLivenessGate.lean
 run_check "INVARIANT" rg -n '^            got = anchors\.classify_search\(line\)$' scripts/theorem_anchor_lines.py
-# WS-SX SX53.3 part 3.1 (D101): a table's entry array is charged the heap run
-# the HAL serves it: the Lean rounding mirrors lean_heap.rs's constants, and the
-# carve charges the page table and the root through it.
-run_check "INVARIANT" rg -n '^pub const PAGE_SIZE: usize = 4096;$' rust/sele4n-hal/src/lean_heap.rs
-run_check "INVARIANT" rg -n '^pub const OBJECT_SIZE_DELTA: usize = 8;$' rust/sele4n-hal/src/lean_heap.rs
-run_check "INVARIANT" rg -n '^pub const MAX_SMALL_OBJECT_SIZE: usize = 4096;$' rust/sele4n-hal/src/lean_heap.rs
-run_check "INVARIANT" rg -n '^        let pages = size\.div_ceil\(PAGE_SIZE\);$' rust/sele4n-hal/src/lean_heap.rs
-run_check "INVARIANT" rg -n '^noncomputable def kernelHeapPageBytes : Nat := 4096$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n '^noncomputable def kernelHeapMaxSmallBytes : Nat := 4096$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n '^noncomputable def kernelHeapSizeQuantum : Nat := 8$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n '^theorem tableEntriesHeapBytes_eq : tableEntriesHeapBytes = 12288 := by$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n '^theorem carvedPageTableHeapBytes_eq : carvedPageTableHeapBytes = 13312 := by$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n -U '^theorem carvedVSpaceRootHeapBytes_eq :\n    carvedVSpaceRootHeapBytes = carvedObjectHeapBytes \+ 4 \* 1024 \+ tableEntriesHeapBytes := by$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n '^theorem CarveRequest\.objectHeapBytes_pageTable($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 # WS-SX SX53.3 part 3.1 (D101): a mapping epoch stays below 2^64.  The tag
 # refuses with resourceExhausted once the frame and the address space resolve
 # and before its first store; the fresh map's in-place admission and the
