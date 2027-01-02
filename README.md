@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://img.shields.io/github/check-runs/swva-technologies/seLe4n/main?label=CI" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://img.shields.io/github/check-runs/swva-technologies/seLe4n/main?label=Security&amp;nameFilter=Security%20Signal%20%2F%20Secret%20%2B%20Dependency%20%2B%20CodeQL" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.38.33-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.38.34-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -223,7 +223,7 @@ and [`docs/REGISTERED_DEBT.md`](docs/REGISTERED_DEBT.md).
 
 | Attribute | Value |
 |-----------|-------|
-| **Version** | `0.38.33` |
+| **Version** | `0.38.34` |
 | **Lean toolchain** | `v4.37.1` |
 | **Production Lean LoC** | 722,275 across 893 files |
 | **Test Lean LoC** | 86,173 across 69 test suites |
