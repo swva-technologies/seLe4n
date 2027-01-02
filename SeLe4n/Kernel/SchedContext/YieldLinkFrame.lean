@@ -241,11 +241,11 @@ theorem RunQueueStage.of_objectsAgreeOffYield {st st' : SystemState}
       fun h _ => .of_unset (hU h) hRes⟩,
     fun _ _ _ _ d => currentDequeuedUniqueExcept_of_eq (by rw [hS]) hL hM d, fun _ _ => hM⟩
 
-/-- WS-ZA ZA6.29: **a step that writes only the yield link ends, linking only
-threads of `L`**, is a kernel entry's worth of steps that links only threads of
+/-- WS-ZA ZA6.29: **a step that writes only the yield link ends, setting only
+links of `L`**, is a kernel entry's worth of steps that sets only links of
 `L` (`RunQueueEntryStageOn`): `RunQueueStage.of_objectsAgreeOffYield` with the
 link frame let through `L`. -/
-theorem RunQueueEntryStageOn.of_objectsAgreeOffYield {L : SeLe4n.ObjId → Prop}
+theorem RunQueueEntryStageOn.of_objectsAgreeOffYield {L : SeLe4n.ObjId → UInt32 → Prop}
     {st st' : SystemState}
     (hA : objectsAgreeOffYield st' st) (hS : st'.scheduler = st.scheduler)
     (hI : st.objects.invExt → st'.objects.invExt)
@@ -287,11 +287,11 @@ theorem setYieldLink_objectsAgreeOffYield (st : SystemState) (s : SeLe4n.SchedCo
       (fun sc => { sc with yieldFromCode := caller.word }) hInv (fun _ => rfl))
 
 /-- WS-ZA ZA6.29: **the link's set is a kernel entry's worth of steps that
-links its caller alone**, when both its ends are clear and neither is the
+links its caller to its context alone**, when both its ends are clear and neither is the
 reserved id `0`. -/
-theorem setYieldLink_runQueueEntryStageOn {L : SeLe4n.ObjId → Prop} (st : SystemState)
+theorem setYieldLink_runQueueEntryStageOn {L : SeLe4n.ObjId → UInt32 → Prop} (st : SystemState)
     (s : SeLe4n.SchedContextId) (caller : SeLe4n.ThreadId) (hs : s.val ≠ 0) (hc : caller.val ≠ 0)
-    (hL : L caller.toObjId)
+    (hL : L caller.toObjId s.word)
     (hClear : st.objects.invExt → ∃ sc t, st.getSchedContext? s = some sc ∧ sc.yieldFromCode = 0 ∧
       st.getTcb? caller = some t ∧ t.yieldToCode = 0) :
     RunQueueEntryStageOn L st (setYieldLink st s caller) :=

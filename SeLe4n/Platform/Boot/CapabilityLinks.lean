@@ -850,7 +850,7 @@ theorem linkBootCapabilities_bootLinkedShape (config : PlatformConfig) (ist : In
     (hZ : (linkBootCapabilities config ist).state.nullFree) :
     bootLinkedShape (linkBootCapabilities config ist) := by
   obtain ⟨hShape, ⟨hCdt, hF⟩, ⟨hA1, hA3, hA4⟩, hUnt, ⟨rq, re, rp, hSch⟩, hRun, ⟨hNodup, hQ⟩,
-    hBindings, hMaps⟩ := h
+    hBindings, hMaps, hSCB⟩ := h
   have hInv₀ := ist.hAllTables.objects.1
   have hE : ist.state.cdt = CapDerivationTree.empty := hCdt
   have hK : (linkBootCapabilities config ist).state.cdt.carves = CarveRecords.empty := by
@@ -908,7 +908,9 @@ theorem linkBootCapabilities_bootLinkedShape (config : PlatformConfig) (ist : In
     .of_codes (.of_objectsAgreeOffDerivationLinks hA) hBindings,
     (have h := SystemState.liveMappingsRecorded.of_linkReach
       (linkBootSlots_reach ist.state (bootLinkOrder config ist.state)) hInv₀ hMaps
-     h)⟩
+     h),
+    schedContextBindingConsistent_transfer (getTcb?_map_of_agree hA _ (fun _ => rfl))
+      (fun scId => congrArg (Option.map _) (hA.getSchedContext? scId)) hSCB⟩
   · have e := (hA oid).map_withoutLinks
     rw [hO] at e
     cases h0 : ist.state.objects[oid]? with

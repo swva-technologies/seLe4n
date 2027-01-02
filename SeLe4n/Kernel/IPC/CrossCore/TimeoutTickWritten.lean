@@ -54,7 +54,7 @@ context and the handler's endpoint and capability to `onDue`, nothing to
               | none => onNone ()
               | some sc =>
                   if sc.tickExhausts (timeSub st.machine.timer 1) &&
-                      sc.budget.word != sc.period.word then
+                      !sc.roundRobin then
                     resolveTimeoutHandlerK st tid (fun _ => onNone ()) fun epId cap =>
                       if endpointFlowGate ctx epId (ctx.threadLabelOf tid)
                           (ctx.endpointLabelOf epId) then onDue tid scId epId cap
@@ -96,12 +96,12 @@ theorem timeoutDueK_eq {α : Type} (ctx : LabelingContext) (st : SystemState) (c
           cases hR : resolveTimeoutHandler st tid with
           | error e =>
             cases sc.tickExhausts (timeSub st.machine.timer 1) &&
-              sc.budget.word != sc.period.word <;> simp
+              !sc.roundRobin <;> simp
           | ok tgt =>
             cases hG : endpointFlowGate ctx tgt.endpoint (ctx.threadLabelOf tid)
                 (ctx.endpointLabelOf tgt.endpoint) <;>
               cases sc.tickExhausts (timeSub st.machine.timer 1) &&
-                sc.budget.word != sc.period.word <;> simp [hR, hG]
+                !sc.roundRobin <;> simp [hR, hG]
 
 /-- **The fault arm, written in place**: the charge and the consumed time's
 restart in the context's slot, the badge and the count read between them, the

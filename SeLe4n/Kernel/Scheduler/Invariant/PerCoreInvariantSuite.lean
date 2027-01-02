@@ -741,11 +741,11 @@ theorem handleRescheduleSgiOnCore_preserves_schedulerInvariantStructural_smp
 /-- WS-SM SM5.I.8: storing core `c₀`'s idle TCB preserves the structural SMP
 invariant.  The store writes no scheduler field — the idle thread is on no run
 queue (seL4's posture) — so every core is framed: current slots and queues are
-unchanged, and the only object change (the idle slot's `readyIdleThread`) keeps
-every resolving key a TCB. -/
+unchanged, and the object changes (the idle slot's `readyIdleThread`, and the
+idle context at a slot that held no thread) keep every resolving key a TCB. -/
 theorem storeIdleThreadOnCore_preserves_schedulerInvariantStructural_smp
     (st : SystemState) (c₀ : CoreId)
-    (hInv : st.objects.invExt)
+    (hInv : st.objects.invExt) (hNo : idleContextSlotThreadFree st c₀)
     (hPre : schedulerInvariantStructural_smp st) :
     schedulerInvariantStructural_smp (storeIdleThreadOnCore st c₀) := by
   intro c'
@@ -755,7 +755,9 @@ theorem storeIdleThreadOnCore_preserves_schedulerInvariantStructural_smp
   by_cases hEq : t = idleThreadId c₀
   · subst hEq
     rw [storeIdleThreadOnCore_getTcb?_self st c₀ hInv]; rfl
-  · rw [storeIdleThreadOnCore_getTcb?_ne st c₀ t hInv hEq]; exact hsome
+  · obtain ⟨tcb, hT⟩ := Option.isSome_iff_exists.mp hsome
+    rw [storeIdleThreadOnCore_getTcb?_ne st c₀ t hInv hEq
+      (idleSchedContextId_toObjId_ne_of_getTcb? hNo hT)]; exact hsome
 
 -- ── §3.7  Per-core CBS replenishment (`replenishOnCore`) ──
 
@@ -1249,22 +1251,23 @@ core-`c₀`-pinned, so it can only be current on `c₀`; the `∀ c'` form state
 invariant the dispatch maintains without appealing to affinity placement). -/
 theorem storeIdleThreadOnCore_preserves_schedulerInvariantStructuralReg_smp
     (st : SystemState) (c₀ : CoreId)
-    (hInv : st.objects.invExt)
+    (hInv : st.objects.invExt) (hNo : idleContextSlotThreadFree st c₀)
     (hNotCurAny : ∀ c', st.scheduler.currentOnCore c' ≠ some (idleThreadId c₀))
     (hPre : schedulerInvariantStructuralReg_smp st) :
     schedulerInvariantStructuralReg_smp (storeIdleThreadOnCore st c₀) := by
   refine schedulerInvariantStructuralReg_smp_of_base_and_ctx
-    (storeIdleThreadOnCore_preserves_schedulerInvariantStructural_smp st c₀ hInv
+    (storeIdleThreadOnCore_preserves_schedulerInvariantStructural_smp st c₀ hInv hNo
       (fun c => (hPre c).1)) ?_
   intro c'
   refine contextMatchesCurrentOnCore_frame_at
     (storeIdleThreadOnCore_currentOnCore st c₀ c')
     (by rw [storeIdleThreadOnCore_machine]) ?_ (hPre c').1.2.1 (hPre c').2
   intro tid tcb hcur htcb
-  -- `tid = current c' ≠ idleThreadId c₀`, so the store's only object write frames it.
+  -- `tid = current c' ≠ idleThreadId c₀` resolves, so neither of the store's writes touches it.
   have hne : tid ≠ idleThreadId c₀ := by
     intro he; subst he; exact hNotCurAny c' hcur
-  rw [storeIdleThreadOnCore_getTcb?_ne st c₀ tid hInv hne]
+  rw [storeIdleThreadOnCore_getTcb?_ne st c₀ tid hInv hne
+    (idleSchedContextId_toObjId_ne_of_getTcb? hNo htcb)]
   exact ⟨tcb, htcb, RegisterFile.beq_self _⟩
 
 -- ============================================================================
@@ -1714,12 +1717,12 @@ theorem handleRescheduleSgiOnCore_preserves_schedulerInvariantStructuralRegNodup
 
 theorem storeIdleThreadOnCore_preserves_schedulerInvariantStructuralRegNodup_smp
     (st : SystemState) (c₀ : CoreId)
-    (hInv : st.objects.invExt)
+    (hInv : st.objects.invExt) (hNo : idleContextSlotThreadFree st c₀)
     (hNotCurAny : ∀ c', st.scheduler.currentOnCore c' ≠ some (idleThreadId c₀))
     (hPre : schedulerInvariantStructuralRegNodup_smp st) :
     schedulerInvariantStructuralRegNodup_smp (storeIdleThreadOnCore st c₀) := by
   refine schedulerInvariantStructuralRegNodup_smp_of_reg_and_nodup
-    (storeIdleThreadOnCore_preserves_schedulerInvariantStructuralReg_smp st c₀ hInv hNotCurAny
+    (storeIdleThreadOnCore_preserves_schedulerInvariantStructuralReg_smp st c₀ hInv hNo hNotCurAny
       (fun c => (hPre c).1)) ?_
   -- No queue is written.
   intro c'
@@ -3328,14 +3331,18 @@ theorem timerTickOnCore_preserves_allThreadsTimeSlicePositive (st : SystemState)
 -- for the local replenish-wake reschedule arms.
 
 /-- `storeIdleThreadOnCore` preserves `allThreadsTimeSlicePositive` — it inserts
-the idle TCB (`readyIdleThread c`, `timeSlice` the positive TCB default). -/
+the idle context, no thread, and the idle TCB (`readyIdleThread c`, `timeSlice`
+the positive TCB default). -/
 theorem storeIdleThreadOnCore_preserves_allThreadsTimeSlicePositive (st : SystemState)
     (c : CoreId) (hInv : st.objects.invExt) (h : allThreadsTimeSlicePositive st) :
     allThreadsTimeSlicePositive (storeIdleThreadOnCore st c) :=
-  allThreadsTimeSlicePositive_of_insert_pos hInv
-    (SystemState.withObjectStored_objects st (idleThreadId c).toObjId
+  allThreadsTimeSlicePositive_of_insert_pos (storeIdleContextOnCore_preserves_objects_invExt st c hInv)
+    (SystemState.withObjectStored_objects (storeIdleContextOnCore st c) (idleThreadId c).toObjId
       (KernelObject.tcb (readyIdleThread c)))
-    (by show 0 < 5; decide) h
+    (by show 0 < 5; decide)
+    (allThreadsTimeSlicePositive_of_insert_schedContext hInv
+      (SystemState.withObjectStored_objects st (idleSchedContextId c).toObjId
+        (KernelObject.schedContext (idleContextOf c))) h)
 
 /-- `switchDomainOnCore` preserves `allThreadsTimeSlicePositive` — its only object
 write is the outgoing register-context save (`saveOutgoingContextOnCore`); the
@@ -3496,10 +3503,11 @@ theorem handleRescheduleSgiOnCore_preserves_schedulerInvariantStrong_smp
 
 theorem storeIdleThreadOnCore_preserves_schedulerInvariantStrong_smp
     (st : SystemState) (c₀ : CoreId) (hInv : st.objects.invExt)
+    (hNo : idleContextSlotThreadFree st c₀)
     (hNotCurAny : ∀ c', st.scheduler.currentOnCore c' ≠ some (idleThreadId c₀))
     (hPre : schedulerInvariantStrong_smp st) :
     schedulerInvariantStrong_smp (storeIdleThreadOnCore st c₀) :=
-  ⟨storeIdleThreadOnCore_preserves_schedulerInvariantStructuralRegNodup_smp st c₀ hInv hNotCurAny hPre.1,
+  ⟨storeIdleThreadOnCore_preserves_schedulerInvariantStructuralRegNodup_smp st c₀ hInv hNo hNotCurAny hPre.1,
    storeIdleThreadOnCore_preserves_allThreadsTimeSlicePositive st c₀ hInv hPre.2⟩
 
 theorem switchDomainOnCore_preserves_schedulerInvariantStrong_smp

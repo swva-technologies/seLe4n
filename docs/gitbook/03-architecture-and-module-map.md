@@ -493,9 +493,10 @@ equivalence theorems (M-01), error asymmetry documentation (L-18).
     N-domain `SecurityDomain`/`DomainFlowPolicy`, BIBA lattice alternatives,
     `DeclassificationPolicy` with enforcement operation (WS-H10).
 - `SeLe4n/Kernel/InformationFlow/Projection.lean`
-  - observer projection helpers, `ObservableState` with 11 fields including
+  - observer projection helpers, `ObservableState`, including
     domain-gated `machineRegs` (WS-H10), domain timing metadata
-    (`domainTimeRemaining`, `domainScheduleIndex`, WS-H8), `memory`, and
+    (`domainTimeRemaining`, `domainScheduleIndex`, WS-H8), `memory`, the
+    audit trail for an observer cleared for every label, and
     the `lowEquivalent` relation scaffold with refl/symm/trans.
 - `SeLe4n/Kernel/InformationFlow/Enforcement.lean` (re-export hub)
   - `Enforcement/Wrappers.lean` — the policy-checked wrappers (among them

@@ -160,36 +160,16 @@ theorem bootEnableInterruptsOp_notificationInertObjects (ist : IntermediateState
   rw [bootEnableInterruptsOp_objects_eq] at hk
   exact h k o hk
 
-/-- The fold over the idle threads, at one key: the pre-fold object, or a
-core's idle thread stored at that core's key. -/
-theorem foldl_storeIdleThread_objects_cases_at
-    (L : List SeLe4n.Kernel.Concurrency.CoreId) (ist : IntermediateState)
-    (oid : SeLe4n.ObjId) (obj : KernelObject)
-    (h : (L.foldl storeIdleThread ist).state.objects[oid]? = some obj) :
-    ist.state.objects[oid]? = some obj ∨
-      ∃ c ∈ L, oid = (idleThreadId c).toObjId ∧ obj = KernelObject.tcb (readyIdleThread c) := by
-  induction L generalizing ist with
-  | nil => exact Or.inl h
-  | cons x xs ih =>
-    simp only [List.foldl_cons] at h
-    rcases ih (storeIdleThread ist x) h with hStep | ⟨c, hc, hK, hEq⟩
-    · by_cases hKey : (idleThreadId x).toObjId = oid
-      · subst hKey
-        rw [storeIdleThread_objects_self ist x] at hStep
-        exact Or.inr ⟨x, List.mem_cons_self .., rfl,
-          by injection hStep with hStep; exact hStep.symm⟩
-      · rw [storeIdleThread_objects_ne ist x oid hKey] at hStep
-        exact Or.inl hStep
-    · exact Or.inr ⟨c, List.mem_cons.mpr (Or.inr hc), hK, hEq⟩
-
-/-- The idle threads are inert. -/
+/-- The idle threads and their contexts are inert. -/
 theorem foldl_storeIdleThread_notificationInertObjects
     (L : List SeLe4n.Kernel.Concurrency.CoreId) (ist : IntermediateState)
     (h : NotificationInertObjects ist.state) :
     NotificationInertObjects (L.foldl storeIdleThread ist).state := by
   intro k o hk
-  rcases foldl_storeIdleThread_objects_cases_at L ist k o hk with hPre | ⟨c, -, rfl, rfl⟩
+  rcases foldl_storeIdleThread_objects_cases_keyed L ist k o hk with
+    hPre | ⟨c, -, rfl, rfl⟩ | ⟨c, -, -, rfl⟩
   · exact h k o hPre
+  · rfl
   · rfl
 
 /-- Starting a thread writes its scheduling state, its IPC state (`.ready`)
@@ -216,15 +196,29 @@ theorem startInitialThreadOnCore_notificationInertObjects (st : SystemState)
         (startInitialThreadOnCore_objectsAgree hT hF hExt) ?_
       exact (h.insert hExt hReady).insert (ObjectStore.invExt_insert _ _ _ hExt) hStarted
 
+/-- WS-SX SX60.1: binding an initial thread's context keeps every object
+inert: the thread keeps its IPC state and run links, and a context is inert. -/
+theorem bindInitialContextOnCore_notificationInertObjects (st : SystemState)
+    (tid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) (hExt : st.objects.invExt)
+    (h : NotificationInertObjects st) :
+    NotificationInertObjects (bindInitialContextOnCore st tid scId) := fun k o hk => by
+  rcases bindInitialContextOnCore_objects_cases st tid scId hExt k o hk with
+    e | ⟨t, -, e, rfl⟩ | ⟨sc, -, -, rfl⟩
+  · exact h _ _ e
+  · exact h k (.tcb t) e
+  · rfl
+
 /-- Starting the initial threads keeps every object inert. -/
-theorem foldl_startInitialThread_notificationInertObjects (L : List SeLe4n.ThreadId)
+theorem foldl_startInitialThread_notificationInertObjects (L : List InitialThread)
     (ist : IntermediateState) (h : NotificationInertObjects ist.state) :
     NotificationInertObjects (L.foldl startInitialThread ist).state := by
   induction L generalizing ist with
   | nil => exact h
-  | cons t ts ih =>
-    exact ih _ (startInitialThreadOnCore_notificationInertObjects ist.state t
-      ist.hAllTables.objects.1 h)
+  | cons it ts ih =>
+    exact ih _ (startInitialThreadOnCore_notificationInertObjects _ it.thread
+      (bindInitialContext ist it.thread it.context).hAllTables.objects.1
+      (bindInitialContextOnCore_notificationInertObjects ist.state it.thread it.context
+        ist.hAllTables.objects.1 h))
 
 /-- The interrupt nodes are inert. -/
 theorem installIrqNodes_notificationInertObjects (n : Nat) (hn : n ≤ InterruptLineSet.capacity)
@@ -276,7 +270,7 @@ configuration's objects are: the plain boot, the boot VSpace root, interrupt
 enable, the idle threads, the initial threads' start, the interrupt nodes, the
 root server and the capability links, in the order the deployments run them. -/
 theorem bootPipeline_notificationInertObjects (config : PlatformConfig)
-    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (threads : List SeLe4n.ThreadId)
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (threads : List InitialThread)
     (n : Nat) (id : SeLe4n.ObjId) (vsr : VSpaceRoot)
     (hCfg : ∀ e ∈ config.initialObjects, notificationInertObject e.obj = true)
     (hn : n ≤ InterruptLineSet.capacity) :

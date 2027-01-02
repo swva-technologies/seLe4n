@@ -3048,7 +3048,8 @@ private def stYieldLinkable : SystemState :=
 
 /-- **A gated yieldTo keeps the yield links labelled.**  The yield links are an
 invariant the information-flow proofs assume at the syscall entry
-(`yieldLinksLabelled`; its preservation there is registered debt): the link a
+(`yieldLinksLabelled`; its preservation there is
+`syscallDispatchEntryState_preserves_yieldLinksLabelled`): the link a
 yieldTo sets names a context whose label the two-way gate found equal to the
 caller's.  Here a kernel-trusted caller yields to a kernel-trusted context, the
 gate admits it, the call sets the link, and every link is still labelled; either

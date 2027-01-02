@@ -2218,10 +2218,12 @@ example (ctx : LabelingContext) (L : SecurityLabel) (s₁ s₂ : SystemState) (c
     (hAD : s₁.scheduler.activeDomainOnCore c = s₂.scheduler.activeDomainOnCore c)
     (hDTR : s₁.scheduler.domainTimeRemainingOnCore c = s₂.scheduler.domainTimeRemainingOnCore c)
     (hDSI : s₁.scheduler.domainScheduleIndexOnCore c = s₂.scheduler.domainScheduleIndexOnCore c)
-    (hRegs : s₁.machine.regsOnCore c = s₂.machine.regsOnCore c) :
+    (hRegs : s₁.machine.regsOnCore c = s₂.machine.regsOnCore c)
+    (hTrail : projectAuditTrail (IfObserver.ofLabel L) s₁
+      = projectAuditTrail (IfObserver.ofLabel L) s₂) :
     ObservableState.onCore ctx c L s₁ = ObservableState.onCore ctx c L s₂ :=
   onCore_perCore_independence ctx L hObjects hIrq hIndex hDomSched hMem hPools
-    hAsidPools hResident hRQ hCur hAD hDTR hDSI hRegs
+    hAsidPools hResident hRQ hCur hAD hDTR hDSI hRegs hTrail
 
 -- SM8.A.4: a write to a different core's current slot is invisible.
 example (ctx : LabelingContext) (L : SecurityLabel) (s : SystemState) (c c' : CoreId)
@@ -2836,15 +2838,16 @@ example (ctx : LabelingContext) (observer : IfObserver)
       = auditReadWord (liftLabelingContext ctx) monitorClearance reader s₂ op :=
   auditRead_no_channel ctx observer monitorClearance reader s₁ s₂ op h
 
--- SM9.A.4b: the drain is invisible to every ordinary observer on every core —
--- it writes only the trail and the epoch, neither of which is projected.
+-- SM9.A.4b: the drain is invisible on every core to an observer not cleared for
+-- every label — it writes only the trail and the epoch, which that view hides.
 example (ctx : LabelingContext) (observer : IfObserver) (gctx : GenericLabelingContext)
     (monitorClearance : Option SecurityDomain) (c : CoreId) (count : Nat)
     (st : SystemState) (n : Nat) (st' : SystemState) (viewCore : CoreId)
+    (hNoTrail : auditTrailObservable observer = false)
     (hStep : auditDrainVisiblePrefix gctx monitorClearance c count st = .ok (n, st')) :
     projectStateOnCore ctx observer st' viewCore = projectStateOnCore ctx observer st viewCore :=
   auditDrain_preserves_projectionOnCore ctx observer gctx monitorClearance c count st n st'
-    viewCore hStep
+    viewCore hNoTrail hStep
 
 -- SM9.A.9: the confused-deputy gate.  A capability carrying every right to an
 -- ordinary object is refused — authority is a `CapTarget`, not a right, which is
@@ -5543,16 +5546,16 @@ private def auditOccupancyProbeEvent : DeclassificationEvent :=
     predecessorWords := {} }
 
 /-- §4.8  The accepted covert-channel inventory (SM8.B.8 / SM8.B.9 / SM8.B.10;
-CC-8 added by SM9.A, PR #870 round 7; CC-9, the retype's heap admission, at
-`v0.37.115`). -/
+CC-8 added by SM9.A, PR #870 round 7; CC-9, the retype's heap admission,
+registered at `v0.37.115` and retired with the heap check at WS-UC UC11). -/
 private def runCovertChannelInventoryChecks : IO Unit := do
-  IO.println "--- §4.8 the nine accepted covert channels ---"
-  assertBool "nine channels, numbered CC-1 .. CC-9 in order"
-    (decide (acceptedCovertChannelsPerCore.length = 9) &&
+  IO.println "--- §4.8 the eight accepted covert channels ---"
+  assertBool "eight channels, numbered CC-1 .. CC-8 in order"
+    (decide (acceptedCovertChannelsPerCore.length = 8) &&
      decide (acceptedCovertChannelsPerCore.map CovertChannel.channelId
-       = [1, 2, 3, 4, 5, 6, 7, 8, 9]))
-  assertBool "five are carried by the model; four are hardware-only"
-    (decide ((acceptedCovertChannelsPerCore.filter CovertChannel.modelVisible).length = 5) &&
+       = [1, 2, 3, 4, 5, 6, 7, 8]))
+  assertBool "four are carried by the model; four are hardware-only"
+    (decide ((acceptedCovertChannelsPerCore.filter CovertChannel.modelVisible).length = 4) &&
      decide ((acceptedCovertChannelsPerCore.filter
         (fun ch => !ch.modelVisible)).length = 4))
   -- CC-8 is deliberately NOT per-core: the trail is one SystemState singleton,
@@ -5560,12 +5563,6 @@ private def runCovertChannelInventoryChecks : IO Unit := do
   assertBool "five have one instance per core under SMP — CC-8 is not among them"
     (decide ((acceptedCovertChannelsPerCore.filter CovertChannel.perCoreInstance).length = 5) &&
      decide (acceptedCovertChannel_auditOccupancy.perCoreInstance = false))
-  -- CC-9 reads the one shared kernel heap, through the caller's own outcome.
-  assertBool "CC-9 (heap admission) is model-visible, shared, and low"
-    (decide (acceptedCovertChannel_heapAdmission.channelId = 9) &&
-     decide (acceptedCovertChannel_heapAdmission.modelVisible = true) &&
-     decide (acceptedCovertChannel_heapAdmission.perCoreInstance = false) &&
-     decide (acceptedCovertChannel_heapAdmission.severity = CovertChannelSeverity.low))
   assertBool "CC-5 (lock contention) is registered as timing-only, not model-visible"
     (decide (acceptedCovertChannel_lockContention.channelId = 5) &&
      decide (acceptedCovertChannel_lockContention.modelVisible = false) &&
@@ -5603,11 +5600,11 @@ private def runCovertChannelInventoryChecks : IO Unit := do
   -- without deciding what proves its classification.
   assertBool "the id-indexed inventory IS the list one, entry for entry"
     (decide (CovertChannelId.all.map covertChannelEntry = acceptedCovertChannelsPerCore) &&
-     decide (CovertChannelId.all.length = 9))
+     decide (CovertChannelId.all.length = 8))
   assertBool "every channel cites a projection theorem (no empty citation)"
     (CovertChannelId.all.all (fun id => decide ((covertChannelEvidenceName id).length > 0)))
-  assertBool "eight distinct witnesses — the two residency channels share one"
-    (decide ((CovertChannelId.all.map covertChannelEvidenceName).eraseDups.length = 8))
+  assertBool "seven distinct witnesses — the two residency channels share one"
+    (decide ((CovertChannelId.all.map covertChannelEvidenceName).eraseDups.length = 7))
   -- The load-bearing negative for the evidence table: the citations are not all
   -- the same string, i.e. the table really does discriminate between channels.
   assertBool "NEGATIVE: the machine-timer and scheduling citations differ"
@@ -5626,7 +5623,6 @@ private def runCovertChannelInventoryChecks : IO Unit := do
      have _v := covertChannelEvidence .tlbResidency
      have _i := covertChannelEvidence .icacheResidency
      have _a := covertChannelEvidence .auditOccupancy
-     have _h := covertChannelEvidence .heapAdmission
      true)
   -- The load-bearing negative for the *typed* table: the two classifications
   -- are genuinely different propositions, so the arms are not interchangeable.
@@ -6354,7 +6350,7 @@ private def runLiveDeclassifyChecks : IO Unit := do
          decide (st.objectIds = niState.objectIds) &&
          decide (st.scheduler.currentOnCore c1 = niState.scheduler.currentOnCore c1) &&
          decide (st.machine.timer = niState.machine.timer))
-  assertBool "…and is invisible on EVERY core (the trail is outside the projection)"
+  assertBool "…and is invisible on EVERY core (a low observer is shown no trail)"
     (match liveDeclassRun liveDeclassLabeling with
      | none => false
      | some st => allCores.all (fun c =>
@@ -8351,8 +8347,8 @@ private def auditMixedState : SystemState :=
   { niState with declassificationAudit := AuditRing.ofList auditMixedTrail }
 
 /-- The SM9.A half: what the *reader* returns, and what it refuses.  The trail
-itself is outside `ObservableState` (a content channel out of exactly the
-boundary it polices), so these lines are the only record of the read side. -/
+itself is shown only to an observer cleared for every label, so these lines are
+the only record of what a partial reader gets. -/
 private def auditReaderTraceLines : List String :=
   [ -- The clearance filter, computed at both reader classes over the same trail.
     s!"[smp-information-flow] audit view: trail {auditMixedTrail.length} entries, \
@@ -8837,11 +8833,10 @@ private def runRefusalGateChecks : IO Unit := do
      allSlots.all (fun i => decide ((after.recent.get i).isSome = true)))
   -- The ledger owes no covert-channel entry of its own, and the reason is the
   -- contrast with the trail: bounded and shared, but NOT fail-closed, so its
-  -- occupancy has no unprivileged carrier.  (The ninth entry, CC-9, is the
-  -- retype's heap admission, not the ledger.)
-  assertBool "the accepted-channel inventory is nine — the ledger adds none"
-    (decide (acceptedCovertChannelsPerCore.length = 9) &&
-     decide (CovertChannelId.all.length = 9))
+  -- occupancy has no unprivileged carrier.
+  assertBool "the accepted-channel inventory is eight — the ledger adds none"
+    (decide (acceptedCovertChannelsPerCore.length = 8) &&
+     decide (CovertChannelId.all.length = 8))
   assertBool "NEGATIVE: the TRAIL's occupancy does reach an unprivileged caller — the ledger's does not"
     (let fullLog := List.replicate maxDeclassificationAuditEntries
        (auditEntry auditPartialReader auditPartialReader lowNotification 0 c0)

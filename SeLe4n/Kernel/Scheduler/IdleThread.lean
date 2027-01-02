@@ -126,6 +126,59 @@ theorem idleThreadId_toObjId_ne {c₁ c₂ : CoreId}
     (h : c₁ ≠ c₂) : (idleThreadId c₁).toObjId ≠ (idleThreadId c₂).toObjId :=
   fun hEq => idleThreadId_ne h (SeLe4n.ThreadId.toObjId_injective _ _ hEq)
 
+/-- **WS-SX SX60.2**: core `c`'s idle scheduling context, seL4-MCS's
+    `ksIdleThreadSC`: the ids just past the idle threads',
+    `[idleThreadIdBase + numCores, idleThreadIdBase + 2 * numCores)`, kept for
+    the kernel as the idle threads' are (`isIdleObjId`). -/
+@[inline] def idleSchedContextId (c : CoreId) : SeLe4n.SchedContextId :=
+  ⟨0x7146 + SeLe4n.Kernel.Concurrency.numCores.toUInt32 + UInt32.ofNat c.val⟩
+
+/-- An idle context's id, as a number. -/
+theorem idleSchedContextId_val (c : CoreId) :
+    (idleSchedContextId c).val = idleThreadIdBase + SeLe4n.Kernel.Concurrency.numCores + c.val := by
+  have hc := c.isLt
+  have h := SeLe4n.Kernel.Concurrency.twoNumCores_le_max
+  unfold SeLe4n.Kernel.Concurrency.maxCoreCount at h
+  have e : SeLe4n.Kernel.Concurrency.numCores.toUInt32.toNat = SeLe4n.Kernel.Concurrency.numCores :=
+    UInt32.toNat_ofNat_of_lt' (by unfold UInt32.size; omega)
+  have e2 : (UInt32.ofNat c.val).toNat = c.val :=
+    UInt32.toNat_ofNat_of_lt' (by unfold UInt32.size; omega)
+  unfold idleSchedContextId idleThreadIdBase
+  simp only [SeLe4n.SchedContextId.val_mk, UInt32.toNat_add, e, e2, UInt32.reduceToNat]
+  omega
+
+/-- **WS-SX SX60.2**: distinct cores' idle contexts take distinct object
+    slots. -/
+theorem idleSchedContextId_toObjId_injective {c₁ c₂ : CoreId}
+    (h : (idleSchedContextId c₁).toObjId = (idleSchedContextId c₂).toObjId) : c₁ = c₂ := by
+  have hv : (idleSchedContextId c₁).val = (idleSchedContextId c₂).val :=
+    congrArg SeLe4n.ObjId.val h
+  rw [idleSchedContextId_val, idleSchedContextId_val] at hv
+  exact Fin.ext (by omega)
+
+/-- No idle context is the reserved id. -/
+@[simp] theorem idleSchedContextId_ne_reserved (c : CoreId) : idleSchedContextId c ≠ ⟨0⟩ := by
+  intro h
+  have := congrArg SeLe4n.SchedContextId.val h
+  rw [idleSchedContextId_val] at this
+  simp only [SeLe4n.SchedContextId.val_mk, UInt32.toNat_zero, idleThreadIdBase] at this
+  omega
+
+/-- An idle context's word is never the reserved `0`. -/
+theorem idleSchedContextId_word_ne_zero (c : CoreId) : (idleSchedContextId c).word ≠ 0 :=
+  fun h => idleSchedContextId_ne_reserved c (by cases hx : idleSchedContextId c; simp_all)
+
+/-- **WS-SX SX60.2**: no idle context shares an object slot with an idle
+    thread. -/
+theorem idleSchedContextId_toObjId_ne_idleThreadId (c c' : CoreId) :
+    (idleSchedContextId c).toObjId ≠ (idleThreadId c').toObjId := by
+  intro h
+  have hv : (idleSchedContextId c).val = (idleThreadId c').val :=
+    congrArg SeLe4n.ObjId.val h
+  rw [idleSchedContextId_val, idleThreadId_val] at hv
+  have := c'.isLt
+  omega
+
 /-- **WS-RR RR5.4** (audit): is `tid` some core's idle thread?  Decides
     membership in the idle id range `[idleThreadIdBase, idleThreadIdBase + numCores)`,
     which `idleThreadId` enumerates exactly (`isIdleThreadId_iff`).
@@ -163,22 +216,58 @@ theorem isIdleThreadId_iff (tid : SeLe4n.ThreadId) :
   · rintro ⟨c, rfl⟩
     exact isIdleThreadId_idleThreadId c
 
-/-- **WS-RR RR5.13** (PR #889 review): is `oid` some core's idle **object** slot?
-    The object-store key form of `isIdleThreadId`, for the boot validator: a
-    platform config may not place an object at an idle slot, or the idle store
-    would overwrite it. -/
+/-- **WS-RR RR5.13** (PR #889 review): is `oid` some core's idle **object** slot,
+    its idle thread's or (WS-SX SX60.2) its idle context's?  For the boot
+    validator: a platform config may not place an object at an idle slot, or the
+    idle store would overwrite it. -/
 noncomputable def isIdleObjId (oid : SeLe4n.ObjId) : Bool :=
-  isIdleThreadId (⟨oid.word⟩ : SeLe4n.ThreadId)
+  idleThreadIdBase ≤ oid.toNat && oid.toNat < idleThreadIdBase + 2 * SeLe4n.Kernel.Concurrency.numCores
 
 /-- **WS-RR RR5.13**: every idle thread's object slot is recognised. -/
 theorem isIdleObjId_idleThreadId_toObjId (c : CoreId) :
     isIdleObjId (idleThreadId c).toObjId = true := by
-  unfold isIdleObjId
-  exact isIdleThreadId_idleThreadId c
+  have hc := c.isLt
+  have hv : (idleThreadId c).toObjId.toNat = idleThreadIdBase + c.val := idleThreadId_val c
+  simp only [isIdleObjId, hv, Bool.and_eq_true, decide_eq_true_eq]
+  omega
+
+/-- **WS-SX SX60.2**: every idle context's object slot is recognised. -/
+theorem isIdleObjId_idleSchedContextId_toObjId (c : CoreId) :
+    isIdleObjId (idleSchedContextId c).toObjId = true := by
+  have hc := c.isLt
+  have hv : (idleSchedContextId c).toObjId.toNat =
+      idleThreadIdBase + SeLe4n.Kernel.Concurrency.numCores + c.val := idleSchedContextId_val c
+  simp only [isIdleObjId, hv, Bool.and_eq_true, decide_eq_true_eq]
+  omega
+
+/-- **WS-SX SX60.2**: a slot outside the idle objects' range holds no idle
+    thread. -/
+theorem isIdleThreadId_false_of_isIdleObjId {oid : SeLe4n.ObjId} (h : isIdleObjId oid = false) :
+    isIdleThreadId ⟨oid.word⟩ = false := by
+  have e : (⟨oid.word⟩ : SeLe4n.ThreadId).toNat = oid.toNat := rfl
+  simp only [isIdleObjId, isIdleThreadId, e, Bool.and_eq_false_iff, decide_eq_false_iff_not,
+    Nat.not_le, Nat.not_lt] at h ⊢
+  omega
 
 /-- The word one past the last idle thread's id. -/
 @[inline] def idleThreadIdEndWord (_ : Unit := ()) : UInt32 :=
   0x7146 + SeLe4n.Kernel.Concurrency.numCores.toUInt32
+
+/-- **WS-SX SX60.2**: the word one past the last idle object's id (the idle
+    contexts follow the idle threads). -/
+@[inline] def idleObjIdEndWord (_ : Unit := ()) : UInt32 :=
+  0x7146 + 2 * SeLe4n.Kernel.Concurrency.numCores.toUInt32
+
+theorem idleObjIdEndWord_toNat :
+    (idleObjIdEndWord ()).toNat = idleThreadIdBase + 2 * SeLe4n.Kernel.Concurrency.numCores := by
+  have h := SeLe4n.Kernel.Concurrency.twoNumCores_le_max
+  unfold SeLe4n.Kernel.Concurrency.maxCoreCount at h
+  have e : SeLe4n.Kernel.Concurrency.numCores.toUInt32.toNat = SeLe4n.Kernel.Concurrency.numCores :=
+    UInt32.toNat_ofNat_of_lt' (by unfold UInt32.size; omega)
+  unfold idleObjIdEndWord idleThreadIdBase
+  rw [UInt32.toNat_add, UInt32.toNat_mul, e]
+  show (0x7146 + 2 % 2 ^ 32 * _ % 2 ^ 32) % 2 ^ 32 = _
+  omega
 
 theorem idleThreadIdEndWord_toNat :
     (idleThreadIdEndWord ()).toNat = idleThreadIdBase + SeLe4n.Kernel.Concurrency.numCores := by
@@ -225,8 +314,14 @@ theorem isIdleThreadId_false_of_window {tid : SeLe4n.ThreadId}
 
 /-- An object id outside the idle window is no idle slot. -/
 theorem isIdleObjId_false_of_window {oid : SeLe4n.ObjId}
-    (h : isIdleWindowObjId oid = false) : isIdleObjId oid = false :=
-  isIdleThreadId_false_of_window h
+    (h : isIdleWindowObjId oid = false) : isIdleObjId oid = false := by
+  have hN : SeLe4n.Kernel.Concurrency.numCores = 4 := rfl
+  unfold isIdleWindowObjId isIdleWindowThreadId at h
+  unfold isIdleObjId SeLe4n.ObjId.toNat SeLe4n.ObjId.val idleThreadIdBase
+  rw [hN]
+  simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not, UInt32.le_iff_toNat_le,
+    UInt32.lt_iff_toNat_lt, UInt32.reduceToNat, Nat.not_le, Nat.not_lt] at h ⊢
+  omega
 
 /-- `isIdleThreadId` over the id's word (two word comparisons; no number is
 built). -/
@@ -242,13 +337,13 @@ def isIdleThreadIdImpl (tid : SeLe4n.ThreadId) : Bool :=
 
 /-- `isIdleObjId` over the id's word. -/
 def isIdleObjIdImpl (oid : SeLe4n.ObjId) : Bool :=
-  0x7146 ≤ oid.word && oid.word < idleThreadIdEndWord ()
+  0x7146 ≤ oid.word && oid.word < idleObjIdEndWord ()
 
 @[csimp] theorem isIdleObjId_eq_impl : @isIdleObjId = @isIdleObjIdImpl := by
   funext oid
-  have he := idleThreadIdEndWord_toNat
-  simp only [isIdleObjId, isIdleThreadId, isIdleObjIdImpl, SeLe4n.ThreadId.toNat,
-    SeLe4n.ThreadId.val, UInt32.le_iff_toNat_le, UInt32.lt_iff_toNat_lt, he]
+  have he := idleObjIdEndWord_toNat
+  simp only [isIdleObjId, isIdleObjIdImpl, SeLe4n.ObjId.toNat,
+    SeLe4n.ObjId.val, UInt32.le_iff_toNat_le, UInt32.lt_iff_toNat_lt, he]
   rfl
 
 /-- WS-ZA ZA6.32: **an object the kernel keeps for itself** — a per-core idle
@@ -262,21 +357,21 @@ def isIdleObjIdImpl (oid : SeLe4n.ObjId) : Bool :=
 `[0x7006, 0x7006 + 320)` and the idle range `[0x7146, 0x7146 + numCores)` are
 one contiguous run, tested by two word comparisons (no number is built). -/
 def isReservedKernelObjIdImpl (oid : SeLe4n.ObjId) : Bool :=
-  0x7006 ≤ oid.word && oid.word < idleThreadIdEndWord ()
+  0x7006 ≤ oid.word && oid.word < idleObjIdEndWord ()
 
 @[csimp] theorem isReservedKernelObjId_eq_impl :
     @isReservedKernelObjId = @isReservedKernelObjIdImpl := by
   funext oid
   have h := oid.word.toNat_lt
-  have he := idleThreadIdEndWord_toNat
-  unfold isReservedKernelObjId isReservedKernelObjIdImpl isIdleObjId isIdleThreadId
+  have he := idleObjIdEndWord_toNat
+  unfold isReservedKernelObjId isReservedKernelObjIdImpl isIdleObjId
     SeLe4n.Model.isIrqNodeObjId SeLe4n.Model.irqNodeIdBase
-    SeLe4n.InterruptLineSet.capacity SeLe4n.ThreadId.toNat
-    SeLe4n.ObjId.toNat SeLe4n.ThreadId.val SeLe4n.ObjId.val
+    SeLe4n.InterruptLineSet.capacity
+    SeLe4n.ObjId.toNat SeLe4n.ObjId.val
   simp only [UInt32.le_iff_toNat_le, UInt32.lt_iff_toNat_lt, he]
   unfold idleThreadIdBase
   by_cases h1 : 0x7006 ≤ oid.word.toNat <;> by_cases h2 : oid.word.toNat < 0x7146 <;>
-    by_cases h3 : oid.word.toNat < 0x7146 + SeLe4n.Kernel.Concurrency.numCores <;>
+    by_cases h3 : oid.word.toNat < 0x7146 + 2 * SeLe4n.Kernel.Concurrency.numCores <;>
     simp_all <;> omega
 
 /-- PR #889 review round 2: does `cap` name a **kernel-reserved object** —
@@ -350,6 +445,14 @@ theorem capTargetsReservedKernelObject_irqNode (cap : SeLe4n.Model.Capability) {
   have hN := SeLe4n.Model.isIrqNodeObjId_irqNodeId (count := SeLe4n.InterruptLineSet.capacity) hLine (by decide)
   simp [capTargetsReservedKernelObject, hNames, isReservedKernelObjId, hN]
 
+/-- **WS-SX SX60.2**: a slot the recogniser rejects is no core's idle context
+    slot. -/
+theorem idleSchedContextId_toObjId_ne_of_not_isIdleObjId (oid : SeLe4n.ObjId)
+    (h : isIdleObjId oid = false) (c : CoreId) : (idleSchedContextId c).toObjId ≠ oid := by
+  intro hEq
+  rw [← hEq, isIdleObjId_idleSchedContextId_toObjId] at h
+  exact Bool.noConfusion h
+
 /-- **WS-RR RR5.13**: a slot the recogniser rejects is no core's idle slot. -/
 theorem idleThreadId_toObjId_ne_of_not_isIdleObjId (oid : SeLe4n.ObjId)
     (h : isIdleObjId oid = false) (c : CoreId) : (idleThreadId c).toObjId ≠ oid := by
@@ -398,7 +501,8 @@ def createIdleThread (c : CoreId) : SeLe4n.Model.TCB :=
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel)
     ipcBuffer    := default
     threadState  := .Running
-    cpuAffinity  := some c }
+    cpuAffinity  := some c
+    scBindingScCode := (idleSchedContextId c).word }
 
 /-- **WS-RR RR5.11** (PR #889 review): the idle TCB as it is **stored** at boot —
     `createIdleThread c` with `threadState := .Ready`.

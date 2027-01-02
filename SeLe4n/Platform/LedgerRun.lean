@@ -76,14 +76,12 @@ inductive LedgerCommit : SystemState → Option PhysicalWriteLedger → SystemSt
         (drainedInstall (entryPost (unknownSyscallEntryStepState lctx (saveCapturedSyscallFrame st c (some frame)) ectx w coreId) c))
   /-- `syscallDispatchCrossCoreEntry`, its first commit and every successor's. -/
   | syscall (ctx : LabelingContext) (e : Concurrency.CoreId) (trapped : InFlightContext)
-      (frame : Option InFlightContext) (bytes : ByteArray) (n : Nat) (heap : UInt64) (st : SystemState) :
+      (frame : Option InFlightContext) (bytes : ByteArray) (n : Nat) (st : SystemState) :
       LedgerCommit st
         (some (syscallDispatchCrossCoreBracketedStepWords ctx e trapped
-          (SystemState.withKernelHeapFreeBytes
-            (IpcBufferRead.syncUserWords (saveCapturedSyscallFrame st e frame) bytes n) heap)).1.2.2.2.2.2.2.2.2.2.1)
+          (IpcBufferRead.syncUserWords (saveCapturedSyscallFrame st e frame) bytes n)).1.2.2.2.2.2.2.2.2.2.1)
         (IpcBufferRead.clearUserWords (syscallDispatchCrossCoreBracketedStepWords ctx e trapped
-          (SystemState.withKernelHeapFreeBytes
-            (IpcBufferRead.syncUserWords (saveCapturedSyscallFrame st e frame) bytes n) heap)).2)
+          (IpcBufferRead.syncUserWords (saveCapturedSyscallFrame st e frame) bytes n)).2)
   /-- `fpAccessEntry`: no drain, no ledger handed. -/
   | fpAccess (c : Concurrency.CoreId) (frame : Option InFlightContext) (st : SystemState) :
       LedgerCommit st none
@@ -107,12 +105,10 @@ inductive LedgerRun : SystemState → Prop
 
 /-- The entry's own reads before its step record no physical write. -/
 theorem syscallEntryStart_pending (st : SystemState) (e : Concurrency.CoreId)
-    (frame : Option InFlightContext) (bytes : ByteArray) (n : Nat) (heap : UInt64) :
-    (SystemState.withKernelHeapFreeBytes
-      (IpcBufferRead.syncUserWords (saveCapturedSyscallFrame st e frame) bytes n) heap).pendingPhysicalWrites =
+    (frame : Option InFlightContext) (bytes : ByteArray) (n : Nat) :
+    (IpcBufferRead.syncUserWords (saveCapturedSyscallFrame st e frame) bytes n).pendingPhysicalWrites =
       st.pendingPhysicalWrites := by
-  have h : WritesStage WritesStage.anyWrite 0 st (SystemState.withKernelHeapFreeBytes
-      (IpcBufferRead.syncUserWords (saveCapturedSyscallFrame st e frame) bytes n) heap) :=
+  have h : WritesStage WritesStage.anyWrite 0 st (IpcBufferRead.syncUserWords (saveCapturedSyscallFrame st e frame) bytes n) :=
     WritesStage.of_ledger_eq
       (by unfold IpcBufferRead.syncUserWords; split <;> ledger_close)
       (by unfold IpcBufferRead.syncUserWords; split <;> ledger_close)
@@ -125,15 +121,14 @@ theorem LedgerCommit.drained {st st' : SystemState} {w : Option PhysicalWriteLed
     st'.pendingPhysicalWrites = [] := by
   cases h with
   | timer | reschedule | interrupt | fault | unknownSyscall => rfl
-  | syscall ctx e trapped frame bytes n heap =>
+  | syscall ctx e trapped frame bytes n =>
     rw [syscallDispatchCrossCoreBracketedStepWords_eq_impl]
     unfold syscallDispatchCrossCoreBracketedStepWordsImpl
     rw [syscallDispatchCrossCoreStepWords_eq]
     obtain ⟨-, -, -, hDr, -⟩ := syscallDispatchCrossCoreStep_drains_physicalWrites ctx e
       trapped.syscallNum trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5
       trapped.x6 trapped.pc trapped.pstate trapped.sp trapped.x30
-      (SystemState.withKernelHeapFreeBytes
-        (IpcBufferRead.syncUserWords (saveCapturedSyscallFrame st e frame) bytes n) heap)
+      (IpcBufferRead.syncUserWords (saveCapturedSyscallFrame st e frame) bytes n)
     dsimp only
     rw [← hDr]
     unfold SystemState.pendingPhysicalWrites
@@ -181,9 +176,9 @@ theorem LedgerCommit.handed_le {st st' : SystemState} {w : PhysicalWriteLedger}
     exact Nat.le_trans (WritesStage.faultEntryStepState_ledger lctx coreId c frame ectx w' hD) hF
   | unknownSyscall lctx coreId c frame ectx w' =>
     exact Nat.le_trans (WritesStage.unknownSyscallEntryStepState_ledger lctx coreId c frame ectx w' hD) hF
-  | syscall ctx e trapped frame bytes n heap =>
+  | syscall ctx e trapped frame bytes n =>
     exact WritesStage.syscallDispatchCrossCoreBracketedStepWords_ledger ctx e trapped
-      ((syscallEntryStart_pending st e frame bytes n heap).trans hD)
+      ((syscallEntryStart_pending st e frame bytes n).trans hD)
 
 /-- **Every state the kernel reference holds owes no physical write**: the
 boot installs a drained state and every commit from a drained state installs

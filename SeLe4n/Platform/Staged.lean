@@ -656,7 +656,7 @@ import SeLe4n.Kernel.InformationFlow.TimeoutTickNonInterference
 -- among them (`PerCoreNonInterferenceStep`, `niStepCoverage_perCore_count`).
 import SeLe4n.Kernel.InformationFlow.PerCoreNonInterferenceStep
 -- The yield links stay labelled (the context's label flows to the yielder's)
--- across every entry but the syscall entry's yieldTo (`yieldLinksLabelled`).
+-- across every kernel entry (`yieldLinksLabelled`).
 import SeLe4n.Kernel.InformationFlow.YieldLinkLabels
 -- WS-SX SX52: the per-core priority operations under the projection, their
 -- reschedule discharged from the hidden scheduling point it reads.
@@ -726,6 +726,14 @@ import SeLe4n.Kernel.InformationFlow.NonInterferenceCrossCore
 -- cross-core declassification rules as data with dependently-typed evidence.
 -- Reachability: staged at SM8.C; SM8.D / SM8.E closure is the next consumer.
 import SeLe4n.Kernel.InformationFlow.DeclassificationPerCore
+-- What a caller the observer sees can learn: two states that look the same answer
+-- each of these calls alike and still look the same (`…_answersAlike`).  The rest
+-- of the directory comes in through these.
+import SeLe4n.Kernel.InformationFlow.VisibleCaller.AuditCalls
+import SeLe4n.Kernel.InformationFlow.VisibleCaller.CNodePremises
+import SeLe4n.Kernel.InformationFlow.VisibleCaller.Interrupts
+import SeLe4n.Kernel.InformationFlow.VisibleCaller.PageUnmap
+import SeLe4n.Kernel.InformationFlow.VisibleCaller.RegisterAccess
 -- WS-SM SM8.D: information flow under fine locks.  What an observer, and what
 -- an integrity policy, can learn from the per-object lock words the SM3
 -- two-phase-locking bracket writes.  `KernelObject.eraseLock` and the factoring

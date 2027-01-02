@@ -258,6 +258,7 @@ structure SharedObservableFragment where
   freeIds : Nat → Option (Nat × Nat × List SeLe4n.ObjId × Bool)
   asidPools : Nat → Option SeLe4n.ObjId
   resident : CoreId → Option SeLe4n.ThreadId
+  auditTrail : Option (AuditRing × RefusalLedger)
 
 /-- SM8.A.2: the components of an observable state that are restricted to the
 observer's core. -/
@@ -278,7 +279,8 @@ noncomputable def ObservableState.sharedFragment (v : ObservableState) : SharedO
     memory := v.memory
     freeIds := v.freeIds
     asidPools := v.asidPools
-    resident := v.resident }
+    resident := v.resident
+    auditTrail := v.auditTrail }
 
 /-- The core-restricted half of an observable state. -/
 noncomputable def ObservableState.perCoreFragment (v : ObservableState) : PerCoreObservableFragment :=
@@ -299,11 +301,11 @@ observer can never silently drop a security-relevant field. -/
 theorem ObservableState.ext_fragments {v₁ v₂ : ObservableState}
     (hShared : v₁.sharedFragment = v₂.sharedFragment)
     (hPerCore : v₁.perCoreFragment = v₂.perCoreFragment) : v₁ = v₂ := by
-  obtain ⟨o₁, r₁, cu₁, ad₁, ih₁, oi₁, dtr₁, ds₁, dsi₁, mr₁, m₁, f₁, a₁, rs₁⟩ := v₁
-  obtain ⟨o₂, r₂, cu₂, ad₂, ih₂, oi₂, dtr₂, ds₂, dsi₂, mr₂, m₂, f₂, a₂, rs₂⟩ := v₂
+  obtain ⟨o₁, r₁, cu₁, ad₁, ih₁, oi₁, dtr₁, ds₁, dsi₁, mr₁, m₁, f₁, a₁, rs₁, at₁⟩ := v₁
+  obtain ⟨o₂, r₂, cu₂, ad₂, ih₂, oi₂, dtr₂, ds₂, dsi₂, mr₂, m₂, f₂, a₂, rs₂, at₂⟩ := v₂
   simp only [ObservableState.sharedFragment, ObservableState.perCoreFragment,
     SharedObservableFragment.mk.injEq, PerCoreObservableFragment.mk.injEq] at hShared hPerCore
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := hShared
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := hShared
   obtain ⟨g1, g2, g3, g4, g5, g6⟩ := hPerCore
   subst_vars
   rfl
@@ -331,7 +333,8 @@ noncomputable def ObservableState.ofFragments (sh : SharedObservableFragment)
     memory := sh.memory
     freeIds := sh.freeIds
     asidPools := sh.asidPools
-    resident := sh.resident }
+    resident := sh.resident
+    auditTrail := sh.auditTrail }
 
 @[simp] theorem ObservableState.ofFragments_sharedFragment (sh : SharedObservableFragment)
     (pc : PerCoreObservableFragment) : (ObservableState.ofFragments sh pc).sharedFragment = sh := by
@@ -373,7 +376,8 @@ core-independent below. -/
         memory := projectMemory ctx (IfObserver.ofLabel L) s
         freeIds := projectFreeIds ctx (IfObserver.ofLabel L) s
         asidPools := projectAsidPools ctx (IfObserver.ofLabel L) s
-        resident := projectResident ctx (IfObserver.ofLabel L) s } := rfl
+        resident := projectResident ctx (IfObserver.ofLabel L) s
+        auditTrail := projectAuditTrail (IfObserver.ofLabel L) s } := rfl
 
 /-- SM8.A.2 (definition-pinning): the per-core fragment of the per-core
 observable state, spelled out.  Every component is an `…OnCore c` projection —
@@ -431,6 +435,11 @@ projection breaks the corresponding `rfl`. -/
 @[simp] theorem onCore_resident (ctx : LabelingContext) (c : CoreId) (L : SecurityLabel)
     (s : SystemState) :
     (ObservableState.onCore ctx c L s).resident = projectResident ctx (IfObserver.ofLabel L) s :=
+  rfl
+
+@[simp] theorem onCore_auditTrail (ctx : LabelingContext) (c : CoreId) (L : SecurityLabel)
+    (s : SystemState) :
+    (ObservableState.onCore ctx c L s).auditTrail = projectAuditTrail (IfObserver.ofLabel L) s :=
   rfl
 
 @[simp] theorem onCore_runnable (ctx : LabelingContext) (c : CoreId) (L : SecurityLabel)
@@ -651,14 +660,16 @@ theorem perCoreSlice_erases_register_content :
             domainScheduleIndex := 0,
             machineRegs := some { pc := 0, sp := 0 },
             memory := SeLe4n.GhostFn.ofFn fun _ => none, freeIds := fun _ => none,
-            asidPools := fun _ => none, resident := fun _ => none },
+            asidPools := fun _ => none, resident := fun _ => none,
+            auditTrail := none },
           { objects := fun _ => none, runnable := [], current := none,
             activeDomain := ⟨0⟩, irqSignalLines := fun _ => false,
             objectIndex := [], domainTimeRemaining := 0, domainSchedule := [],
             domainScheduleIndex := 0,
             machineRegs := some { pc := 1, sp := 0 },
             memory := SeLe4n.GhostFn.ofFn fun _ => none, freeIds := fun _ => none,
-            asidPools := fun _ => none, resident := fun _ => none },
+            asidPools := fun _ => none, resident := fun _ => none,
+            auditTrail := none },
           rfl, ?_⟩
   intro h
   have hval : (0 : Nat) = 1 :=
@@ -678,13 +689,15 @@ theorem perCoreSlice_erases_shared_content :
             objectIndex := [], domainTimeRemaining := 0, domainSchedule := [],
             domainScheduleIndex := 0, machineRegs := none,
             memory := SeLe4n.GhostFn.ofFn fun _ => none, freeIds := fun _ => none,
-            asidPools := fun _ => none, resident := fun _ => none },
+            asidPools := fun _ => none, resident := fun _ => none,
+            auditTrail := none },
           { objects := fun _ => none, runnable := [], current := none,
             activeDomain := ⟨0⟩, irqSignalLines := fun _ => false,
             objectIndex := [SeLe4n.ObjId.ofNat 0], domainTimeRemaining := 0,
             domainSchedule := [], domainScheduleIndex := 0, machineRegs := none,
             memory := SeLe4n.GhostFn.ofFn fun _ => none, freeIds := fun _ => none,
-            asidPools := fun _ => none, resident := fun _ => none },
+            asidPools := fun _ => none, resident := fun _ => none,
+            auditTrail := none },
           rfl, ?_⟩
   intro h
   have hidx : ([] : List SeLe4n.ObjId) = [SeLe4n.ObjId.ofNat 0] :=
@@ -869,11 +882,13 @@ theorem onCore_perCore_independence
     (hAD : s₁.scheduler.activeDomainOnCore c = s₂.scheduler.activeDomainOnCore c)
     (hDTR : s₁.scheduler.domainTimeRemainingOnCore c = s₂.scheduler.domainTimeRemainingOnCore c)
     (hDSI : s₁.scheduler.domainScheduleIndexOnCore c = s₂.scheduler.domainScheduleIndexOnCore c)
-    (hRegs : s₁.machine.regsOnCore c = s₂.machine.regsOnCore c) :
+    (hRegs : s₁.machine.regsOnCore c = s₂.machine.regsOnCore c)
+    (hTrail : projectAuditTrail (IfObserver.ofLabel L) s₁ =
+      projectAuditTrail (IfObserver.ofLabel L) s₂ := by first | rfl | assumption) :
     ObservableState.onCore ctx c L s₁ = ObservableState.onCore ctx c L s₂ := by
   refine ObservableState.ext_fragments ?_ ?_
   · simp only [onCore_sharedFragment, SharedObservableFragment.mk.injEq]
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hTrail⟩
     · funext oid; simp only [projectObjects, SystemState.getObject?]; rw [hObjects]
     · funext irq; simp only [projectIrqSignalLines]; rw [hIrq]
     · simp only [projectObjectIndex]; rw [hIndex]
@@ -1094,40 +1109,44 @@ theorem onCore_tlbShootdown (ctx : LabelingContext) (L : SecurityLabel)
   onCore_perCore_independence ctx L rfl rfl rfl rfl rfl rfl rfl (fun _ => rfl) rfl rfl rfl rfl rfl rfl
 
 /-- SM8.C.8 / SM9.A / WS-ZA ZA5.10: the mounted declassification audit trail —
-its ring, and with it the trail and the epoch — is invisible on every core.
+its ring, and with it the trail and the epoch — is invisible on every core to
+an observer not cleared for every label (`auditTrailObservable`).
 
 The read-set half of `declassificationAudit_write_preserves_projection`,
-lifted to the per-core observer.  The trail is outside `ObservableState`, so
-an audited downgrade moves no per-core view, *and* it is readable through a
-capability-gated, clearance-filtered syscall, which is why SM9.A.4a states the
-reader's flow argument over `auditObservationalEquivalence` rather than over
-`lowEquivalent`.  The epoch is a count of entries the reader may *not* see, so
-being outside the read set is also what makes a drain — the only writer that
-moves it — invisible to every per-core observer.
+lifted to the per-core observer.  The trail is shown whole or not at all, so an
+audited downgrade moves no such observer's view.  The epoch counts entries the
+observer may *not* see, so hiding the ring is also what makes a drain — the only
+writer that moves it — invisible to that observer.  An observer cleared for
+every label sees the ring; what its own read and drain answer is
+`auditRead_answersAlike` and `auditDrain_answersAlike`.
 
 WS-ZA ZA5.10: the ring is one field, so one write covers what the list trail
 and the epoch field each stated: any ring, any epoch, any slots. -/
 theorem onCore_declassificationAudit (ctx : LabelingContext) (L : SecurityLabel)
-    (s : SystemState) (c : CoreId) (v : SeLe4n.Kernel.AuditRing) :
+    (s : SystemState) (c : CoreId) (v : SeLe4n.Kernel.AuditRing)
+    (h : auditTrailObservable (IfObserver.ofLabel L) = false) :
     ObservableState.onCore ctx c L { s with declassificationAudit := v }
       = ObservableState.onCore ctx c L s :=
   onCore_perCore_independence ctx L rfl rfl rfl rfl rfl rfl rfl (fun _ => rfl) rfl rfl rfl rfl rfl rfl
+    (projectAuditTrail_eq_of_hidden _ _ h)
 
 /-- SM9.B.8: the mounted declassification **refusal ledger** is invisible on
-every core.
+every core to an observer not cleared for every label.
 
 The read-set half of `declassificationRefusals_write_preserves_projection`.
-Both halves are needed and neither implies the other: being outside the
-projection says the seam's refusal write moves no observer's view, and being
-outside the per-core read set says the same on a core other than the one the
+Both halves are needed and neither implies the other: the projection's says the
+seam's refusal write does not move the observer's view, and the per-core one
+says the same on a core other than the one the
 refused syscall executed on — which is the statement the cross-core
 non-interference inventory consumes for a syscall that can be refused on any
 core. -/
 theorem onCore_declassificationRefusals (ctx : LabelingContext) (L : SecurityLabel)
-    (s : SystemState) (c : CoreId) (v : SeLe4n.Kernel.RefusalLedger) :
+    (s : SystemState) (c : CoreId) (v : SeLe4n.Kernel.RefusalLedger)
+    (h : auditTrailObservable (IfObserver.ofLabel L) = false) :
     ObservableState.onCore ctx c L { s with declassificationRefusals := v }
       = ObservableState.onCore ctx c L s :=
   onCore_perCore_independence ctx L rfl rfl rfl rfl rfl rfl rfl (fun _ => rfl) rfl rfl rfl rfl rfl rfl
+    (projectAuditTrail_eq_of_hidden _ _ h)
 
 /-- SM9.D.6: an object's declassification **taint words** are invisible on
 every core.
@@ -1472,6 +1491,7 @@ structure ObservableState.visibilityLe (v₁ v₂ : ObservableState) : Prop wher
   freeIds : ∀ k f, v₁.freeIds k = some f → v₂.freeIds k = some f
   asidPools : ∀ k b, v₁.asidPools k = some b → v₂.asidPools k = some b
   resident : ∀ d t, v₁.resident d = some t → v₂.resident d = some t
+  auditTrail : ∀ a, v₁.auditTrail = some a → v₂.auditTrail = some a
 
 theorem ObservableState.visibilityLe_refl (v : ObservableState) : v.visibilityLe v where
   objects := fun _ obj₁ h => ⟨obj₁, h, objectVisibilityLe_refl obj₁⟩
@@ -1488,6 +1508,7 @@ theorem ObservableState.visibilityLe_refl (v : ObservableState) : v.visibilityLe
   freeIds := fun _ _ h => h
   asidPools := fun _ _ h => h
   resident := fun _ _ h => h
+  auditTrail := fun _ h => h
 
 theorem ObservableState.visibilityLe_trans {v₁ v₂ v₃ : ObservableState}
     (h₁ : v₁.visibilityLe v₂) (h₂ : v₂.visibilityLe v₃) : v₁.visibilityLe v₃ where
@@ -1509,6 +1530,7 @@ theorem ObservableState.visibilityLe_trans {v₁ v₂ v₃ : ObservableState}
   freeIds := fun k f h => h₂.freeIds k f (h₁.freeIds k f h)
   asidPools := fun k b h => h₂.asidPools k b (h₁.asidPools k b h)
   resident := fun d t h => h₂.resident d t (h₁.resident d t h)
+  auditTrail := fun a h => h₂.auditTrail a (h₁.auditTrail a h)
 
 /-- SM8.A.5: the membership consequence of the `runnable` sublist clause — the
 form most consumers want, derived so the stronger clause costs nothing. -/
@@ -1591,14 +1613,23 @@ theorem ObservableState.eq_of_visibilityLe_antisymm {v₁ v₂ : ObservableState
     funext fun k => eq_of_option_imp (h₁.asidPools k) (h₂.asidPools k)
   have hResident : v₁.resident = v₂.resident :=
     funext fun d => eq_of_option_imp (h₁.resident d) (h₂.resident d)
+  have hTrail : v₁.auditTrail = v₂.auditTrail := eq_of_option_imp h₁.auditTrail h₂.auditTrail
   have hDomain := h₁.activeDomain
   have hRemaining := h₁.domainTimeRemaining
   have hSchedule := h₁.domainSchedule
   have hIndex := h₁.domainScheduleIndex
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := v₁
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := v₂
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := v₁
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := v₂
   simp only [ObservableState.mk.injEq]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> assumption
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> assumption
+
+/-- A clearance above one that sees the trail sees it too. -/
+theorem auditTrailObservable_monotone {L₁ L₂ : SecurityLabel}
+    (hFlow : securityFlowsTo L₁ L₂ = true)
+    (h : auditTrailObservable (IfObserver.ofLabel L₁) = true) :
+    auditTrailObservable (IfObserver.ofLabel L₂) = true :=
+  List.all_eq_true.mpr fun l hl =>
+    securityFlowsTo_trans _ _ _ (List.all_eq_true.mp h l hl) hFlow
 
 /-- SM8.A.5 (headline): **the per-core observable state is monotone in the
 observer's clearance.**  On any fixed core, an observer whose clearance
@@ -1610,7 +1641,7 @@ scheduler slots, the label selects entities). -/
 theorem onCore_label_monotone (ctx : LabelingContext) (c : CoreId) {L₁ L₂ : SecurityLabel}
     (hFlow : securityFlowsTo L₁ L₂ = true) (s : SystemState) :
     (ObservableState.onCore ctx c L₁ s).visibilityLe (ObservableState.onCore ctx c L₂ s) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- objects: visibility widens, and the projected *content* widens only by
     -- CNode slot un-redaction (`projectKernelObject_visibilityLe_monotone`)
     intro oid obj₁ hGet
@@ -1712,6 +1743,13 @@ theorem onCore_label_monotone (ctx : LabelingContext) (c : CoreId) {L₁ L₂ : 
         rw [ite_eq_left (objectObservable_monotone ctx hFlow _ hObs)]; exact ht
       · simp [hObs] at ht
     · cases ht
+  · -- the audit trail: a clearance above every label stays above every label
+    intro a ha
+    rw [onCore_auditTrail] at ha ⊢
+    unfold projectAuditTrail at ha ⊢
+    split at ha
+    · next hObs => exact (ite_eq_left (auditTrailObservable_monotone hFlow hObs)).trans ha
+    · cases ha
 
 /-- SM8.A.5 (the `objects` component, exactly): off the CNode arm, an object
 visible at the narrower clearance projects to the **same value** at the wider

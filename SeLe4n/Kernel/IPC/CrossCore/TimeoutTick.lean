@@ -47,7 +47,7 @@ open SeLe4n.Kernel.Concurrency (CoreId numCores)
 /-- WS-SX SX69.1: **whether core `c`'s tick raises a timeout fault**, and on
 which thread and context.  seL4's `endTimeslice` condition: the running
 thread's context (bound or donated) is used up by this tick
-(`SchedContext.tickExhausts`), it is not round robin (budget equal to period),
+(`SchedContext.tickExhausts`), it is not round robin (`SchedContext.roundRobin`),
 and the thread's timeout handler resolves and the flow gate admits it
 (`timeoutHandlerAdmitted`). -/
 noncomputable def timeoutFaultDueOnCore (ctx : LabelingContext) (st : SystemState) (c : CoreId) :
@@ -66,7 +66,7 @@ noncomputable def timeoutFaultDueOnCore (ctx : LabelingContext) (st : SystemStat
               | none => none
               | some sc =>
                   if sc.tickExhausts (timeSub st.machine.timer 1) &&
-                      sc.budget.word != sc.period.word &&
+                      !sc.roundRobin &&
                       timeoutHandlerAdmitted ctx st tid then
                     some (tid, scId)
                   else none
@@ -81,7 +81,7 @@ theorem timeoutFaultDueOnCore_some {ctx : LabelingContext} {st : SystemState} {c
       ∃ tcb sc, st.getTcb? tid = some tcb ∧ tcb.schedContextBinding.scId? = some scId ∧
         st.getSchedContext? scId = some sc ∧
         sc.tickExhausts (timeSub st.machine.timer 1) = true ∧
-        (sc.budget.word != sc.period.word) = true ∧ timeoutHandlerAdmitted ctx st tid = true := by
+        (!sc.roundRobin) = true ∧ timeoutHandlerAdmitted ctx st tid = true := by
   unfold timeoutFaultDueOnCore at h
   cases hC : st.scheduler.currentOnCore c with
   | none => rw [hC] at h; cases h
@@ -104,7 +104,7 @@ theorem timeoutFaultDueOnCore_some {ctx : LabelingContext} {st : SystemState} {c
         | some sc =>
           simp only [hS] at h
           cases hc : (sc.tickExhausts (timeSub st.machine.timer 1) &&
-              sc.budget.word != sc.period.word && timeoutHandlerAdmitted ctx st t) with
+              !sc.roundRobin && timeoutHandlerAdmitted ctx st t) with
           | false => simp only [hc] at h; cases h
           | true =>
             simp only [hc, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h

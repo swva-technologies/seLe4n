@@ -77,12 +77,14 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_pending
     · cases h
 
 /-- Starting the initial threads records no physical write. -/
-theorem startInitialThreads_pending (L : List SeLe4n.ThreadId) (ist ist' : IntermediateState)
+theorem startInitialThreads_pending (L : List InitialThread) (ist ist' : IntermediateState)
     (h : startInitialThreads L ist = .ok ist') :
     ist'.state.pendingPhysicalWrites = ist.state.pendingPhysicalWrites :=
-  startInitialThreads_induct (fun i => i.state.pendingPhysicalWrites = ist.state.pendingPhysicalWrites)
+  startInitialThreads_induct₂ (fun i => i.state.pendingPhysicalWrites = ist.state.pendingPhysicalWrites)
+    (fun i tid scId _ hP => by
+      rw [bindInitialContext_state, bindInitialContextOnCore_frame]; exact hP)
     (fun i tid _ hP => by
-      rw [startInitialThread_state, startInitialThreadOnCore_frame]; exact hP)
+      rw [startInitialThreadUnbound_state, startInitialThreadOnCore_frame]; exact hP)
     L ist ist' h rfl
 
 /-- **The root-server stage owes at most eight writes**: four page zeroings
@@ -147,15 +149,17 @@ theorem bootFromPlatformCheckedStartedFor_pending_length_le
       rw [installIrqNodes_pending, startInitialThreads_pending _ _ _ hS]
       exact bootFromPlatformCheckedWithIdleThreadsFor_pending cores config base hB
 /-- Starting one thread records no physical write. -/
-theorem startInitialThread_pending (ist : IntermediateState) (tid : SeLe4n.ThreadId) :
-    (startInitialThread ist tid).state.pendingPhysicalWrites = ist.state.pendingPhysicalWrites := by
-  rw [startInitialThread_state, startInitialThreadOnCore_frame]; rfl
+theorem startInitialThread_pending (ist : IntermediateState) (it : InitialThread) :
+    (startInitialThread ist it).state.pendingPhysicalWrites = ist.state.pendingPhysicalWrites := by
+  show (startInitialThreadUnbound _ _).state.pendingPhysicalWrites = _
+  rw [startInitialThreadUnbound_state, startInitialThreadOnCore_frame, bindInitialContext_state,
+    bindInitialContextOnCore_frame]; rfl
 
 /-- **The boot's later stages owe at most eight writes** over any started
 state that owes none: the deployments build their boot state this way, from
 their idle boot. -/
 theorem bootStages_pending_length_le (config : PlatformConfig) (n : Nat) (base : IntermediateState)
-    (L : List SeLe4n.ThreadId) (hBase : base.state.pendingPhysicalWrites = []) :
+    (L : List InitialThread) (hBase : base.state.pendingPhysicalWrites = []) :
     (linkBootCapabilities config (markBootUntypedsFull config (installRootServer config
       (installIrqNodes n (L.foldl startInitialThread base))))).state.pendingPhysicalWrites.length ≤ 8 := by
   show (linkBootCapabilities config _).state.pendingPhysicalWrites.length ≤ 8

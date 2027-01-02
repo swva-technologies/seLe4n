@@ -2781,7 +2781,7 @@ theorem objects_insert_preserves_projection_high
   -- Use the full projectState expansion with ObservableState.mk constructor.
   show (ObservableState.mk (projectObjects ctx observer
                               { st with objects := st.objects.insert oid obj })
-          _ _ _ _ _ _ _ _ _ _ _ _ _) = _
+          _ _ _ _ _ _ _ _ _ _ _ _ _ _) = _
   rw [hProjObj]
   rfl
 
@@ -3065,78 +3065,51 @@ theorem markCandidacyGainFor_preserves_projection
   markCandidacyGainFor_extract_frame (projectState ctx observer) st tid b
     (fun s c => markReschedulePendingOnCore_preserves_projection ctx observer s c)
 
-/-- WS-SM SM8.C.8 (non-interference): a write to the mounted declassification
-audit trail is invisible to the information-flow projection.
+/-- **A write to the declassification trail is invisible to an observer that may
+not read it** (`auditTrailObservable`).
 
-The exclusion is a **security** decision, not a convenience one, and it points
-the opposite way to the others on this list. `perCoreTlb`, `perCoreICache` and
-the maintenance ledger stay out of `ObservableState` because projecting them
-would open a timing channel. The audit trail stays out because projecting it
-would open a *content* channel out of exactly the boundary it exists to police:
-each entry names `(srcDomain, dstDomain, targetObject)`, so a low observer that
-could read the trail would learn that a high→low downgrade occurred and which
-object it targeted — from a subject that, by construction, the base policy
-forbids it to hear from (a declassification only happens where
-`ctx.policy.canFlow src dst = false`).
+The trail and its epoch sit in the view of an observer above every label, and of
+no other.  Each entry names `(srcDomain, dstDomain, targetObject)` and its
+position counts the entries before it, hidden ones among them, so a view
+filtered entry by entry would tell a low observer how many downgrades it cannot
+see.  The live reads agree: `.auditRead` and `.auditDrain` serve the configured
+monitor alone, whose clearance dominates every label
+(`validatedAuditMonitorClearance`).
 
-This is the NI witness for the SM8.C.8 mount: the live `.declassify` syscall and
-every audited transition built on `declassifyStoreOnCore` preserve
-`projectState`, and hence `lowEquivalent`, on the trail component.
+The premise holds wherever one label is hidden from the observer
+(`auditTrailObservable_of_object`), so whatever
+a hidden subject records or drains stays hidden.  A visible subject's write is
+the two-run theorems' (`VisibleCaller`).
 
-**WS-SM SM9.A: a reader now exists, and this theorem is exactly as true and
-exactly as insufficient as it was.** The `.auditRead` syscall returns entries
-filtered by the caller's own clearance, so the trail *is* observable to an
-audit-capability holder — but not through `projectState`, which is why
-`lowEquivalent` no longer describes everything such a caller can see. SM9.A.4a
-supplies the relation that does (`auditObservationalEquivalence`, conjoining
-this projection with agreement on the reader's visible view), and SM9.A.4b
-states the reader's flow argument over *that* relation. The naive lemma — "two
-low-equivalent states give identical visible views" — is **false**, and this
-theorem is the reason: the trail is not in the projection, so two states
-low-equivalent at `L` can still differ by an entry `L` is cleared to read
-(`lowEquivalent_does_not_determine_visible_view`).
-
-**The epoch (WS-SM SM9.A.1a) is in the same ring and is excluded for a sharper
-reason.** An entry is content a cleared reader may see; the epoch is a *count*
-of entries — including entries a partially-cleared reader may not see — so
-projecting it would hand every observer the number of downgrades performed
-system-wide, which the re-indexed visible view (`auditLogVisibleTo`) exists to
-hide.  The reader exports it only to a caller holding the configured
-audit-monitor clearance (`auditReadStatus_partial_hides_generation`), and this
-theorem is the witness that the drain which advances it opens no channel of its
-own.
-
-WS-ZA ZA5.10: the trail and the epoch are one field, the fixed ring, so one
-statement over any ring covers both writes: a record, a drain, and the boot's
-fresh copy of the slots. -/
+The trail and the epoch are one field, the fixed ring, so one statement over any
+ring covers a record, a drain, and the boot's fresh copy of the slots. -/
 theorem declassificationAudit_write_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (trail : SeLe4n.Kernel.AuditRing) :
+    (trail : SeLe4n.Kernel.AuditRing) (h : auditTrailObservable observer = false) :
     projectState ctx observer { st with declassificationAudit := trail } =
-      projectState ctx observer st := rfl
+      projectState ctx observer st := by
+  unfold projectState
+  congr 1
+  exact projectAuditTrail_eq_of_hidden _ _ h
 
-/-- WS-SM SM9.B.8 (non-interference): a write to the mounted declassification
-**refusal ledger** is invisible to the information-flow projection.
+/-- **A write to the refusal ledger is invisible to an observer that may not
+read it** (`auditTrailObservable`).
 
-The ledger is outside the projection for a reason one step sharper than the
-trail's. The trail records downgrades the kernel *performed*; the ledger
-records attempts it *refused*, attributed to the subject that made them — so a
-projected ledger would tell every observer that a particular thread tried to
-declassify, against what capability, and why it was refused. That is a channel
-out of the boundary the audit exists to police, and it would carry the
-information whether or not any capability was held.
-
-This theorem is what makes the seam's write safe to perform on the error path:
-a refused syscall commits a post-state (the WS-RA error frame's), and this says
-the ledger write in that post-state moves no observer's view. The ledger's
-own read gate is the other half — it is readable only by the deployment's
-configured audit monitor (`refusalLedger_requires_full_dominance`), which
-`auditObservationalEquivalence`'s ledger clause is stated over. -/
+The ledger records attempts the kernel refused, attributed to the subject that
+made them, so an observer below one label must not see it: it would learn that a
+hidden thread tried to declassify, against what capability, and why it was
+refused.  A refused syscall commits a state that holds this write; where its
+caller is hidden, the premise holds and the write moves nothing the observer
+sees.  The ledger's own read gate is the other half
+(`refusalLedger_requires_full_dominance`). -/
 theorem declassificationRefusals_write_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (ledger : SeLe4n.Kernel.RefusalLedger) :
+    (ledger : SeLe4n.Kernel.RefusalLedger) (h : auditTrailObservable observer = false) :
     projectState ctx observer { st with declassificationRefusals := ledger } =
-      projectState ctx observer st := rfl
+      projectState ctx observer st := by
+  unfold projectState
+  congr 1
+  exact projectAuditTrail_eq_of_hidden _ _ h
 
 /-- WS-SM SM9.D.6: **a write of an object's declassification taint words is
 invisible to every observer.**
@@ -3594,7 +3567,7 @@ theorem objects_insert_preserves_projection_of_proj_eq
     | false => rfl
   show (ObservableState.mk (projectObjects ctx observer
                               { st with objects := st.objects.insert oid obj })
-          _ _ _ _ _ _ _ _ _ _ _ _ _) = _
+          _ _ _ _ _ _ _ _ _ _ _ _ _ _) = _
   rw [hProjObj]
   rfl
 
@@ -3808,7 +3781,11 @@ theorem retireFinalObject_preserves_projection (ctx : LabelingContext) (observer
           subst h0
           unfold AsidPoolTable.poolAt? at hk
           exact ((asidEntryRoot?_eq_some_iff).mp hk).1 ((asidEntryRoot?_eq_some_iff).mp hk).2)) e
-  generalize retireFinalObject ec target finalWord st = s at hS hM hIrq hIdx hO hF hA
+  have hT : projectAuditTrail observer (retireFinalObject ec target finalWord st) =
+      projectAuditTrail observer st :=
+    projectAuditTrail_eq_of_eq (retireFinalObject_auditRecords ec target finalWord st).1
+      (retireFinalObject_auditRecords ec target finalWord st).2
+  generalize retireFinalObject ec target finalWord st = s at hS hM hIrq hIdx hO hF hA hT
   have hPO : projectObjects ctx observer s = projectObjects ctx observer st := by
     funext o
     unfold projectObjects
@@ -3824,7 +3801,7 @@ theorem retireFinalObject_preserves_projection (ctx : LabelingContext) (observer
   rw [projectResident_eq_of_machine_eq hM]
   simp only [projectRunnable, projectCurrent, projectActiveDomain, projectObjectIndex,
     projectDomainTimeRemaining, projectDomainSchedule, projectDomainScheduleIndex,
-    projectMachineRegs, hS, hM, hIdx, hF, hA]
+    projectMachineRegs, hS, hM, hIdx, hF, hA, hT]
 
 /-- **The final-delete retire keeps the id ranges labelled**: it only returns
 ids or marks a range, which keeps every range (`returnObjId_extent`,

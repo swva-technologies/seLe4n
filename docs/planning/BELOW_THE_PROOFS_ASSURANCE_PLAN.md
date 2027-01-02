@@ -9,7 +9,7 @@
 > parallel.
 > **Placement**: a track beside the queue in `docs/REGISTERED_DEBT.md`. AS1
 > and AS2 follow WS-PF PF1. AS3–AS5 follow the visible-caller
-> non-interference theorem (`v0.38.28`). AS6 follows WS-SX SX84, the test root
+> non-interference theorems (the second of their two PRs). AS6 follows WS-SX SX84, the test root
 > task.
 > **Home of the trusted base**: `docs/THREAT_MODEL.md` §4, Boundary F. This
 > plan adds checks; the list of what is trusted is stated only there.
@@ -22,8 +22,9 @@ assembly, and the hardware. Today's gates read the compiled IR for its shape
 (reach, allocation, loops, state holds), not its meaning. The leaks closed at
 `v0.38.23` (label gates on GetAddress, the consumed-time read, YieldTo and the
 TCB register calls) passed every proof because no theorem covered a caller the
-observer can see; the leak thread's `v0.38.27` (register state in the view)
-and `v0.38.28` (a visible-caller theorem for every arm, with a build check)
+observer can see; `v0.38.30` (register state in the view),
+`v0.38.31` (a visible-caller theorem for the calls that act on what they name)
+and the information-flow PR after it (every other entry, with a build check)
 close that gap in the proofs. This plan adds checks that run on every PR and
 would have caught such a leak first.
 

@@ -684,8 +684,8 @@ theorem timerTickOnCore_preserves_replenishQueueAffinityConsistentOnCore (st : S
     timerTickOnCorePrepared_objects_invExt st c hInv
   have hPrep : replenishQueueAffinityConsistentOnCore (timerTickOnCorePrepared st c) c' :=
     timerTickOnCorePrepared_preserves_replenishQueueAffinityConsistentOnCore st c hInv hRef hCons c'
-  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, hB, h⟩ |
-      ⟨tid, tcb, hTcb, st3, hCur, hB, h⟩ <;> rw [h]
+  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, _, hB, h⟩ |
+      ⟨tid, tcb, hTcb, st3, hCur, _, hB, h⟩ <;> rw [h]
   rotate_left 2
   · exact scheduleEffectiveOnCore_preserves_replenishQueueAffinityConsistentOnCore _ c _ c'
       (timerTickBudgetOnCore_preserves_objects_invExt _ c _ _ _ _ hPrepInv hB)

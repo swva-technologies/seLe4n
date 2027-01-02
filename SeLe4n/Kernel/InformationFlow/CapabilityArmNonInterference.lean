@@ -407,7 +407,7 @@ theorem notificationSignalDeclassifiedOnCore_fst_cases (gctx : GenericLabelingCo
 core** when what the ordinary signal writes is hidden (`boundSignalHidden`):
 the declassifying signal performs the ordinary bound-aware signal's writes
 (`notificationSignalBoundOnCore_lowEquivalent`), then appends to the audit
-trail, which no view shows, then donates the notification's context to the
+trail, which is in the view of an observer above every label alone, then donates the notification's context to the
 thread the signal woke (`maybeDonateSchedContext_lowEquivalent`), as the
 ordinary `sendSignal` does.  The declassification downgrades the signal's
 hop; the projection theorem is the ordinary signal's, so an observer that
@@ -432,7 +432,12 @@ theorem notificationSignalDeclassifiedCrossCoreDispatch_lowEquivalent
     · rw [hE]; exact ⟨lowEquivalent_smp_refl st, hInv, ntfnContextsAgree.refl st⟩
     · rw [hE]
       subst hS1
-      exact ⟨fun c' => hSigL c', hSigI, hSigC⟩
+      refine ⟨fun c' => Eq.trans ?_ (hSigL c'), hSigI, hSigC⟩
+      show projectStateOnCore ctx observer _ c' = projectStateOnCore ctx observer _ c'
+      unfold projectStateOnCore
+      rw [declassificationAudit_write_preserves_projection ctx observer _ _
+        (auditTrailObservable_of_object h.notification)]
+      rfl
   refine notificationSignalDeclassifiedCrossCoreDispatch_induct
     (fun s => lowEquivalent_smp ctx observer s st) gctx declPolicy n badge c st hOn.1
     (fun t _ hW _ => ?_)

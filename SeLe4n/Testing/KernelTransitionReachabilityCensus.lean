@@ -982,6 +982,15 @@ WS-ZA ZA6.37, and no seam runs them either (the live entries call
 `timerTickOnCore` and `handleInterruptOnCore` directly). -/
 def nonExecutedTransitionsPlain : List Name :=
   [ `SeLe4n.Kernel.Architecture.TlbCacheJointState.empty
+  -- What the visible-caller theorems are stated with: the state part of an
+  -- answer, the state an audit call leaves with its reply written, and the two
+  -- concrete states that meet the CNode premises.
+  , `SeLe4n.Kernel.stateOf
+  , `SeLe4n.Kernel.auditReadReturned
+  , `SeLe4n.Kernel.auditDrainReturned
+  , `SeLe4n.Kernel.CNodePremises.stored
+  , `SeLe4n.Kernel.CNodePremises.objectsOnly
+  , `SeLe4n.Kernel.CNodePremises.state
   -- `Platform.LedgerRun` names the two halves each per-core seam writes out
   -- in full (the post-entry activation and the drained install), so its
   -- `LedgerCommit` constructors read as the seams do; the seams run the

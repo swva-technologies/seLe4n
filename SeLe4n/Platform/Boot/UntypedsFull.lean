@@ -679,7 +679,7 @@ theorem markBootUntypedsFull_bootStartShape (config : PlatformConfig) (ist : Int
   have hF := markBootUntypedsFull_frame config ist
   have hS := markBootUntypedsFull_scheduler config ist
   obtain ⟨hShape, hFields, ⟨hAsid, hInvA, hUnnamed⟩, hUnt, ⟨rq, re, rp, hSch⟩, hRun,
-    ⟨hNodup, hQ⟩, hBind, hMaps⟩ := h
+    ⟨hNodup, hQ⟩, hBind, hMaps, hSCB⟩ := h
   have hFl := markBootUntypedsFull_fields config ist
   refine ⟨fun oid obj hObj => ?_, by rw [hFl]; exact hFields,
     ⟨fun asid oid hA => ?_, by rw [hF.asidLookup]; exact hInvA, fun oid root hR => ?_⟩,
@@ -689,7 +689,8 @@ theorem markBootUntypedsFull_bootStartShape (config : PlatformConfig) (ist : Int
     SystemState.runQueueRefined_of_frame (markBootUntypedsFull_runLinkOn config ist)
       (congrArg SchedulerState.runQueue hS) (congrArg SchedulerState.runQueueEnds hS) hRun,
     ⟨by rw [hS]; exact hNodup, fun tid hm => ?_⟩,
-    notificationBindingReciprocal.of_codes (fun k => ?_) hBind, ?_⟩
+    notificationBindingReciprocal.of_codes (fun k => ?_) hBind, ?_,
+    schedContextBindingConsistent_of_bindingKept (fun k hk => ?_) (fun k o hO => ?_) hSCB⟩
   · rcases hF.objects_cases oid with e | ⟨cn', cn, e1, e2, hv⟩
     · exact hShape oid obj (e ▸ hObj)
     · rw [e1] at hObj; cases hObj
@@ -707,6 +708,14 @@ theorem markBootUntypedsFull_bootStartShape (config : PlatformConfig) (ist : Int
     · rw [e1, e2]; rfl
   · rw [markBootUntypedsFull_state]
     exact markUntypedsFull_liveMappingsRecorded _ _ ist.hAllTables.objects.1 hMaps
+  · rcases hF.objects_cases k with e | ⟨cn', cn, e1, -, -⟩
+    · rw [e]; exact hk
+    · rw [e1]; simp
+  · rcases hF.objects_cases k with e | ⟨cn', cn, e1, e2, -⟩
+    · exact .inl (e ▸ hO)
+    · rw [e1] at hO; cases hO
+      exact .inr (.inr ⟨fun _ e => (by cases e), fun _ e => (by cases e),
+        fun o₀ h₀ => (by rw [e2] at h₀; cases h₀; exact ⟨fun _ e => (by cases e), fun _ e => by cases e⟩)⟩)
 
 /-- **The pass keeps what the linking reads of the slots.** -/
 theorem markBootUntypedsFull_linkInputs (config : PlatformConfig) (ist : IntermediateState)
