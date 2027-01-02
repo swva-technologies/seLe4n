@@ -175,7 +175,16 @@ what it would change before it changes anything:
 ./scripts/rpi5_bench.sh stage DIR          # kernel8.img, config.txt, the device tree
 ./scripts/rpi5_bench.sh boot               # power-cycle, capture, judge the log
 ./scripts/rpi5_bench.sh release            # the board boots its own SD card again
+
+# An image that is not the kernel (a probe), behind a BL31 of its own:
+./scripts/rpi5_bench.sh stage DIR --armstub BL31   # staged as bl31.bin, named by armstub=
+./scripts/rpi5_bench.sh boot --until TEXT --timeout S --log FILE
 ```
+
+`boot --until TEXT` captures the log as it is and passes once a line holds
+TEXT; it applies none of the kernel's checks below and does not stop at a
+fatal-looking line, which may be the probe's own result.  A `stage` without
+`--armstub` withdraws a previous run's BL31, so the firmware's own is used.
 
 `boot` holds the board's serial log to `boot_log_check`
 (`scripts/boot_log_lib.sh`), the same check `scripts/test_qemu.sh` holds the
