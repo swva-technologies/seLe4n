@@ -94,7 +94,7 @@ Odo's plan, the tree is right and the difference is named.
   (`pageTableWalk`, `SeLe4n/Kernel/Architecture/PageTable.lean:456`) over the
   descriptor model at `:125-251`. A frame has one size, a base, `isDevice`
   and its mapping epoch (`FrameObject`; its sticky write-or-execute mode,
-  WS-SX SX43, was removed at `v@@VERSION@@`). A RAM frame
+  WS-SX SX43, was removed at `v0.38.35`). A RAM frame
   maps only cacheable (`frameMappingAdmissible`, `SeLe4n/Kernel/API.lean:4293`);
   a device untyped backs no kernel object (`UntypedObject.isDevice`,
   `SeLe4n/Model/Object/Types.lean:4638`). Mapping records are held to the
@@ -298,7 +298,7 @@ it.
   sharing the page-table object and the walk code, with its own stage-2
   descriptor encoding, its own identifiers (VMIDs from a fixed pool, no
   rollover) and its own invariants.
-- **Since `v@@VERSION@@` the frame has no write-or-execute mode** (removed,
+- **Since `v0.38.35` the frame has no write-or-execute mode** (removed,
   as seL4 has none), so D4's native W^X, P4, F5 and SMMU rule 6
   below, which reuse that mode, must be redesigned before VZ4 and VZ8 start:
   user space keeps native pages W^X now.

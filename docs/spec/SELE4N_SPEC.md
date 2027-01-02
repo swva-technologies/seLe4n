@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.34` (`lakefile.toml`) |
+| **Package version** | `0.38.35` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 722,275 across 893 Lean files |
 | **Test LoC** | 86,173 across 69 Lean test suites |
@@ -8666,7 +8666,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   delivered message register) through its cacheable identity map, so an
   uncached user alias of the same page is a mismatched-attribute alias (ARM ARM
   B2.8) that could observe the page's previous contents after the scrub.
-- **User pages are mapped as seL4 maps them (page lock removed, v0.38.NEXT)**:
+- **User pages are mapped as seL4 maps them (page lock removed, v0.38.35)**:
   Page_Map masks the requested rights and attributes by the frame
   capability's (`maskVMRights`, `makeUserPagePTE`'s `cap_read`) and refuses no
   writable and executable request.  The per-frame sticky write-or-execute mode
