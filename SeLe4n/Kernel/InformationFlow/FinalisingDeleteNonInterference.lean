@@ -392,7 +392,7 @@ theorem cspaceDeleteSlotTeardown_preserves_projection {ec : CoreId} {addr : CSpa
 object, the threads waiting on it, the thread a notification is bound to, and
 what a thread's, a context's or a reply's finalisation writes. -/
 def retireHidden (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (target : UInt64) : Prop :=
+    (target : UInt32) : Prop :=
   target ≠ 0 →
     objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false ∧
     waitersHidden ctx observer (⟨target⟩ : SeLe4n.ObjId) st ∧
@@ -451,7 +451,7 @@ theorem replyFinaliseHidden (h : spaceRootWrite st s) {x : SeLe4n.ObjId}
   have e : t.pendingReceiveReplyCode = t0.pendingReceiveReplyCode := by rw [hE]
   exact hR.2.1 tid t0 ((SystemState.getTcb?_eq_some_iff _ _ _).mpr h0) (e ▸ hp)
 
-theorem retireHidden (h : spaceRootWrite st s) {target : UInt64}
+theorem retireHidden (h : spaceRootWrite st s) {target : UInt32}
     (hH : SeLe4n.Kernel.retireHidden ctx observer st target) :
     SeLe4n.Kernel.retireHidden ctx observer s target := by
   intro h0
@@ -525,7 +525,8 @@ theorem cspaceDeleteSlotFinalising_preserves_projection {ec : CoreId} {addr : CS
     (hIdx : SeLe4n.Model.objectIndexSetComplete st)
     (hStep : cspaceDeleteSlotFinalising ec addr st = .ok ((), st'))
     (hLabelled : idPoolsLabelled ctx st) (hBL : asidBindingsLabelled ctx st)
-    (hTableLabels : tableLabelsFollowRoots ctx st) :
+    (hTableLabels : tableLabelsFollowRoots ctx st)
+    (hAgree : st.yieldLinksAgree) (hYL : yieldLinksLabelled ctx st) :
     projectState ctx observer st' = projectState ctx observer st := by
   obtain ⟨st1, st2, hD, hF, rfl⟩ := cspaceDeleteSlotFinalising_ok ec addr st st' hStep
   have hI1 := cspaceDeleteSlot_preserves_objects_invExt st st1 addr hW.1 hD
@@ -533,6 +534,13 @@ theorem cspaceDeleteSlotFinalising_preserves_projection {ec : CoreId} {addr : CS
     (spaceRootWrite.finaliseDestroyedCapabilities hI1 hF)
   have hB2 := cspaceDeleteSlotTeardown_preserves_reachableDeleteBundle hB hD hF
   have hR2 := hFr.retireHidden hRet
+  -- The finalisations' yield completions read the links where the delete and the
+  -- teardown leave them: run-queue stages, which keep the two ends agreeing and
+  -- set no link.
+  have hStage := ((cspaceDeleteSlot_runQueueStage hD).trans
+    (finaliseDestroyedCapabilities_runQueueStage hF)).1
+  have hAgree2 := hStage.yield hB.1.objects_invExt hB.1.runQueueRefined hAgree
+  have hYL2 := hYL.of_unset (hStage.live hB.1.objects_invExt hB.1.runQueueRefined).unset
   have hIdx2 := hFr.objectIndexFacts hIdx
   have hW2 := finaliseDestroyedCapabilities_ok_wellFormed ec _ _ _ st2
     (cspaceDeleteSlot_preserves_teardownWellFormed hW hD) hF
@@ -546,7 +554,7 @@ theorem cspaceDeleteSlotFinalising_preserves_projection {ec : CoreId} {addr : CS
       (fun h0 => (hR2 h0).2.2.2.2.2) (hFr.donationOwnerFlowsToHolder hFlow) hValid hIdx2 hNamed
       (idPoolsLabelled_of_idPools_eq hLabelled
         ((finaliseDestroyedCapabilities_idPools _ _ _ hF).trans (cspaceDeleteSlot_idPools hD)))
-      (fun h0 => retiredRootPoolHidden_of_bindings hBL2 (hR2 h0).1),
+      (fun h0 => retiredRootPoolHidden_of_bindings hBL2 (hR2 h0).1) hAgree2 hYL2,
     cspaceDeleteSlotTeardown_preserves_projection hW hTables hPages hTableLabels hD hF]
   exact cspaceDeleteSlot_preserves_projection ctx observer addr st st1 hCNodeHigh hW.1 hD
 
@@ -574,11 +582,12 @@ theorem cspaceDeleteSlotZombie_leaf_preserves_projection {ec : CoreId} {addr : C
     (hIdx : SeLe4n.Model.objectIndexSetComplete st)
     (hStep : cspaceDeleteSlotZombie ec addr st = .ok ((), st'))
     (hLabelled : idPoolsLabelled ctx st) (hBL : asidBindingsLabelled ctx st)
-    (hTableLabels : tableLabelsFollowRoots ctx st) :
+    (hTableLabels : tableLabelsFollowRoots ctx st)
+    (hAgree : st.yieldLinksAgree) (hYL : yieldLinksLabelled ctx st) :
     projectState ctx observer st' = projectState ctx observer st := by
   rw [cspaceDeleteSlotZombie_of_leaf hLeaf] at hStep
   exact cspaceDeleteSlotFinalising_preserves_projection hCNodeHigh hTables hPages hRet hNamed hW hB hFlow
-    hValid hIdx hStep hLabelled hBL hTableLabels
+    hValid hIdx hStep hLabelled hBL hTableLabels hAgree hYL
 
 end FinalisingDeleteProjection
 

@@ -1315,7 +1315,7 @@ endpoint's ring on the send side, by priority (`storeEndpointEnqueue`, `headCode
 the ring's head as read before), then blocked on the call holding no message
 (`storeSendBlock` for a call). -/
 @[noinline] def storeCallBlock (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller : SeLe4n.ThreadId) (headCode : UInt64) : SystemState :=
+    (caller : SeLe4n.ThreadId) (headCode : UInt32) : SystemState :=
   (storeEndpointEnqueue st endpointId false caller headCode).updateTcb caller
     (fun t => TCB.setIpcState { t with pendingMessage := none } (.blockedOnCall endpointId))
 
@@ -1324,7 +1324,7 @@ handler endpoint's ring on the send side and blocked on the call, descheduled, i
 capability's badge recorded (`recordSendCapWords`); the fault is recorded after,
 as the specification's delivery does. -/
 @[noinline] def performFaultCallBlock (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller : SeLe4n.ThreadId) (headCode : UInt64)
+    (caller : SeLe4n.ThreadId) (headCode : UInt32)
     (badgeWord : SeLe4n.Badge) (badged link : Bool) (core : CoreId) : SystemState :=
   recordSendCapWords (removeRunnableOnCore (storeCallBlock st endpointId caller headCode)
     caller core) caller badgeWord badged false link

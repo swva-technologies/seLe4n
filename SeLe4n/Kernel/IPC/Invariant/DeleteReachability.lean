@@ -43,7 +43,7 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 thread's IPC state, four wait-ring links, priority and run-queue entry; a
 notification; an endpoint; a reply; a scheduling context's reply-stack head. -/
 inductive ReachLinkView where
-  | tcb (ipc : ThreadIpcState) (ringLinks : UInt64 × UInt64 × UInt64 × UInt64)
+  | tcb (ipc : ThreadIpcState) (ringLinks : UInt32 × UInt32 × UInt32 × UInt32)
       (priority : SeLe4n.Priority) (runCore : Nat) (runLink : RunQueueLink)
   | notification (n : Notification)
   | endpoint (e : Endpoint)
@@ -86,7 +86,7 @@ end ReachLinkFrame
 -- ============================================================================
 
 theorem reachLinkViewOf_eq_tcb {o : Option KernelObject} {a : ThreadIpcState}
-    {b : UInt64 × UInt64 × UInt64 × UInt64} {c : SeLe4n.Priority} {e : Nat} {f : RunQueueLink}
+    {b : UInt32 × UInt32 × UInt32 × UInt32} {c : SeLe4n.Priority} {e : Nat} {f : RunQueueLink}
     (h : reachLinkViewOf o = some (.tcb a b c e f)) :
     ∃ t, o = some (.tcb t) ∧ t.ipcState = a ∧ t.ringLinks = b ∧ t.priority = c ∧
       t.runCoreCode = e ∧ TCB.runLink t = f := by
@@ -334,7 +334,7 @@ theorem ipcReachable.reachQueueInvariant {s : SystemState} (h : ipcReachable s) 
     reachQueueInvariant s := h.2.2
 
 /-- **The finalisation keeps the reachable state and the bundle.** -/
-theorem finaliseFinalObject_preserves_reachableDeleteBundle (target : UInt64) (st : SystemState)
+theorem finaliseFinalObject_preserves_reachableDeleteBundle (target : UInt32) (st : SystemState)
     (h : reachableDeleteBundle st) : reachableDeleteBundle (finaliseFinalObject target st) :=
   ⟨finaliseFinalObject_preserves_ipcReachable target h.1 h.2.1.2.2 h.2.2,
     finaliseFinalObject_preserves_finalisingDeleteBundle target st h.2⟩
@@ -342,7 +342,7 @@ theorem finaliseFinalObject_preserves_reachableDeleteBundle (target : UInt64) (s
 /-- **The retire after the finalisation keeps the reachable state and the
 bundle.** -/
 theorem retireFinalisedObject_preserves_reachableDeleteBundle (ec : CoreId)
-    (target finalWord : UInt64) (st : SystemState) (h : reachableDeleteBundle st) :
+    (target finalWord : UInt32) (st : SystemState) (h : reachableDeleteBundle st) :
     reachableDeleteBundle (retireFinalisedObject ec target finalWord st) :=
   ⟨retireFinalisedObject_preserves_ipcReachable ec target finalWord h.1 h.2,
     retireFinalisedObject_preserves_finalisingDeleteBundle ec target finalWord st h.2⟩
@@ -489,7 +489,7 @@ include hInv hR
 /-- The retire after a finalisation: a node's retire writes the tree's issued
 lines and the mask alone, any other target's is the finalisation and
 `retireFinalObject`. -/
-theorem retire (ec : CoreId) (target finalWord : UInt64) {s : SystemState}
+theorem retire (ec : CoreId) (target finalWord : UInt32) {s : SystemState}
     (h : deleteChainRunQueueCarried st s) :
     deleteChainRunQueueCarried st (retireFinalisedObject ec target finalWord s) := by
   obtain ⟨hIs, hRs⟩ := h.2.1 hInv hR
@@ -519,7 +519,7 @@ theorem delete {ec : CoreId} (c : CSpaceAddr) (s s' : SystemState)
       h.2.trans ((cspaceDeleteSlot_runQueueStage hD1).trans
         (finaliseDestroyedCapabilities_runQueueStage hF)).entry⟩
 
-theorem finalise (target : UInt64) (s : SystemState) (h : deleteChainRunQueueCarried st s) :
+theorem finalise (target : UInt32) (s : SystemState) (h : deleteChainRunQueueCarried st s) :
     deleteChainRunQueueCarried st (finaliseFinalObject target s) := by
   obtain ⟨hIs, hRs⟩ := h.2.1 hInv hR
   have F := finaliseFinalObject_rings_runQueueEntryStage target s hIs hRs h.1

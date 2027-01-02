@@ -1173,7 +1173,7 @@ theorem storeObject_preservesFieldsOutside_ipc
 /-- Recording a Reply's stasher is nothing or one `storeObject` of that Reply,
 so it writes no field the endpoint write set omits. -/
 theorem recordReplyStasher_preservesFieldsOutside_ipc
-    (st : SystemState) (code : UInt64) (recv : SeLe4n.ThreadId) :
+    (st : SystemState) (code : UInt32) (recv : SeLe4n.ThreadId) :
     preservesFieldsOutside ipcEndpointOp_modifiedFields st
       (st.recordReplyStasher code recv) := by
   rcases SystemState.recordReplyStasher_eq_or st code recv with h | ⟨_, _, _, _, hS⟩

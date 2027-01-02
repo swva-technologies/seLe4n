@@ -389,142 +389,109 @@ theorem saveOutgoingContext_irqSignalLines (st : SystemState) :
   · rfl
   · rw [SystemState.updateTcb_eq_objects_update]
 
-/-- WS-H12c: saveOutgoingContext preserves projectObjects because
-projectKernelObject strips registerContext from TCBs. -/
+/-- A rewrite of one non-observable thread's TCB is invisible to the
+observer: only that thread's object changes. -/
+theorem updateTcb_high_preserves_projection (ctx : LabelingContext)
+    (observer : IfObserver) (st : SystemState) (tid : SeLe4n.ThreadId) (f : TCB → TCB)
+    (hHighObj : objectObservable ctx observer tid.toObjId = false)
+    (hObjInv : st.objects.invExt) :
+    projectState ctx observer (st.updateTcb tid f) = projectState ctx observer st := by
+  cases hT : st.getTcb? tid with
+  | none => rw [SystemState.updateTcb_eq_self_of_none hT]
+  | some tcb =>
+      rw [SystemState.updateTcb_eq_of_some hT]
+      have hProj := projectObjects_insert_high ctx observer st
+        ({ st with objects := st.objects.insert tid.toObjId (KernelObject.tcb (f tcb)) } : SystemState)
+        tid (KernelObject.tcb (f tcb)) rfl hHighObj hObjInv
+      simp only [projectState]
+      congr 1
+
+/-- WS-H12c: saveOutgoingContext preserves projectObjects when the outgoing
+thread's TCB is hidden or already holds the bank it saves.  The view shows a
+visible thread's saved registers, so a save that changes them is visible. -/
 theorem saveOutgoingContext_preserves_projectObjects
     (ctx : LabelingContext) (observer : IfObserver) (st : SystemState) (oid : SeLe4n.ObjId)
-    (hObjInv : st.objects.invExt) :
+    (hObjInv : st.objects.invExt)
+    (hOut : ∀ t tcb, st.scheduler.currentOnCore bootCoreId = some t → st.getTcb? t = some tcb →
+      objectObservable ctx observer t.toObjId = false ∨ tcb.registerContext = st.machine.regs) :
     projectObjects ctx observer (saveOutgoingContext st) oid =
     projectObjects ctx observer st oid := by
-  simp only [projectObjects, SystemState.getObject?]
-  split
-  · next hObs =>
-      unfold saveOutgoingContext
-      cases hCur : (st.scheduler.currentOnCore bootCoreId) with
-      | none => rfl
-      | some outTid =>
-          simp only
-          cases hOutT : st.getTcb? outTid with
-          | none => rw [SystemState.updateTcb_eq_self_of_none hOutT]
-          | some outTcb =>
-              have hOut : st.objects[outTid.toObjId]? = some (.tcb outTcb) :=
-                (SystemState.getTcb?_eq_some_iff st outTid outTcb).mp hOutT
-              rw [SystemState.updateTcb_eq_of_some hOutT]
-              dsimp only
-              simp only [Option.map]
-              rw [ObjectStore.getElem?_insert st.objects _ _ hObjInv]
-              by_cases hEq : outTid.toObjId == oid
-              · simp only [hEq, ↓reduceIte, projectKernelObject]
-                have hEq' := beq_iff_eq.mp hEq
-                subst hEq'
-                simp only [hOut]
-              · simp [hEq]
-  · rfl
+  unfold saveOutgoingContext
+  cases hCur : (st.scheduler.currentOnCore bootCoreId) with
+  | none => rfl
+  | some outTid =>
+      simp only
+      cases hOutT : st.getTcb? outTid with
+      | none => rw [SystemState.updateTcb_eq_self_of_none hOutT]
+      | some outTcb =>
+          rcases hOut outTid outTcb hCur hOutT with hHigh | hSame
+          · exact congrFun (congrArg ObservableState.objects
+              (updateTcb_high_preserves_projection ctx observer st outTid _ hHigh hObjInv)) oid
+          · have hId : { outTcb with registerContext := st.machine.regs } = outTcb := by
+              rw [← hSame]
+            have hOut' : st.objects[outTid.toObjId]? = some (.tcb outTcb) :=
+              (SystemState.getTcb?_eq_some_iff st outTid outTcb).mp hOutT
+            rw [SystemState.updateTcb_eq_of_some hOutT]
+            rw [hId]
+            simp only [projectObjects, SystemState.getObject?]
+            rw [ObjectStore.getElem?_insert st.objects _ _ hObjInv]
+            by_cases hEq : outTid.toObjId == oid
+            · have hEq' := beq_iff_eq.mp hEq; subst hEq'; simp [hOut']
+            · simp [hEq]
 
-/-- WS-RA RA.B.10 — **the blanket return-frame projection preservation, for
-every observer.**
+/-- WS-RA RA.B.10 — **staging a return frame into a hidden thread is
+invisible.**
 
-Staging a syscall return frame into a thread's saved register context is
-invisible to the information-flow projection: `writeReturnFrameToTcb`
-touches exactly one TCB's `registerContext`, and `projectKernelObject`
-strips that field from every projected TCB (WS-H12c — the same fact that
-makes `saveOutgoingContext_preserves_projection` above go through). The
-first draft of the WS-RA plan assumed this theorem was false ("an observer
-that can see the caller sees its register context"); the tree says
-otherwise, and this is the checked fact.
-
-What the blanket does **not** claim, stated so it cannot be over-read: the
-caller itself still receives the value — through the hardware `TrapFrame`
-writeback at the FFI boundary, which is outside `ObservableState` (the
-same class as the registered covert channels, and by construction data the
-caller's own syscall produced). The *authority* for each staged value is
-the arm's own flow gate (`endpointFlowGate`, the notification→waiter
-gate), which runs before the arm stages. -/
+`writeReturnFrameToTcb` touches exactly one TCB's `registerContext`.  The view
+shows a visible thread's saved registers (the exit restores the thread from
+them), so the write is invisible exactly when the thread's TCB is hidden; a
+frame staged into a visible thread is what that thread receives, which the
+visible-caller theorems account for.  The *authority* for each staged value is
+the arm's own flow gate, which runs before the arm stages. -/
 theorem writeReturnFrameToTcb_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
     (tid : SeLe4n.ThreadId) (frame : Architecture.SyscallReturnFrame)
+    (hHigh : objectObservable ctx observer tid.toObjId = false)
     (hObjInv : st.objects.invExt) :
     projectState ctx observer (Architecture.writeReturnFrameToTcb st tid frame)
-      = projectState ctx observer st := by
-  cases hTcb : st.getTcb? tid with
-  | none => rw [Architecture.writeReturnFrameToTcb_id_when_not_tcb st tid frame hTcb]
-  | some tcb =>
-      have hRaw : st.objects[tid.toObjId]? = some (.tcb tcb) :=
-        (SystemState.getTcb?_eq_some_iff st tid tcb).mp hTcb
-      unfold Architecture.writeReturnFrameToTcb
-      rw [SystemState.updateTcb_eq_of_some hTcb]
-      simp only [projectState]
-      congr 1
-      · exact funext (fun oid => by
-          simp only [projectObjects, SystemState.getObject?]
-          split
-          · simp only [Option.map]
-            rw [ObjectStore.getElem?_insert st.objects _ _ hObjInv]
-            by_cases hEq : tid.toObjId == oid
-            · simp only [hEq, ↓reduceIte, projectKernelObject]
-              have hEq' := beq_iff_eq.mp hEq
-              subst hEq'
-              simp only [hRaw]
-              -- The two projected TCBs differ only in `registerContext`,
-              -- which both sides override with `default` — definitionally
-              -- equal field for field.
-              rfl
-            · simp [hEq]
-          · rfl)
+      = projectState ctx observer st :=
+  updateTcb_high_preserves_projection ctx observer st tid _ hHigh hObjInv
 
 /-- The `Call`-gated reply write (`Architecture.writeCallReturnWord`) is a
-return-frame write or the identity, so it is invisible to every observer. -/
+return-frame write or the identity, so it is invisible when its thread is
+hidden. -/
 theorem writeCallReturnWord_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (tid : SeLe4n.ThreadId) (w : UInt64) (hObjInv : st.objects.invExt) :
+    (tid : SeLe4n.ThreadId) (w : UInt64)
+    (hHigh : objectObservable ctx observer tid.toObjId = false)
+    (hObjInv : st.objects.invExt) :
     projectState ctx observer (Architecture.writeCallReturnWord st tid w)
       = projectState ctx observer st := by
   cases hTcb : st.getTcb? tid with
   | none => rw [Architecture.writeCallReturnWord_id_when_not_tcb st tid w hTcb]
   | some t =>
       rw [Architecture.writeCallReturnWord_eq_frame st tid w t hTcb]
-      exact writeReturnFrameToTcb_preserves_projection ctx observer st tid _ hObjInv
+      exact writeReturnFrameToTcb_preserves_projection ctx observer st tid _ hHigh hObjInv
 
-/-- **WS-ZA ZA4.7**: so is the delivery write: the projection strips both the
-saved registers and the pending message it drops. -/
+/-- **WS-ZA ZA4.7**: so is the delivery write into a hidden thread: it writes
+that thread's saved registers and drops its pending message. -/
 theorem writeDeliveredFrameToTcb_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
     (tid : SeLe4n.ThreadId) (frame : Architecture.SyscallReturnFrame)
+    (hHigh : objectObservable ctx observer tid.toObjId = false)
     (hObjInv : st.objects.invExt) :
     projectState ctx observer (Architecture.writeDeliveredFrameToTcb st tid frame)
-      = projectState ctx observer st := by
-  cases hTcb : st.getTcb? tid with
-  | none => rw [Architecture.writeDeliveredFrameToTcb_id_when_not_tcb st tid frame hTcb]
-  | some tcb =>
-      have hRaw : st.objects[tid.toObjId]? = some (.tcb tcb) :=
-        (SystemState.getTcb?_eq_some_iff st tid tcb).mp hTcb
-      unfold Architecture.writeDeliveredFrameToTcb
-      rw [SystemState.updateTcb_eq_of_some hTcb]
-      simp only [projectState]
-      congr 1
-      · exact funext (fun oid => by
-          simp only [projectObjects, SystemState.getObject?]
-          split
-          · simp only [Option.map]
-            rw [ObjectStore.getElem?_insert st.objects _ _ hObjInv]
-            by_cases hEq : tid.toObjId == oid
-            · simp only [hEq, ↓reduceIte, projectKernelObject]
-              have hEq' := beq_iff_eq.mp hEq
-              subst hEq'
-              simp only [hRaw]
-              -- The two projected TCBs differ only in `registerContext` and
-              -- `pendingMessage`, which both sides override — definitionally
-              -- equal field for field.
-              rfl
-            · simp [hEq]
-          · rfl)
+      = projectState ctx observer st :=
+  updateTcb_high_preserves_projection ctx observer st tid _ hHigh hObjInv
 
-/-- WS-RA RA.B.6: the arm-level delivery staging is projection-invisible —
-`stageDeliveredMessage` either stages via `writeReturnFrameToTcb` (covered
-by the blanket above) or is the identity. -/
+/-- WS-RA RA.B.6: the arm-level delivery staging into a hidden thread is
+projection-invisible — `stageDeliveredMessage` either stages via
+`writeDeliveredFrameToTcb` or is the identity. -/
 theorem stageDeliveredMessage_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (tid : SeLe4n.ThreadId) (capInfo : Nat) (hObjInv : st.objects.invExt) :
+    (tid : SeLe4n.ThreadId) (capInfo : Nat)
+    (hHigh : objectObservable ctx observer tid.toObjId = false)
+    (hObjInv : st.objects.invExt) :
     projectState ctx observer (Architecture.stageDeliveredMessage st tid capInfo)
       = projectState ctx observer st := by
   unfold Architecture.stageDeliveredMessage
@@ -536,16 +503,16 @@ theorem stageDeliveredMessage_preserves_projection
         cases tcb.pendingMessage with
         | none => rfl
         | some msg =>
-            exact writeDeliveredFrameToTcb_preserves_projection ctx observer st tid _ hObjInv
+            exact writeDeliveredFrameToTcb_preserves_projection ctx observer st tid _ hHigh hObjInv
       · simp [hReady]
 
 /-- WS-RA RA.B.5b: the woken-counterparty delivery stager is
-projection-invisible for every observer — the Option lift of the blanket
-above, so every unblocking arm's staging carries its preservation via one
-instance. -/
+projection-invisible when the woken thread is hidden — the Option lift of the
+lemma above. -/
 theorem stageWokenDelivery_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
     (woken? : Option SeLe4n.ThreadId) (capInfo : Nat)
+    (hHigh : ∀ t, woken? = some t → objectObservable ctx observer t.toObjId = false)
     (hObjInv : st.objects.invExt) :
     projectState ctx observer (Architecture.stageWokenDelivery st woken? capInfo)
       = projectState ctx observer st := by
@@ -553,7 +520,7 @@ theorem stageWokenDelivery_preserves_projection
   | none => rfl
   | some tid =>
       exact stageDeliveredMessage_preserves_projection ctx observer st tid
-        capInfo hObjInv
+        capInfo (hHigh tid rfl) hObjInv
 
 /-- WS-H12c: projectObjects depends only on the objects field. -/
 theorem projectObjects_ext_objects
@@ -1415,7 +1382,7 @@ when both the word it writes and the word it replaces name a hidden context
 (D34: the projection shows a binding word exactly where its context is seen). -/
 theorem storeObject_tcbBindingWords_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver) {st st' : SystemState}
-    {tid : SeLe4n.ThreadId} {t : TCB} {c o : UInt64}
+    {tid : SeLe4n.ThreadId} {t : TCB} {c o : UInt32}
     (hPrev : st.objects[tid.toObjId]? = some (.tcb t))
     (hHidden : objectObservable ctx observer tid.toObjId = false ∨
       (scWordShown ctx observer c = false ∧ scWordShown ctx observer t.scBindingScCode = false))
@@ -1644,23 +1611,6 @@ theorem endpointQueuePopHead_preserves_objectIndexSetComplete
     (hStep : endpointQueuePopHead endpointId isReceiveQ st = .ok (tid, headTcb, st')) :
     objectIndexSetComplete st' :=
   (endpointQueuePopHead_ringWrite hStep).objectIndexSetComplete hObjInv hComplete
-
-/-- A rewrite of one non-observable thread's TCB is invisible to the
-observer: only that thread's object changes. -/
-theorem updateTcb_high_preserves_projection (ctx : LabelingContext)
-    (observer : IfObserver) (st : SystemState) (tid : SeLe4n.ThreadId) (f : TCB → TCB)
-    (hHighObj : objectObservable ctx observer tid.toObjId = false)
-    (hObjInv : st.objects.invExt) :
-    projectState ctx observer (st.updateTcb tid f) = projectState ctx observer st := by
-  cases hT : st.getTcb? tid with
-  | none => rw [SystemState.updateTcb_eq_self_of_none hT]
-  | some tcb =>
-      rw [SystemState.updateTcb_eq_of_some hT]
-      have hProj := projectObjects_insert_high ctx observer st
-        ({ st with objects := st.objects.insert tid.toObjId (KernelObject.tcb (f tcb)) } : SystemState)
-        tid (KernelObject.tcb (f tcb)) rfl hHighObj hObjInv
-      simp only [projectState]
-      congr 1
 
 /-- **What a receive's pre-receive cleanup hands back is hidden.**
 
@@ -2831,7 +2781,7 @@ theorem objects_insert_preserves_projection_high
   -- Use the full projectState expansion with ObservableState.mk constructor.
   show (ObservableState.mk (projectObjects ctx observer
                               { st with objects := st.objects.insert oid obj })
-          _ _ _ _ _ _ _ _ _ _ _ _) = _
+          _ _ _ _ _ _ _ _ _ _ _ _ _ _) = _
   rw [hProjObj]
   rfl
 
@@ -3115,78 +3065,51 @@ theorem markCandidacyGainFor_preserves_projection
   markCandidacyGainFor_extract_frame (projectState ctx observer) st tid b
     (fun s c => markReschedulePendingOnCore_preserves_projection ctx observer s c)
 
-/-- WS-SM SM8.C.8 (non-interference): a write to the mounted declassification
-audit trail is invisible to the information-flow projection.
+/-- **A write to the declassification trail is invisible to an observer that may
+not read it** (`auditTrailObservable`).
 
-The exclusion is a **security** decision, not a convenience one, and it points
-the opposite way to the others on this list. `perCoreTlb`, `perCoreICache` and
-the maintenance ledger stay out of `ObservableState` because projecting them
-would open a timing channel. The audit trail stays out because projecting it
-would open a *content* channel out of exactly the boundary it exists to police:
-each entry names `(srcDomain, dstDomain, targetObject)`, so a low observer that
-could read the trail would learn that a high→low downgrade occurred and which
-object it targeted — from a subject that, by construction, the base policy
-forbids it to hear from (a declassification only happens where
-`ctx.policy.canFlow src dst = false`).
+The trail and its epoch sit in the view of an observer above every label, and of
+no other.  Each entry names `(srcDomain, dstDomain, targetObject)` and its
+position counts the entries before it, hidden ones among them, so a view
+filtered entry by entry would tell a low observer how many downgrades it cannot
+see.  The live reads agree: `.auditRead` and `.auditDrain` serve the configured
+monitor alone, whose clearance dominates every label
+(`validatedAuditMonitorClearance`).
 
-This is the NI witness for the SM8.C.8 mount: the live `.declassify` syscall and
-every audited transition built on `declassifyStoreOnCore` preserve
-`projectState`, and hence `lowEquivalent`, on the trail component.
+The premise holds wherever one label is hidden from the observer
+(`auditTrailObservable_of_object`), so whatever
+a hidden subject records or drains stays hidden.  A visible subject's write is
+the two-run theorems' (`VisibleCaller`).
 
-**WS-SM SM9.A: a reader now exists, and this theorem is exactly as true and
-exactly as insufficient as it was.** The `.auditRead` syscall returns entries
-filtered by the caller's own clearance, so the trail *is* observable to an
-audit-capability holder — but not through `projectState`, which is why
-`lowEquivalent` no longer describes everything such a caller can see. SM9.A.4a
-supplies the relation that does (`auditObservationalEquivalence`, conjoining
-this projection with agreement on the reader's visible view), and SM9.A.4b
-states the reader's flow argument over *that* relation. The naive lemma — "two
-low-equivalent states give identical visible views" — is **false**, and this
-theorem is the reason: the trail is not in the projection, so two states
-low-equivalent at `L` can still differ by an entry `L` is cleared to read
-(`lowEquivalent_does_not_determine_visible_view`).
-
-**The epoch (WS-SM SM9.A.1a) is in the same ring and is excluded for a sharper
-reason.** An entry is content a cleared reader may see; the epoch is a *count*
-of entries — including entries a partially-cleared reader may not see — so
-projecting it would hand every observer the number of downgrades performed
-system-wide, which the re-indexed visible view (`auditLogVisibleTo`) exists to
-hide.  The reader exports it only to a caller holding the configured
-audit-monitor clearance (`auditReadStatus_partial_hides_generation`), and this
-theorem is the witness that the drain which advances it opens no channel of its
-own.
-
-WS-ZA ZA5.10: the trail and the epoch are one field, the fixed ring, so one
-statement over any ring covers both writes: a record, a drain, and the boot's
-fresh copy of the slots. -/
+The trail and the epoch are one field, the fixed ring, so one statement over any
+ring covers a record, a drain, and the boot's fresh copy of the slots. -/
 theorem declassificationAudit_write_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (trail : SeLe4n.Kernel.AuditRing) :
+    (trail : SeLe4n.Kernel.AuditRing) (h : auditTrailObservable observer = false) :
     projectState ctx observer { st with declassificationAudit := trail } =
-      projectState ctx observer st := rfl
+      projectState ctx observer st := by
+  unfold projectState
+  congr 1
+  exact projectAuditTrail_eq_of_hidden _ _ h
 
-/-- WS-SM SM9.B.8 (non-interference): a write to the mounted declassification
-**refusal ledger** is invisible to the information-flow projection.
+/-- **A write to the refusal ledger is invisible to an observer that may not
+read it** (`auditTrailObservable`).
 
-The ledger is outside the projection for a reason one step sharper than the
-trail's. The trail records downgrades the kernel *performed*; the ledger
-records attempts it *refused*, attributed to the subject that made them — so a
-projected ledger would tell every observer that a particular thread tried to
-declassify, against what capability, and why it was refused. That is a channel
-out of the boundary the audit exists to police, and it would carry the
-information whether or not any capability was held.
-
-This theorem is what makes the seam's write safe to perform on the error path:
-a refused syscall commits a post-state (the WS-RA error frame's), and this says
-the ledger write in that post-state moves no observer's view. The ledger's
-own read gate is the other half — it is readable only by the deployment's
-configured audit monitor (`refusalLedger_requires_full_dominance`), which
-`auditObservationalEquivalence`'s ledger clause is stated over. -/
+The ledger records attempts the kernel refused, attributed to the subject that
+made them, so an observer below one label must not see it: it would learn that a
+hidden thread tried to declassify, against what capability, and why it was
+refused.  A refused syscall commits a state that holds this write; where its
+caller is hidden, the premise holds and the write moves nothing the observer
+sees.  The ledger's own read gate is the other half
+(`refusalLedger_requires_full_dominance`). -/
 theorem declassificationRefusals_write_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (ledger : SeLe4n.Kernel.RefusalLedger) :
+    (ledger : SeLe4n.Kernel.RefusalLedger) (h : auditTrailObservable observer = false) :
     projectState ctx observer { st with declassificationRefusals := ledger } =
-      projectState ctx observer st := rfl
+      projectState ctx observer st := by
+  unfold projectState
+  congr 1
+  exact projectAuditTrail_eq_of_hidden _ _ h
 
 /-- WS-SM SM9.D.6: **a write of an object's declassification taint words is
 invisible to every observer.**
@@ -3644,7 +3567,7 @@ theorem objects_insert_preserves_projection_of_proj_eq
     | false => rfl
   show (ObservableState.mk (projectObjects ctx observer
                               { st with objects := st.objects.insert oid obj })
-          _ _ _ _ _ _ _ _ _ _ _ _) = _
+          _ _ _ _ _ _ _ _ _ _ _ _ _ _) = _
   rw [hProjObj]
   rfl
 
@@ -3827,7 +3750,7 @@ object it leaves in the store (`freeIdsKept_strandObjId`), and otherwise writes 
 projection omits (`retireFinalObject_objects_of_excluded`,
 `retireFinalObject_tables`, `retireFinalObject_fields`). -/
 theorem retireFinalObject_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
-    (ec : Concurrency.CoreId) (target finalWord : UInt64) {st : SystemState}
+    (ec : Concurrency.CoreId) (target finalWord : UInt32) {st : SystemState}
     (hObjInv : st.objects.invExt)
     (hx : target ≠ 0 → objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false)
     (hNamed : finalWord ≠ 0 → objectObservable ctx observer (⟨finalWord⟩ : SeLe4n.ObjId) = false)
@@ -3858,7 +3781,11 @@ theorem retireFinalObject_preserves_projection (ctx : LabelingContext) (observer
           subst h0
           unfold AsidPoolTable.poolAt? at hk
           exact ((asidEntryRoot?_eq_some_iff).mp hk).1 ((asidEntryRoot?_eq_some_iff).mp hk).2)) e
-  generalize retireFinalObject ec target finalWord st = s at hS hM hIrq hIdx hO hF hA
+  have hT : projectAuditTrail observer (retireFinalObject ec target finalWord st) =
+      projectAuditTrail observer st :=
+    projectAuditTrail_eq_of_eq (retireFinalObject_auditRecords ec target finalWord st).1
+      (retireFinalObject_auditRecords ec target finalWord st).2
+  generalize retireFinalObject ec target finalWord st = s at hS hM hIrq hIdx hO hF hA hT
   have hPO : projectObjects ctx observer s = projectObjects ctx observer st := by
     funext o
     unfold projectObjects
@@ -3871,15 +3798,16 @@ theorem retireFinalObject_preserves_projection (ctx : LabelingContext) (observer
     unfold projectMemory; rw [hM]
   unfold projectState
   rw [hPO, hPI, hPM]
+  rw [projectResident_eq_of_machine_eq hM]
   simp only [projectRunnable, projectCurrent, projectActiveDomain, projectObjectIndex,
     projectDomainTimeRemaining, projectDomainSchedule, projectDomainScheduleIndex,
-    projectMachineRegs, hS, hM, hIdx, hF, hA]
+    projectMachineRegs, hS, hM, hIdx, hF, hA, hT]
 
 /-- **The final-delete retire keeps the id ranges labelled**: it only returns
 ids or marks a range, which keeps every range (`returnObjId_extent`,
 `strandObjId_extent`). -/
 theorem retireFinalObject_idPoolsLabelled {ctx : LabelingContext} (ec : Concurrency.CoreId)
-    (target finalWord : UInt64) {st : SystemState} (hL : idPoolsLabelled ctx st) :
+    (target finalWord : UInt32) {st : SystemState} (hL : idPoolsLabelled ctx st) :
     idPoolsLabelled ctx (retireFinalObject ec target finalWord st) :=
   idPoolsLabelled_of_idPools_eq (st := { st with idPools := (retireFinalObject ec target finalWord st).idPools })
     (retireFinalObject_idPools_of_return ec target finalWord st

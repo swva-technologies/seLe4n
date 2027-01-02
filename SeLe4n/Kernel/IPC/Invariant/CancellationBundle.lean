@@ -53,7 +53,7 @@ one that read the boot core's run queue and `current` slot), so the three
 scheduler steps the composite adds over the teardown — the replenishment
 migration, the reclaim's holder deschedule and the victim's placement removal —
 write only run-queue links in TCBs and scheduler state, and
-`ipcInvariantFull_of_objectsAgreeOffRunLinks` transports the whole bundle across
+`ipcInvariantFull_readsOnly_runLinksWritten` transports the whole bundle across
 them.
 -/
 

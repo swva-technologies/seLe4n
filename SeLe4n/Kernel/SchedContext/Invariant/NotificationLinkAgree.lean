@@ -217,7 +217,7 @@ theorem notificationLinksAgree_of_link {st st' : SystemState} (h : notificationL
       objNotificationLinkCodes st'.objects[k]? = objNotificationLinkCodes st.objects[k]?) :
     notificationLinksAgree st' := by
   have hId : ∀ {x y : SeLe4n.ObjId}, x.val = y.val → x = y := fun {x y} e => by
-    cases x; cases y; simp only [SeLe4n.ObjId.val, SeLe4n.word_toNat_inj] at e; subst e; rfl
+    cases x; cases y; simp only [SeLe4n.ObjId.val, UInt32.toNat_inj] at e; subst e; rfl
   have hne : a ≠ b := by
     intro e
     rcases objNotificationLinkCodes_fst_or_snd st'.objects[a]? with e' | e'
@@ -265,7 +265,7 @@ theorem notificationLinksAgree_of_unlink {st st' : SystemState} (h : notificatio
     notificationLinksAgree st' := by
   have hba : (objNotificationLinkCodes st.objects[b]?).2 = a.val + 1 := (h a b).mp hab
   have hId : ∀ {x y : SeLe4n.ObjId}, x.val = y.val → x = y := fun {x y} e => by
-    cases x; cases y; simp only [SeLe4n.ObjId.val, SeLe4n.word_toNat_inj] at e; subst e; rfl
+    cases x; cases y; simp only [SeLe4n.ObjId.val, UInt32.toNat_inj] at e; subst e; rfl
   have hne : a ≠ b := by
     rintro rfl
     rcases objNotificationLinkCodes_fst_or_snd st.objects[a]? with e | e <;> omega

@@ -41,6 +41,41 @@ namespace SeLe4n.Testing.SecurityTheoremCensus
 
 open Lean Elab Command
 
+/-- What a caller the observer sees can learn: a call answers alike on two states the observer cannot tell apart; and the premises on CNode slots can hold and are needed. -/
+def visibleCallerTheorems : List Name := [
+  ``SeLe4n.Kernel.objectObservable_of_flowsToThread,
+  ``SeLe4n.Kernel.mintMaskedRights_eq,
+  ``SeLe4n.Kernel.vspaceFlush_answersAlike,
+  ``SeLe4n.Kernel.pageFlush_answersAlike,
+  ``SeLe4n.Kernel.asidPoolAssign_answersAlike,
+  ``SeLe4n.Kernel.pageTableMap_answersAlike,
+  ``SeLe4n.Kernel.pageTableUnmap_answersAlike,
+  ``SeLe4n.Kernel.auditRead_answersAlike,
+  ``SeLe4n.Kernel.auditDrain_answersAlike,
+  ``SeLe4n.Kernel.declassifyObjectFromCore_answersAlike,
+  ``SeLe4n.Kernel.cspaceCopyChecked_answersAlike,
+  ``SeLe4n.Kernel.cspaceMintChecked_answersAlike,
+  ``SeLe4n.Kernel.cspaceMoveChecked_answersAlike,
+  ``SeLe4n.Kernel.schedContextBind_answersAlike,
+  ``SeLe4n.Kernel.schedContextBindNotification_answersAlike,
+  ``SeLe4n.Kernel.schedContextUnbindNotificationObject_answersAlike,
+  ``SeLe4n.Kernel.irqHandlerAck_answersAlike,
+  ``SeLe4n.Kernel.irqControlGet_answersAlike,
+  ``SeLe4n.Kernel.mintReplyCapWithCdt_answersAlike,
+  ``SeLe4n.Kernel.bindNotificationChecked_answersAlike,
+  ``SeLe4n.Kernel.unbindNotification_answersAlike,
+  ``SeLe4n.Kernel.pageGetAddressOnCore_answersAlike,
+  ``SeLe4n.Kernel.untypedDescribeOnCore_answersAlike,
+  ``SeLe4n.Kernel.cnodeSlotOccupiedOnCore_answersAlike,
+  ``SeLe4n.Kernel.schedContextConsumedOnCore_answersAlike,
+  ``SeLe4n.Kernel.vspaceUnmapFrameCap_answersAlike,
+  ``SeLe4n.Kernel.readRegistersOnCore_answersAlike,
+  ``SeLe4n.Kernel.writeRegistersOnCore_answersAlike,
+  ``SeLe4n.Kernel.copyRegistersOnCore_answersAlike,
+  ``SeLe4n.Kernel.auditTrailObservable_of_monitor,
+  ``SeLe4n.Kernel.cnodePremises_satisfiable,
+  ``SeLe4n.Kernel.hiddenSlot_occupancy_differs]
+
 /-- Non-interference: two low-equivalent runs stay low-equivalent, and an operation on what an observer cannot see leaves its projection unchanged. -/
 def noninterferenceTheorems : List Name := [
   ``SeLe4n.Kernel.clearReschedulePendingOnCore_preserves_projection,
@@ -61,7 +96,6 @@ def noninterferenceTheorems : List Name := [
   ``SeLe4n.Kernel.lowEquivalent_symm,
   ``SeLe4n.Kernel.markCandidacyGainFor_preserves_projection,
   ``SeLe4n.Kernel.pendingPhysicalWrites_write_preserves_projection,
-  ``SeLe4n.Kernel.projectKernelObject_erases_cross_domain_ipc,
   ``SeLe4n.Kernel.projectKernelObject_erases_pendingReceiveReply,
   ``SeLe4n.Kernel.projectKernelObject_erases_replyObject,
   ``SeLe4n.Kernel.projectKernelObject_erases_reply_caller,
@@ -571,6 +605,7 @@ def atomicityTheorems : List Name := [
 
 /-- Every entry, with the property it is listed under. -/
 def securityTheorems : List (String × Name) :=
+  (visibleCallerTheorems.map ("visible caller", ·)) ++
   (noninterferenceTheorems.map ("non-interference", ·)) ++
   (enforcementTheorems.map ("enforcement", ·)) ++
   (policyTheorems.map ("flow policy", ·)) ++

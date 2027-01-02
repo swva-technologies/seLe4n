@@ -45,16 +45,16 @@ structure Reply where
   (`SeLe4n.ThreadId.linkCode`: the thread's id itself, `0` for none, seL4's
   `replyTCB`); read through the derived view `Reply.caller`, so linking a caller
   builds no cell. -/
-  callerCode : UInt64                          := 0
+  callerCode : UInt32                          := 0
   /-- seL4's `replyPrev` as one word: the id of the frame below this one, `0`
   for none; read through the view `Reply.prev`. -/
-  prevCode  : UInt64                          := 0
+  prevCode  : UInt32                          := 0
   /-- seL4's `replyNext`, split by its `isHead` bit into two words: the id of
   the frame above (`nextFrameCode`) or of the scheduling context this frame
   heads (`headOfCode`), the other word `0`; both `0` for none.  Read through
   the view `Reply.next` (`ReplyStackLink.ofCodes`). -/
-  nextFrameCode : UInt64                      := 0
-  headOfCode : UInt64                         := 0
+  nextFrameCode : UInt32                      := 0
+  headOfCode : UInt32                         := 0
   /-- **The receiver that stashed this reply last**, as a scalar code
   (`SeLe4n.ThreadId.linkCode`: the thread's id itself, `0` for none) —
   seL4-MCS's `reply->replyTCB` while a receiver is `BlockedOnReceive` with this
@@ -64,7 +64,7 @@ structure Reply where
   (`SystemState.replyStashedAt`).  What makes that check exact is
   `pendingReceiveReplyWellFormed`'s third clause: every stash is recorded here.
   A carved Reply starts at `0`. -/
-  stasherCode : UInt64                         := 0
+  stasherCode : UInt32                         := 0
 
 namespace Reply
 
@@ -74,7 +74,7 @@ Written as `callerCode := SeLe4n.ThreadId.linkCode c`. -/
 @[reducible, inline] def caller (r : Reply) : Option SeLe4n.ThreadId :=
   SeLe4n.ThreadId.ofLinkCode r.callerCode
 
-@[simp] theorem caller_mk (rid : SeLe4n.ReplyId) (c p n h s : UInt64) :
+@[simp] theorem caller_mk (rid : SeLe4n.ReplyId) (c p n h s : UInt32) :
     (Reply.mk rid c p n h s).caller = SeLe4n.ThreadId.ofLinkCode c :=
   rfl
 
@@ -370,15 +370,15 @@ the two words, and both `next` words masked by that answer, so every path
 rewrites the record in its own cell rather than building one
 (`unlinkedFrom_eq_word`). -/
 @[inline] def unlinkedFromWord (a : Reply) (rid : SeLe4n.ReplyId) : Reply :=
-  let keep := (a.headOfCode == 0 && a.nextFrameCode != 0 && a.nextFrameCode == rid.word).toUInt64 - 1
+  let keep := (a.headOfCode == 0 && a.nextFrameCode != 0 && a.nextFrameCode == rid.word).toUInt32 - 1
   { a with prevCode := 0, nextFrameCode := a.nextFrameCode &&& keep,
            headOfCode := a.headOfCode &&& keep }
 
-private theorem and_keepMask_false (x : UInt64) : x &&& ((false).toUInt64 - 1) = x := by
-  apply UInt64.toBitVec_inj.mp; simp [Bool.toUInt64]
+private theorem and_keepMask_false (x : UInt32) : x &&& ((false).toUInt32 - 1) = x := by
+  apply UInt32.toBitVec_inj.mp; simp [Bool.toUInt32]
 
-private theorem and_keepMask_true (x : UInt64) : x &&& ((true).toUInt64 - 1) = 0 := by
-  apply UInt64.toBitVec_inj.mp; simp [Bool.toUInt64]
+private theorem and_keepMask_true (x : UInt32) : x &&& ((true).toUInt32 - 1) = 0 := by
+  apply UInt32.toBitVec_inj.mp; simp [Bool.toUInt32]
 
 theorem next_eq_frame_iff_words (a : Reply) (rid : SeLe4n.ReplyId) :
     a.next = some (.frame rid) ↔

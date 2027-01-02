@@ -103,7 +103,7 @@ extern "C" {
     /// `Option KernelObject`.  It must run inside a kernel entry, like every
     /// Lean definition the kernel reaches.
     fn sele4n_carved_region_object(
-        child: u64,
+        child: u32,
         base: u64,
         k: Obj,
         n: Obj,
@@ -135,7 +135,7 @@ extern "C" {
 pub unsafe extern "C" fn sele4n_build_carved_object(
     base: u64,
     log2: u8,
-    child: u64,
+    child: u32,
     k: Obj,
     n: Obj,
     dom: Obj,

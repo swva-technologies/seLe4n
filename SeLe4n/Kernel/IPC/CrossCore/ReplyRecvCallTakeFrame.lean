@@ -148,7 +148,7 @@ unbound, are not asked here: on the pre-state neither holds
 (`popDonationSettled_callDonationGuard` carries the rest and proves those two).
 The reply id itself is asked to be unreserved, as the link's guard asks it. -/
 @[inline] def receiveCallDonatesPastPop (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (receiver s : SeLe4n.ThreadId) (sTcb : TCB) (rid : SeLe4n.ReplyId) (popCode : UInt64) : Bool :=
+    (receiver s : SeLe4n.ThreadId) (sTcb : TCB) (rid : SeLe4n.ReplyId) (popCode : UInt32) : Bool :=
   sendWakesInPlace st endpointId s &&
   !receiver.isReserved && receiver != s &&
   storeLeavesIndexAndTypes st receiver.toObjId .tcb &&
@@ -425,7 +425,7 @@ section Commute
 caller it takes and the receiver. -/
 theorem storeReceiveCallReady_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : UInt64 → UInt64) (st : SystemState) (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
+    (π : UInt32 → UInt32) (st : SystemState) (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (hS : r ≠ s) (hR : r ≠ receiver) :
     storeReceiveCallReady (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) endpointId s
@@ -466,7 +466,7 @@ theorem applyRendezvousCallDonation_lendInPlace {X : SystemState}
 
 theorem lendSchedContextInPlace_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : UInt64 → UInt64) (X : SystemState) (donor donee : SeLe4n.ThreadId)
+    (π : UInt32 → UInt32) (X : SystemState) (donor donee : SeLe4n.ThreadId)
     (scS : SeLe4n.SchedContextId) (donorHome doneeHome : CoreId)
     (hC : r ≠ donor) :
     lendSchedContextInPlace (X.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) donor donee
@@ -502,7 +502,7 @@ end ReceiverFrame
 
 section PopServer
 
-theorem replyPopsInPlace_serverTcb {st : SystemState} {c : SeLe4n.ThreadId} {b : UInt64}
+theorem replyPopsInPlace_serverTcb {st : SystemState} {c : SeLe4n.ThreadId} {b : UInt32}
     {server : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId}
     (h : replyPopsInPlace st c b server rid = true) : (st.getTcb? server).isSome = true := by
   unfold replyPopsInPlace at h

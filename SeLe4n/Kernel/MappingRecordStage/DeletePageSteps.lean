@@ -245,7 +245,7 @@ theorem finaliseDestroyedCapabilitiesState {ec : Concurrency.CoreId} {named : Li
 
 /-- **The finalisation of a destroyed object: its page step**: it keeps every
 object's mapping facts and records nothing. -/
-theorem finaliseFinalObject {target : UInt64} (hInv : st.objects.invExt) :
+theorem finaliseFinalObject {target : UInt32} (hInv : st.objects.invExt) :
     PageStep H st (SeLe4n.Kernel.finaliseFinalObject target st) :=
   of_mappingFactsKept (finaliseFinalObject_frame target st hInv).mappingFactsKept
     (finaliseFinalObject_pendingPhysicalWrites target st)
@@ -346,7 +346,7 @@ theorem retireCarvedObject {id : SeLe4n.ObjId} (hInv : st.objects.invExt) :
   · exact refl _
 
 /-- **The final-delete retire: its page step.** -/
-theorem retireFinalObject {ec : Concurrency.CoreId} {target named : UInt64}
+theorem retireFinalObject {ec : Concurrency.CoreId} {target : UInt32} {named : UInt32}
     (hInv : st.objects.invExt) :
     PageStep H st (SeLe4n.Kernel.retireFinalObject ec target named st) := by
   rcases retireFinalObject_cases ec target named st with ⟨-, h⟩ | ⟨-, -, -, h⟩ <;> rw [h]
@@ -378,7 +378,7 @@ theorem setIrqLineSignal_off {line : Nat} :
 
 /-- **The retire of what a final delete destroyed: its page step**: an
 interrupt node's line masked, or the object finalised and retired. -/
-theorem retireFinalisedObject {ec : Concurrency.CoreId} {target finalWord : UInt64}
+theorem retireFinalisedObject {ec : Concurrency.CoreId} {target : UInt32} {finalWord : UInt32}
     (hInv : st.objects.invExt) :
     PageStep H st (SeLe4n.Kernel.retireFinalisedObject ec target finalWord st) := by
   unfold SeLe4n.Kernel.retireFinalisedObject
@@ -411,7 +411,7 @@ private theorem chainStep {ec : Concurrency.CoreId} {st0 : SystemState} :
     (∀ (c : CSpaceAddr) (s s' : SystemState), (s.objects.invExt ∧ PageStep H st0 s) →
       SeLe4n.Kernel.cspaceDeleteSlotFinalising ec c s = .ok ((), s') →
       (s'.objects.invExt ∧ PageStep H st0 s')) ∧
-    (∀ (target : UInt64) (s : SystemState), (s.objects.invExt ∧ PageStep H st0 s) →
+    (∀ (target : UInt32) (s : SystemState), (s.objects.invExt ∧ PageStep H st0 s) →
       ((SeLe4n.Kernel.finaliseFinalObject target s).objects.invExt ∧
         PageStep H st0 (SeLe4n.Kernel.finaliseFinalObject target s))) ∧
     (∀ (a b : SlotRef) (s : SystemState), (s.objects.invExt ∧ PageStep H st0 s) →

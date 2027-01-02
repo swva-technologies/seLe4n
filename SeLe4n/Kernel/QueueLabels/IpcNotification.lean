@@ -40,7 +40,7 @@ theorem detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId) :
   of_linkRewrite (WaitRing.LinkRewrite.removeLinks _ _ _)
 
 /-- The waiter's link-in rewrites ring links alone. -/
-theorem linkNtfnWaiter (st : SystemState) (w : SeLe4n.ThreadId) (headCode : UInt64) :
+theorem linkNtfnWaiter (st : SystemState) (w : SeLe4n.ThreadId) (headCode : UInt32) :
     EndpointQueueLabelsKept st (_root_.SeLe4n.Kernel.linkNtfnWaiter st w headCode) :=
   of_linkRewrite (WaitRing.LinkRewrite.insertLinks _ _ _ _)
 
@@ -71,15 +71,8 @@ theorem NtfnLabelsKept.detachStoreHeadPopped {st st1 : SystemState} {nid : SeLe4
   have hHw := ntfnHead_heldAt hRings hG hH
   have HD := NtfnLabelsKept.detachNtfnHead st w hHw ctx H
   have ID := (detachNtfnHead_linksRewritten st w hInv).2.1
-  have hF : WaitRing.Fits (SeLe4n.ThreadId.linkCode (ntfnSuccessor? st w)) := by
-    unfold ntfnSuccessor?
-    split
-    · split
-      · exact WaitRing.fits_zero
-      · exact notificationLabelsAgree.fits_linkCode_ofLinkCode (WaitRing.waitNextCode_lt _)
-    · exact WaitRing.fits_zero
   refine notificationLabelsAgree.storeObject ID hS HD
-    (notificationLabelsAgree.ntfn_entry (fun u hu => hB u (by simpa using hu)) (fun u hu => ?_) hF)
+    (notificationLabelsAgree.ntfn_entry (fun u hu => hB u (by simpa using hu)) (fun u hu => ?_))
   change SeLe4n.ThreadId.ofLinkCode (SeLe4n.ThreadId.linkCode (ntfnSuccessor? st w)) = some u at hu
   unfold ntfnSuccessor? at hu
   split at hu
@@ -94,7 +87,7 @@ theorem NtfnLabelsKept.detachStoreHeadPopped {st st1 : SystemState} {nid : SeLe4
       have hu' : SeLe4n.ThreadId.ofLinkCode tcb.ringHeld.waitNextCode = some u := by
         rw [TCB.ringHeld_of_holds (hHw tcb hO)]; exact hu
       exact notificationLabelsAgree.gate_of_label (hHd w hH)
-        (LinkIn.label (H _ _ hO).2.1.1 hu')
+        (LinkIn.label (H _ _ hO).2.1 hu')
   · simp [SeLe4n.ThreadId.linkCode, SeLe4n.ThreadId.ofLinkCode] at hu
 
 /-- A store of a notification whose queue is empty and whose binding is kept. -/
@@ -106,7 +99,7 @@ theorem NtfnLabelsKept.storeQueueEmptied {st st1 : SystemState} {nid : SeLe4n.Ob
   obtain ⟨hB0, -⟩ := notificationLabelsAgree_notification H hG
   exact notificationLabelsAgree.storeObject hInv hS H (notificationLabelsAgree.ntfn_entry
     (fun u hu => hB0 u (by simpa [Notification.boundTCB, hB] using hu))
-    (fun u hu => by simp [Notification.waitHead, hHd] at hu) (hHd ▸ WaitRing.fits_zero))
+    (fun u hu => by simp [Notification.waitHead, hHd] at hu))
 
 namespace QueueLabelsFrame
 
@@ -292,8 +285,6 @@ theorem notificationWaitOnCore {nid : SeLe4n.ObjId} {waiter : SeLe4n.ThreadId} {
                 · obtain ⟨hB, hHd⟩ := notificationLabelsAgree_notification H hG
                   have hv : waiter.word ≠ 0 := fun e =>
                     lookupTcb_some_link_ne hL (by cases waiter; simp_all)
-                  have hwF := notificationLabelsAgree.fits_of_lookupTcb H hL
-                  have hhF := H.fits_ntfnHead ((SystemState.getNotification?_eq_some_iff _ _ _).mp hG)
                   have H1 : notificationLabelsAgree ctx st1 := notificationLabelsAgree.storeObject hInv hS H
                     (notificationLabelsAgree.ntfn_entry
                     (fun u hu => hB u (by simpa using hu))
@@ -302,19 +293,18 @@ theorem notificationWaitOnCore {nid : SeLe4n.ObjId} {waiter : SeLe4n.ThreadId} {
                       split at hu
                       · simp only [SeLe4n.ThreadId.ofLinkCode, hv, ite_false, Option.some.injEq] at hu
                         subst hu; exact hGate
-                      · exact hHd u hu)
-                    (WaitRing.headAfterInsert_fits _ hhF hwF))
+                      · exact hHd u hu))
                   -- WS-WQ WQ3.3: the waiter waited on no ring and runs, so its pair is
                   -- clear (`waitRingsConsistent`), and stays clear as the ring holds it.
                   have hP0 := hRings.2.2.1 waiter tcb hO (hNB tcb hO) (hU tcb hO)
                   have hTL : WaitRing.TcbLinksIn (threadWordLabel ctx) waiter.toObjId.word tcb :=
-                    ⟨.inl hP0.2, .inl hP0.1, (H1 _ _ hO1).2.1.2.2.1, (H1 _ _ hO1).2.1.2.2.2⟩
+                    ⟨.inl hP0.2, .inl hP0.1, (H1 _ _ hO1).2.2.2.1, (H1 _ _ hO1).2.2.2.2⟩
                   have H2 : notificationLabelsAgree ctx s := notificationLabelsAgree.storeObject F1.invExt hSt H1
                     ⟨fun n hn => by
                       simp only [TCB.ipcState_setIpcState, ThreadIpcState.blockedOnNotification.injEq] at hn
                       subst hn; exact hGate,
                      WaitRing.TcbLinksIn.ringHeld (x := TCB.setIpcState { tcb with pendingMessage := _ } _)
-                       hTL, (H1 _ _ hO1).2.2⟩
+                       hTL⟩
                   have hNe : nid ≠ waiter.toObjId := fun e => by
                     rw [← e, (SystemState.getNotification?_eq_some_iff _ _ _).mp hG] at hO; cases hO
                   have lift : ∀ k, WaitRing.HeldAt st.objects k → WaitRing.HeldAt s.objects k :=
@@ -355,7 +345,7 @@ theorem notificationWaitOnCore {nid : SeLe4n.ObjId} {waiter : SeLe4n.ThreadId} {
                     (fun h0 hb => by
                       rw [hA2.insertPoint, hA1.insertPoint] at hb ⊢
                       exact lift _ (hRings.heldAt_insertPoint hq h0 _ hb))
-                  exact NtfnLabelsKept.of_frame F4 ctx (H3 hwF hhF)
+                  exact NtfnLabelsKept.of_frame F4 ctx H3
   · split <;> exact refl hInv
 
 end QueueLabelsNtfnGrowFrame

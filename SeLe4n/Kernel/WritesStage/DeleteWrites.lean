@@ -302,7 +302,7 @@ theorem eraseRetiredObject_retireCarve_pending (st : SystemState) (x : SeLe4n.Ob
 
 /-- **A final object's retire appends at most `asidPoolSize` writes.** -/
 theorem retireFinalObject (ec : Concurrency.CoreId) (hP : ∀ w, w.teardownShape → P w)
-    (target named : UInt64) (st : SystemState) :
+    (target : UInt32) (named : UInt32) (st : SystemState) :
     WritesStage P asidPoolSize st (Kernel.retireFinalObject ec target named st) := by
   unfold Kernel.retireFinalObject
   split
@@ -313,7 +313,7 @@ theorem retireFinalObject (ec : Concurrency.CoreId) (hP : ∀ w, w.teardownShape
 /-- **The retire of an object that is no ASID pool appends at most one
 write.** -/
 theorem retireFinalObject_of_noPool (ec : Concurrency.CoreId) (hP : ∀ w, w.teardownShape → P w)
-    (target named : UInt64) (st : SystemState)
+    (target : UInt32) (named : UInt32) (st : SystemState)
     (hN : target = 0 ∨ st.asidPoolAt? (⟨target⟩ : SeLe4n.ObjId) = none) :
     WritesStage P 1 st (Kernel.retireFinalObject ec target named st) := by
   unfold Kernel.retireFinalObject
@@ -334,7 +334,7 @@ theorem retireFinalObject_of_noPool (ec : Concurrency.CoreId) (hP : ∀ w, w.tea
 /-- **A finalised object's retire appends at most `asidPoolSize` writes**: an
 interrupt node's line mask, or a memory object's retire. -/
 theorem retireFinalisedObject (ec : Concurrency.CoreId) (hP : ∀ w, w.teardownShape → P w)
-    (target finalWord : UInt64) (st : SystemState) :
+    (target : UInt32) (finalWord : UInt32) (st : SystemState) :
     WritesStage P asidPoolSize st (Kernel.retireFinalisedObject ec target finalWord st) := by
   unfold Kernel.retireFinalisedObject
   split
@@ -589,7 +589,7 @@ variable {P : PhysicalWrite → Prop}
 /-- **The delete, its teardown and its retire append at most three writes a
 named table, one a page and one more.** -/
 theorem cspaceDeleteThenFinalise (ec : Concurrency.CoreId) (hP : ∀ w, w.teardownShape → P w)
-    {named : List SeLe4n.ObjId} {pages : List MappedPage} {target finalWord : UInt64}
+    {named : List SeLe4n.ObjId} {pages : List MappedPage} {target : UInt32} {finalWord : UInt32}
     {addr : CSpaceAddr} {st st' : SystemState}
     (h : Kernel.cspaceDeleteThenFinalise ec named pages target finalWord addr st = .ok ((), st')) :
     WritesStage P (3 * named.length + pages.length + asidPoolSize) st st' := by

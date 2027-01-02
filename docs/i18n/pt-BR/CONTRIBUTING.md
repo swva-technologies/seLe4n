@@ -1,10 +1,6 @@
 # Contribuindo com o seLe4n
 
-Obrigado por contribuir com o seLe4n — um microkernel orientado a produção
-escrito em Lean 4 com provas verificadas por máquina (machine-checked proofs).
-
-> Este documento é uma tradução do [CONTRIBUTING.md em inglês](../../../CONTRIBUTING.md).
-> Em caso de divergência, o original em inglês prevalece.
+Obrigado por contribuir com o seLe4n — um micronúcleo voltado para produção, escrito em Lean 4 com provas verificadas por máquina.
 
 ---
 
@@ -12,156 +8,86 @@ escrito em Lean 4 com provas verificadas por máquina (machine-checked proofs).
 
 ---
 
+Este documento é uma tradução de [CONTRIBUTING.md](../../../CONTRIBUTING.md); em caso de divergência, vale a versão em inglês.
+
 ## Licença
 
-O seLe4n é licenciado sob a [GNU General Public License v3.0 ou posterior](../../../LICENSE).
-Ao enviar um pull request ou contribuir com código para este projeto, você concorda
-que suas contribuições serão licenciadas sob a mesma licença GPL-3.0-or-later. Você
-também certifica que tem o direito de enviar a contribuição sob esta licença.
+O seLe4n é licenciado sob a [GNU General Public License v3.0 ou posterior](../../../LICENSE). Ao enviar um pull request ou código para este projeto, você concorda que suas contribuições serão licenciadas sob a mesma licença GPL-3.0-or-later. Você também declara ter o direito de enviar a contribuição sob esta licença.
 
-A exceção são os crates de espaço de usuário `sele4n-types`, `sele4n-abi` e `sele4n-sys`,
-em `rust/`: eles e as contribuições a eles estão sob a licença MIT.
+As crates de espaço de usuário `sele4n-types`, `sele4n-abi` e `sele4n-sys` em `rust/` são a exceção: são licenciadas sob MIT, e suas contribuições a elas serão licenciadas sob a licença MIT do arquivo `LICENSE` de cada crate.
+
+As dependências Rust usadas apenas na compilação são MIT/Apache-2.0; a atribuição delas está em [`THIRD_PARTY_LICENSES.md`](../../../THIRD_PARTY_LICENSES.md). O binário do núcleo em execução não contém nenhuma crate de terceiros.
 
 ## Caminho do contribuidor em 5 minutos
 
 1. **Fluxo de trabalho + padrões:** [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md)
-2. **Camadas de teste (testing tiers):** [`docs/TESTING_FRAMEWORK_PLAN.md`](../../../docs/TESTING_FRAMEWORK_PLAN.md)
+2. **Níveis de teste:** [`docs/TESTING_FRAMEWORK_PLAN.md`](../../../docs/TESTING_FRAMEWORK_PLAN.md)
 3. **Política de CI:** [`docs/CI_POLICY.md`](../../../docs/CI_POLICY.md)
 4. **Escopo do projeto + workstreams:** [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md)
-5. **Descobertas de auditoria ativas:** [`docs/dev_history/audits/AUDIT_COMPREHENSIVE_v0.17.13_PRE_RELEASE.md`](../../../docs/dev_history/audits/AUDIT_COMPREHENSIVE_v0.17.13_PRE_RELEASE.md)
-6. **Histórico de workstreams:** [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md)
+5. **Auditoria mais recente:** [`docs/audits/AUDIT_v0.30.11_COMPREHENSIVE.md`](../../../docs/audits/AUDIT_v0.30.11_COMPREHENSIVE.md)
+6. **Dívida registrada:** [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md)
 
 Manual completo: [`docs/gitbook/README.md`](../../../docs/gitbook/README.md)
 
-## Configuração do ambiente de desenvolvimento
+## Política de branches
 
-Antes de começar a contribuir, configure seu ambiente local:
+- **Nunca faça push direto para `main`.** Abra um branch de funcionalidade, envie-o e deixe o mantenedor fazer o merge por PR.
+- Uma fatia coerente por branch. Se uma fatia crescer mais do que o esperado, divida-a antes de pedir revisão.
+- Identificadores de workstream vão nas mensagens de commit e na descrição do PR, não em nomes de identificadores (veja "Internal-first naming" em [`CLAUDE.md`](../../../CLAUDE.md)).
 
-```bash
-# Clonar o repositório
-git clone https://github.com/swva-technologies/seLe4n.git
-cd seLe4n
+## Hook de pre-commit (obrigatório)
 
-# Instalar o toolchain do Lean (elan + Lean 4)
-./scripts/setup_lean_env.sh
-
-# Compilar o projeto
-source ~/.elan/env && lake build
-
-# Executar os testes de fumaça (smoke tests) para verificar a configuração
-./scripts/test_smoke.sh
-```
-
-## Validação obrigatória antes de abrir um PR
+Antes do seu primeiro commit, instale o hook de pre-commit:
 
 ```bash
-./scripts/test_smoke.sh     # gate mínimo (Tier 0-2)
-./scripts/test_full.sh      # obrigatório para alterações em teoremas/invariantes (Tier 0-3)
+./scripts/install_git_hooks.sh
 ```
 
-### Verificação de build por módulo
+O hook compila cada módulo `.lean` modificado com `lake build <Module>` e rejeita qualquer commit que introduza um `sorry`. **Não o contorne com `--no-verify`** — se ele bloquear um commit, corrija a causa.
 
-**Antes de fazer commit de qualquer arquivo `.lean`**, você DEVE verificar que o
-módulo específico compila:
+`scripts/setup_lean_env.sh` executa o instalador automaticamente; a CI roda `./scripts/install_git_hooks.sh --check` na própria cópia para confirmar que o instalador foi até o fim, de modo que uma regressão no caminho de instalação automática faz todo PR falhar.
+
+## Validação exigida antes de abrir um PR
 
 ```bash
-source ~/.elan/env && lake build <Caminho.Do.Modulo>
+./scripts/test_smoke.sh     # minimum gate (Tier 0-2)
+./scripts/test_full.sh      # required for theorem/invariant changes (Tier 0-3)
 ```
 
-Por exemplo, se você modificou `SeLe4n/Model/ObjectStore.lean`:
+Para mudanças no lado Rust, rode também a validação Rust completa (o que a CI e o `test_smoke.sh` de fato rodam — ela soma ao teste simples do workspace os testes com `--features std`, a suíte de conformidade da ABI, `cargo fmt --check` e o clippy em todos os targets):
+
 ```bash
-lake build SeLe4n.Model.ObjectStore
+./scripts/test_rust.sh
 ```
 
-**`lake build` (alvo padrão) NÃO é suficiente.** O alvo padrão compila apenas
-módulos alcançáveis a partir de `Main.lean` e executáveis de teste. Módulos que
-ainda não são importados pelo kernel principal passarão silenciosamente no
-`lake build` mesmo com provas quebradas.
+Para mudanças na ABI ou na camada de decodificação, rode também:
 
-## Requisitos de PR
-
-- Identificar o(s) ID(s) de workstream avançado(s)
-- Manter o escopo em uma fatia coerente
-- Transições devem ser determinísticas (sucesso/falha explícitos)
-- Atualizações de invariantes/teoremas emparelhadas com mudanças de implementação
-- Sincronizar documentação no mesmo PR
-- Consulte o checklist completo em [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md)
-
-## Convenções de código
-
-### Separação Operations/Invariant
-
-Cada subsistema do kernel mantém uma separação estrita entre transições e provas:
-
-- `Operations.lean` — funções de transição de estado (executáveis, puras, determinísticas)
-- `Invariant.lean` — teoremas de preservação de invariantes
-
-Não misture lógica de transição com provas no mesmo arquivo.
-
-### Identificadores tipados (typed identifiers)
-
-O seLe4n usa tipos wrapper em vez de aliases de `Nat` para identificadores:
-
-- `ThreadId`, `ObjId`, `CPtr`, `Slot`, `DomainId`, etc.
-- Use `.toNat` / `.ofNat` para conversões explícitas
-- Nunca passe um `Nat` bruto onde um identificador tipado é esperado
-
-### Proibição de sorry/axiom
-
-Nenhum `sorry` ou `axiom` é permitido na superfície de provas de produção.
-Se um teorema não puder ser provado imediatamente, discuta a abordagem antes
-de enviar um stub.
-
-### Semântica determinística
-
-Todas as transições retornam sucesso/falha explícitos. Nunca introduza
-branches não determinísticos. Use tipos de resultado (result types) para
-comunicar falhas de forma explícita.
-
-## Estrutura de diretórios
-
-```
-SeLe4n/                          Código-fonte principal do kernel
-  Prelude.lean                   Identificadores tipados, mônada KernelM
-  Machine.lean                   Arquivo de registradores, memória, timer
-  Model/                         Objetos do kernel, estado, CDT
-  Kernel/                        Subsistemas do kernel
-    Scheduler/                   Escalonador com RunQueue e EDF
-    Capability/                  CSpace, CDT, operações de capability
-    IPC/                         IPC com fila dupla intrusiva
-    Lifecycle/                   Retype e ciclo de vida de objetos
-    Service/                     Orquestração de serviços
-    Architecture/                VSpace, VSpaceBackend, Adapter
-    InformationFlow/             Rótulos de segurança, projeção, não interferência
-    API.lean                     API pública unificada
-  Platform/                      Contratos de plataforma (Sim, RPi5)
-  Testing/                       Harness de testes, builder de estado
-tests/                           Suítes de teste executáveis
-docs/                            Documentação do projeto
+```bash
+./scripts/test_abi_roundtrip.sh
+./scripts/test_rust_conformance.sh
 ```
 
-## Fluxo de trabalho de contribuição
+## Convenção de tamanho de arquivo (teto de 2000 linhas)
 
-1. **Fork e branch**: crie um fork e trabalhe em uma branch descritiva
-   (ex: `fix/scheduler-priority-overflow`, `feat/vspace-guard-pages`)
-2. **Implemente**: faça suas alterações seguindo as convenções acima
-3. **Prove**: se sua alteração afeta transições, atualize ou adicione os
-   teoremas de preservação correspondentes
-4. **Teste**: execute `./scripts/test_smoke.sh` (mínimo) ou
-   `./scripts/test_full.sh` (para alterações em teoremas)
-5. **Documente**: atualize a documentação relevante no mesmo PR
-6. **Envie**: abra um pull request com escopo claro e workstream identificado
+Módulos `.lean` de produção DEVERIAM ficar abaixo de **2000 linhas**. É uma orientação, não uma verificação — vários módulos carregados de provas a ultrapassam (a lista mantida fica em `docs/agent_guide/LARGE_FILES.md`, em "Known large files") — e, quando dividir faz sentido, a solução é um hub de reexportação com módulos filhos (exemplos: `SeLe4n/Kernel/IPC/Invariant/Structural.lean`, `SeLe4n/Kernel/Capability/Invariant/Preservation.lean` e `SeLe4n/Kernel/Lifecycle/Operations.lean`). Arquivos hub só importam e reexportam, de modo que as instruções `import` existentes continuam funcionando sem mudança após a divisão.
 
-## Reportando vulnerabilidades
+Se a sua mudança levar um arquivo acima do teto, planeje a divisão no mesmo PR — as divisões WS-AN AN3-C / AN4-F / AN4-G em [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) mostram o procedimento.
 
-Se você descobrir uma possível vulnerabilidade de segurança durante a revisão
-de código ou testes, por favor reporte-a diretamente aos mantenedores antes de
-divulgá-la publicamente. Consulte a seção de relatório de vulnerabilidades no
-[README](../../../README.md) para detalhes completos.
+O `CHANGELOG.md` e os demais conteúdos de documentação ou históricos estão isentos do teto.
 
-## Obtendo ajuda
+## Requisitos de um PR
 
-- **Manual completo**: [`docs/gitbook/README.md`](../../../docs/gitbook/README.md)
-- **Especificação do projeto**: [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md)
-- **Histórico de workstreams**: [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md)
-- **Issues**: [GitHub Issues](https://github.com/swva-technologies/seLe4n/issues)
+- Identifique os workstreams que avançam; cite a auditoria ou subtarefa de origem no corpo do commit, **não** em nomes de identificadores.
+- Mantenha o escopo em uma fatia coerente.
+- As transições devem ser determinísticas (sucesso ou falha explícitos).
+- Atualizações de invariantes e teoremas acompanham as mudanças de implementação.
+- Sincronize a documentação no mesmo PR — README, SPEC, GitBook, o arquivo de entrada do changelog e as métricas (`./scripts/sync_documentation_metrics.sh`) se fontes Lean mudaram.
+- Não renomeie nem remova caminhos linkados pelo site sem atualizar `scripts/website_link_manifest.txt` (o nível 0 verifica isso).
+- Não introduza nenhum `sorry` / `axiom` / `native_decide` em `SeLe4n/` ou `Main.lean`.
+- A lista de verificação completa está em [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md).
+
+## Nota de segurança da CI (DOC-M08)
+
+Os workflows de CI em `.github/workflows/` usam exclusivamente o gatilho `pull_request` (não `pull_request_target`). Isso é deliberado: `pull_request` roda o workflow sobre o commit HEAD do PR sem acesso aos segredos do repositório, então um PR malicioso não consegue extrair tokens. Workflows que precisam de acesso de escrita (por exemplo, marcar versões) ficam em arquivos próprios e protegidos, que só rodam em `push` para um branch protegido e são revisados manualmente.
+
+Se você adicionar um workflow, use `pull_request` por padrão. Mudar para `pull_request_target` exige uma revisão de segurança documentada na descrição do PR.

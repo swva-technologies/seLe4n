@@ -188,7 +188,7 @@ theorem of_detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : savedRegsUnwritten st (detachNtfnHead st head) :=
   of_ntfnLinksRewritten (detachNtfnHead_linksRewritten st head hInv)
 
-theorem of_linkNtfnWaiter (st : SystemState) (waiter : SeLe4n.ThreadId) (headCode : UInt64)
+theorem of_linkNtfnWaiter (st : SystemState) (waiter : SeLe4n.ThreadId) (headCode : UInt32)
     (hInv : st.objects.invExt) : savedRegsUnwritten st (linkNtfnWaiter st waiter headCode) :=
   of_ntfnLinksRewritten (linkNtfnWaiter_linksRewritten st waiter headCode hInv)
 

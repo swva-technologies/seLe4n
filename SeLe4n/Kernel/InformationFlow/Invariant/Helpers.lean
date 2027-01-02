@@ -25,6 +25,9 @@ open SeLe4n.Kernel.Concurrency (bootCoreId)
 -- R5-C.1: Memory projection preservation helper
 -- ============================================================================
 
+/-- A slot insert keeps the machine (`machine_kept`). -/
+macro_rules | `(tactic| machine_kept) => `(tactic| exact cspaceInsertSlot_preserves_machine _ _ _ _ (by assumption))
+
 /-- R5-C.1: storeObject preserves memory projection (storeObject does not modify machine state). -/
 theorem storeObject_preserves_projectMemory
     (ctx : LabelingContext) (observer : IfObserver)
@@ -182,6 +185,16 @@ theorem cspaceInsertSlot_asidPools {st st' : SystemState} {addr : CSpaceAddr} {c
 
 macro_rules | `(tactic| asid_pools_kept) => `(tactic| exact cspaceInsertSlot_asidPools (by assumption))
 
+/-- An insert into a slot keeps the audit trail's view: it is one store. -/
+theorem projectAuditTrail_cspaceInsertSlot {observer : IfObserver} {st st' : SystemState}
+    {addr : CSpaceAddr} {cap : Capability} (hStep : cspaceInsertSlot addr cap st = .ok ((), st')) :
+    projectAuditTrail observer st' = projectAuditTrail observer st := by
+  obtain ⟨_, _, _, _, hStore⟩ := cspaceInsertSlot_ok_decompose st st' addr cap hStep
+  exact projectAuditTrail_storeObject hStore
+
+macro_rules | `(tactic| audit_trail_kept) => `(tactic|
+    exact projectAuditTrail_cspaceInsertSlot (by assumption))
+
 -- ============================================================================
 -- WS-E3/H-09: Multi-step operation helpers for non-interference
 -- ============================================================================
@@ -242,7 +255,7 @@ theorem mapSelf (st : SystemState) (s : SeLe4n.SchedContextId) (g : SchedContext
   rw [SystemState.objects_mapSchedContextInPlace, ite_eq_right (by simpa using fun e => hx e.symm)]
 
 /-- Any context's release successor rewritten in its slot. -/
-theorem mapNext (st : SystemState) (s y : SeLe4n.SchedContextId) (n : UInt64) :
+theorem mapNext (st : SystemState) (s y : SeLe4n.SchedContextId) (n : UInt32) :
     releaseWriteAt s (st.mapSchedContextInPlace y (SchedContext.withReleaseNext n)) st := by
   intro x _
   rw [SystemState.objects_mapSchedContextInPlace]
@@ -253,7 +266,7 @@ theorem mapNext (st : SystemState) (s y : SeLe4n.SchedContextId) (n : UInt64) :
   · rfl
 
 /-- Any context's release predecessor rewritten in its slot. -/
-theorem setPrev (st : SystemState) (s : SeLe4n.SchedContextId) (n p : UInt64) :
+theorem setPrev (st : SystemState) (s : SeLe4n.SchedContextId) (n p : UInt32) :
     releaseWriteAt s (st.releaseSetPrev n p) st := by
   unfold SystemState.releaseSetPrev
   split
@@ -453,7 +466,7 @@ theorem detachNtfnHead_preserves_projection (ctx : LabelingContext) (observer : 
 
 /-- WS-WQ: **the write set of a ring removal**: a key that is neither the
 removed thread nor one of its four ring neighbours holds what it held. -/
-theorem removeLinks_objects_off (o : SeLe4n.Model.ObjectStore) (h : UInt64) (tid : SeLe4n.ThreadId)
+theorem removeLinks_objects_off (o : SeLe4n.Model.ObjectStore) (h : UInt32) (tid : SeLe4n.ThreadId)
     (tcb : TCB) (hT : o[tid.toObjId]? = some (.tcb tcb))
     (k : SeLe4n.ObjId) (hV : tid.toObjId ≠ k)
     (hR : ∀ t : SeLe4n.ThreadId, tcb.ringNeighbours.Names t → t.toObjId ≠ k) :
@@ -461,7 +474,7 @@ theorem removeLinks_objects_off (o : SeLe4n.Model.ObjectStore) (h : UInt64) (tid
   show (WaitRing.removeLinks o h tid.word)[WaitRing.keyOf k.word]? = o[WaitRing.keyOf k.word]?
   by_cases hk0 : k.word = 0
   · rw [hk0]; exact WaitRing.removeLinks_get_zero _ _ _
-  have hw : ∀ f : TCB → UInt64, WaitRing.tcbWordAt o f tid.word = f tcb := by
+  have hw : ∀ f : TCB → UInt32, WaitRing.tcbWordAt o f tid.word = f tcb := by
     intro f; unfold WaitRing.tcbWordAt
     rw [show WaitRing.keyOf tid.word = tid.toObjId from rfl, hT]
   refine WaitRing.removeLinks_get_off
@@ -476,7 +489,7 @@ theorem removeLinks_objects_off (o : SeLe4n.Model.ObjectStore) (h : UInt64) (tid
 neighbours its links name, each only in its ring links; with all of them high
 the projection is unchanged. -/
 theorem removeLinks_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
-    (st : SystemState) (h : UInt64) (tid : SeLe4n.ThreadId) (tcb : TCB)
+    (st : SystemState) (h : UInt32) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
     (hTid : objectObservable ctx observer tid.toObjId = false)
     (hRing : ∀ t, tcb.ringNeighbours.Names t → objectObservable ctx observer t.toObjId = false) :
@@ -554,6 +567,9 @@ theorem removeRunnable_preserves_projection
       projectMemory ctx observer st :=
     projectMemory_eq_of_memory_eq ctx observer (removeRunnable st tid) st (by rw [hD])
   have hAsidPools : (removeRunnable st tid).asidPools = st.asidPools := by rw [hD]
+  have hMach : (removeRunnable st tid).machine = st.machine := by rw [hD]
+  have hTrail : projectAuditTrail observer (removeRunnable st tid) = projectAuditTrail observer st :=
+    projectAuditTrail_eq_of_eq (by rw [hD]) (by rw [hD])
   simp only [projectState, hObj, hRun, hCur, hDom, hIrq, hIdx, hDTR, hDS, hDSI, hMR, hMem]
   congr 1
   pools_close
@@ -944,7 +960,7 @@ nothing or one store of the Reply with its `stasherCode` set, which
 Reply is low-visible. -/
 theorem recordReplyStasher_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver)
-    (st : SystemState) (code : UInt64) (recv : SeLe4n.ThreadId)
+    (st : SystemState) (code : UInt32) (recv : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt) :
     projectState ctx observer (st.recordReplyStasher code recv) = projectState ctx observer st := by
   rcases SystemState.recordReplyStasher_eq_or st code recv with h | ⟨rid, r, _, hRead, hS⟩

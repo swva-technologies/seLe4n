@@ -85,7 +85,7 @@ theorem mapValueAt (h : handoffReadsKept s Z) (k : SeLe4n.ObjId) (F : KernelObje
   · rfl
 
 theorem setSlotLinkWords (h : handoffReadsKept s Z) (o : SeLe4n.ObjId) (sl : SeLe4n.Slot)
-    (f : LinkField) (x w : UInt64) : handoffReadsKept (s.setSlotLinkWords o sl f x w) Z := by
+    (f : LinkField) (x : UInt32) (w : UInt64) : handoffReadsKept (s.setSlotLinkWords o sl f x w) Z := by
   rw [setSlotLinkWords_eq_modifyObject _ _ _ _ _ _, SystemState.modifyObject_eq_mapValueAt _ _ _]
   exact h.mapValueAt o _ (fun o' _ => by cases o' <;> rfl)
 
@@ -441,7 +441,7 @@ dequeued thread off a reply, and the hand-off refuses nothing. -/
 
 /-- `handoffRefusal?` with the reply object as its code (`0` for none). -/
 @[inline] def handoffRefusalW? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
-    (replyCode : UInt64) (st : SystemState) (unbound : Bool := false) :
+    (replyCode : UInt32) (st : SystemState) (unbound : Bool := false) :
     Option KernelError :=
   match st.getEndpoint? endpointId with
   | some ep =>
@@ -461,7 +461,7 @@ dequeued thread off a reply, and the hand-off refuses nothing. -/
   | none => none
 
 theorem handoffRefusalW?_eq (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
-    (replyCode : UInt64) (st : SystemState) (unbound : Bool) :
+    (replyCode : UInt32) (st : SystemState) (unbound : Bool) :
     handoffRefusalW? endpointId receiver replyCode st unbound =
       handoffRefusal? endpointId receiver (SeLe4n.ReplyId.ofLinkCode replyCode) st unbound := by
   unfold handoffRefusalW? handoffRefusal?

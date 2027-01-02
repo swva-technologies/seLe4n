@@ -40,7 +40,7 @@ open SeLe4n.Model
 /-- WS-WQ: notification `n` once a waiter has rejoined its ring and `h'` names
 the ring's first waiter: the word and the state it derives (`.waiting` over a
 nonempty ring), every other field kept. -/
-@[inline] def notificationRejoined (n : Notification) (h' : UInt64) : Notification :=
+@[inline] def notificationRejoined (n : Notification) (h' : UInt32) : Notification :=
   { n with waitHeadCode := h', state := if h' != 0 then .waiting else .idle }
 
 /-- WS-WQ: put a thread back on the ring of notification `n`, by its current
@@ -65,7 +65,7 @@ noncomputable def requeueNtfnWaiter (st : SystemState) (tid : SeLe4n.ThreadId) (
 /-- WS-WQ: the re-join as an update of the notification's cell
 (`notificationRejoined`).  `ObjectStore.modify` hands the update the cell
 exclusively, so it is rewritten where it stands. -/
-@[inline] def rejoinedNotificationObject (h' : UInt64) : KernelObject → KernelObject
+@[inline] def rejoinedNotificationObject (h' : UInt32) : KernelObject → KernelObject
   | .notification n => .notification (notificationRejoined n h')
   | o => o
 
@@ -73,7 +73,7 @@ exclusively, so it is rewritten where it stands. -/
 first waiter `headCode` already read.  Out of line, so the read is an argument:
 it is made before the store is written. -/
 @[noinline] def requeueNtfnWaiterWrites (st : SystemState) (tid : SeLe4n.ThreadId)
-    (n : SeLe4n.ObjId) (h headCode : UInt64) : SystemState :=
+    (n : SeLe4n.ObjId) (h headCode : UInt32) : SystemState :=
   linkNtfnWaiter (st.modifyObject n (rejoinedNotificationObject headCode)) tid h
 
 /-- The compiled re-join: the new first waiter read off the store before any
@@ -125,7 +125,7 @@ first waiter `headCode` already read: the endpoint's word rewritten in its cell
 (`popEndpoint`), then the splice.  Out of line, so the read is an argument: it
 is made before the store is written. -/
 @[noinline] def requeueEpWaiterWrites (st : SystemState) (tid : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) (h headCode : UInt64) : SystemState :=
+    (e : SeLe4n.ObjId) (h headCode : UInt32) : SystemState :=
   linkNtfnWaiter (st.modifyObject e (popEndpoint headCode)) tid h
 
 /-- The compiled endpoint re-join: the new first waiter read off the store
@@ -541,7 +541,7 @@ theorem ringFieldsAgree_insert_endpoint {o : ObjectStore} {e : SeLe4n.ObjId}
 thread's link word. -/
 theorem tcbWordAt_insert_notTcb {o : ObjectStore} {e : SeLe4n.ObjId} {x y : KernelObject}
     (hO : o[e]? = some x) (hx : ∀ t, x ≠ .tcb t) (hy : ∀ t, y ≠ .tcb t) (hInv : o.invExt)
-    (f : TCB → UInt64) (w : WaitRing.Word) :
+    (f : TCB → UInt32) (w : WaitRing.Word) :
     WaitRing.tcbWordAt (o.insert e y) f w = WaitRing.tcbWordAt o f w := by
   unfold WaitRing.tcbWordAt
   by_cases hk : WaitRing.keyOf w = e

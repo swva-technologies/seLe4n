@@ -1386,12 +1386,13 @@ theorem rootServerVSpace_entryWords {st : SystemState} {r : RootServerReservatio
       rw [entryWords_succ (level := l) _ _ (by omega),
         walkTable_eq_words (level := l) (by omega) (by omega), ih (by omega) (by omega)]
       by_cases hp : i >>> 9 = PageTableSlot.indexOf l r.bufferVAddr
-      · have hW : (rootServerEntryWords r l).2 = (r.objId l).word := by
+      · have hW : (rootServerEntryWords r l).2 = (r.objId l).word64 := by
           unfold rootServerEntryWords; rw [ite_eq_left (by omega)]; rfl
         have hG : st.getPageTable? ⟨(r.objId l).word⟩ = some (rootServerTable r vsId l) :=
           (SystemState.getPageTable?_eq_some_iff _ _ _).2 (hTab l (by omega) (by omega))
         rw [ite_eq_left hp, hW]
         unfold tableWords
+        rw [SeLe4n.ObjId.word64_toUInt32]
         rw [ite_eq_right (hId l (by unfold rootServerPages; omega)), hG]
         dsimp only
         rw [rootServerTable_entries r vsId (by omega) (by omega)]
@@ -1429,7 +1430,9 @@ theorem rootServerVSpace_walk {st : SystemState} {r : RootServerReservation}
     (by omega)] at h0 ⊢
   by_cases hi : i = PageTableSlot.indexOf l r.bufferVAddr
   · rw [ite_eq_left hi]
-    exact ⟨h1, h3, hi, by unfold rootServerEntryWords; rw [ite_eq_left h3]; rfl⟩
+    exact ⟨h1, h3, hi, by
+      unfold rootServerEntryWords; rw [ite_eq_left h3]
+      exact SeLe4n.ObjId.word64_toUInt32 _⟩
   · rw [ite_eq_right hi] at h0; exact absurd rfl h0
 
 section RootServerObjects
@@ -1649,7 +1652,9 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
       cases hM
       rw [hEp1] at hEp; subst hEp
       refine ⟨⟨t.cspaceRoot, r.cnodeSlot 0⟩, rootServerFrameCap r vs.asid, r.objId 0,
-        rootServerFrame r, ?_, rfl, ?_, rfl, ?_,
+        rootServerFrame r, ?_,
+        (by rw [rootServerFrameCap, show ((frameCapability (r.objId 0)).setMapped vs.asid r.bufferVAddr 1).target =
+          (frameCapability (r.objId 0)).target from rfl, frameCapability, Capability.of_target]), ?_, rfl, ?_,
         by rw [rootServerVSpace_asid]; rfl⟩
       · have hne : ∀ i, i ≠ 0 → i < 2 ^ 64 → r.cnodeSlot 0 ≠ r.cnodeSlot i := fun i hi hw e => hi (by
           have := congrArg SeLe4n.Slot.word e
@@ -1842,9 +1847,12 @@ theorem rootServerCap_target {r : RootServerReservation} {c : Capability} (h : r
     (∃ i, i < rootServerPages ∧ c.target = .object (r.objId i)) ∨
       ∃ core, c = schedControlCapOf core := by
   rcases h with ⟨asid, rfl⟩ | rfl | ⟨l, h1, h3, rfl⟩ | ⟨core, rfl⟩
-  · exact .inl ⟨0, by decide, rfl⟩
-  · exact .inl ⟨0, by decide, rfl⟩
-  · exact .inl ⟨l, by unfold rootServerPages; omega, rfl⟩
+  · exact .inl ⟨0, by decide, by
+      rw [rootServerFrameCap, show ((frameCapability (r.objId 0)).setMapped asid r.bufferVAddr 1).target =
+        (frameCapability (r.objId 0)).target from rfl, frameCapability, Capability.of_target]⟩
+  · exact .inl ⟨0, by decide, by rw [rootServerBufferCap, frameCapability, Capability.of_target]⟩
+  · exact .inl ⟨l, by unfold rootServerPages; omega, by
+      rw [pageTableCapability, Capability.of_target]⟩
   · exact .inr ⟨core, rfl⟩
 
 /-- **Every key after the stage, against the key before**: unchanged, one of

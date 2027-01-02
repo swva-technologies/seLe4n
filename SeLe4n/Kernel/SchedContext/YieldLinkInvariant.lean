@@ -25,7 +25,7 @@ open SeLe4n.Model
 
 /-- WS-ZA ZA6.6: the yield codes a slot holds: a thread's yield-to code first,
 a context's yield-from code second, `0` for every other end. -/
-noncomputable def objYieldCodes : Option KernelObject → UInt64 × UInt64
+noncomputable def objYieldCodes : Option KernelObject → UInt32 × UInt32
   | some (.tcb t) => (t.yieldToCode, 0)
   | some (.schedContext sc) => (0, sc.yieldFromCode)
   | _ => (0, 0)
@@ -41,7 +41,7 @@ theorem objYieldCodes_of_getSchedContext? {st : SystemState} {s : SeLe4n.SchedCo
   rw [(SystemState.getSchedContext?_eq_some_iff _ _ _).mp h]; rfl
 
 /-- A slot whose yield-from code is set holds a context. -/
-theorem getSchedContext?_of_objYieldCodes_snd {st : SystemState} {k : SeLe4n.ObjId} {n : UInt64}
+theorem getSchedContext?_of_objYieldCodes_snd {st : SystemState} {k : SeLe4n.ObjId} {n : UInt32}
     (h : (objYieldCodes st.objects[k]?).2 = n) (hn : n ≠ 0) :
     ∃ sc, st.getSchedContext? (SeLe4n.SchedContextId.ofObjId k) = some sc ∧
       sc.yieldFromCode = n := by
@@ -54,7 +54,7 @@ theorem getSchedContext?_of_objYieldCodes_snd {st : SystemState} {k : SeLe4n.Obj
       | exact ⟨_, (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hO, h⟩
 
 /-- A slot whose yield-to code is set holds a thread. -/
-theorem getTcb?_of_objYieldCodes_fst {st : SystemState} {k : SeLe4n.ObjId} {n : UInt64}
+theorem getTcb?_of_objYieldCodes_fst {st : SystemState} {k : SeLe4n.ObjId} {n : UInt32}
     (h : (objYieldCodes st.objects[k]?).1 = n) (hn : n ≠ 0) :
     ∃ t, st.getTcb? (SeLe4n.ThreadId.ofObjId k) = some t ∧ t.yieldToCode = n := by
   cases hO : st.objects[k]? with
@@ -186,79 +186,85 @@ theorem of_getTcb?_eq {st st' : SystemState} (hT : ∀ t, st'.getTcb? t = st.get
 
 end YieldLinksKept
 
-/-- WS-ZA ZA6.8: **every yield-to code a step sets is on a slot of `L`** — off
-`L`, each slot's post-state yield-to code is `0` or the pre-state's.  The
+/-- WS-ZA ZA6.8: **every yield-to code a step sets is a link of `L`** — each
+slot's post-state yield-to code is `0`, the pre-state's, or one `L` relates the
+slot to.  The
 run-queue stage family carries it with `L` empty (`YieldToCodesUnset`): no
 step but the yieldTo invocation (ZA6.29) links a thread, and that invocation
 links its caller only, so it is the one producer of a nonempty `L`. -/
-def YieldToCodesSetOnly (L : SeLe4n.ObjId → Prop) (st' st : SystemState) : Prop :=
-  ∀ k, ¬ L k → (objYieldCodes st'.objects[k]?).1 = 0 ∨
-    (objYieldCodes st'.objects[k]?).1 = (objYieldCodes st.objects[k]?).1
+def YieldToCodesSetOnly (L : SeLe4n.ObjId → UInt32 → Prop) (st' st : SystemState) : Prop :=
+  ∀ k, (objYieldCodes st'.objects[k]?).1 = 0 ∨
+    (objYieldCodes st'.objects[k]?).1 = (objYieldCodes st.objects[k]?).1 ∨
+    L k (objYieldCodes st'.objects[k]?).1
 
 /-- WS-ZA ZA6.8: **a step sets no yield-to code** — every slot's post-state
 yield-to code is `0` or the pre-state's. -/
 abbrev YieldToCodesUnset (st' st : SystemState) : Prop :=
-  YieldToCodesSetOnly (fun _ => False) st' st
+  YieldToCodesSetOnly (fun _ _ => False) st' st
 
 namespace YieldToCodesSetOnly
 
-theorem refl (L : SeLe4n.ObjId → Prop) (st : SystemState) : YieldToCodesSetOnly L st st :=
-  fun _ _ => Or.inr rfl
+theorem refl (L : SeLe4n.ObjId → UInt32 → Prop) (st : SystemState) : YieldToCodesSetOnly L st st :=
+  fun _ => Or.inr (Or.inl rfl)
 
-theorem trans {L : SeLe4n.ObjId → Prop} {a b d : SystemState}
+theorem trans {L : SeLe4n.ObjId → UInt32 → Prop} {a b d : SystemState}
     (h₁ : YieldToCodesSetOnly L a b) (h₂ : YieldToCodesSetOnly L b d) :
-    YieldToCodesSetOnly L a d := fun k hk => by
-  rcases h₁ k hk with e | e
+    YieldToCodesSetOnly L a d := fun k => by
+  rcases h₁ k with e | e | e
   · exact Or.inl e
-  · rcases h₂ k hk with e' | e'
+  · rcases h₂ k with e' | e' | e'
     · exact Or.inl (e.trans e')
-    · exact Or.inr (e.trans e')
+    · exact Or.inr (Or.inl (e.trans e'))
+    · exact Or.inr (Or.inr (by rw [e]; exact e'))
+  · exact Or.inr (Or.inr e)
 
-theorem mono {L L' : SeLe4n.ObjId → Prop} {st' st : SystemState} (hL : ∀ k, L k → L' k)
+theorem mono {L L' : SeLe4n.ObjId → UInt32 → Prop} {st' st : SystemState} (hL : ∀ k n, L k n → L' k n)
     (h : YieldToCodesSetOnly L st' st) : YieldToCodesSetOnly L' st' st :=
-  fun k hk => h k (fun h' => hk (hL k h'))
+  fun k => (h k).imp_right (Or.imp_right (hL k _))
 
-theorem of_kept {L : SeLe4n.ObjId → Prop} {st' st : SystemState} (h : YieldLinksKept st' st) :
-    YieldToCodesSetOnly L st' st := fun k _ => Or.inr (by rw [h k])
+theorem of_kept {L : SeLe4n.ObjId → UInt32 → Prop} {st' st : SystemState} (h : YieldLinksKept st' st) :
+    YieldToCodesSetOnly L st' st := fun k => Or.inr (Or.inl (by rw [h k]))
 
-/-- A slot off `L` whose pre-state yield-to code is `0` holds `0` after. -/
-theorem zero {L : SeLe4n.ObjId → Prop} {st' st : SystemState} (h : YieldToCodesSetOnly L st' st)
-    {k : SeLe4n.ObjId} (hk : ¬ L k) (h0 : (objYieldCodes st.objects[k]?).1 = 0) :
+/-- A slot `L` links to nothing, whose pre-state yield-to code is `0`, holds `0`
+after. -/
+theorem zero {L : SeLe4n.ObjId → UInt32 → Prop} {st' st : SystemState} (h : YieldToCodesSetOnly L st' st)
+    {k : SeLe4n.ObjId} (hk : ∀ n, ¬ L k n) (h0 : (objYieldCodes st.objects[k]?).1 = 0) :
     (objYieldCodes st'.objects[k]?).1 = 0 := by
-  rcases h k hk with e | e
+  rcases h k with e | e | e
   · exact e
   · exact e.trans h0
+  · exact absurd e (hk _)
 
 /-- A step clearing slot `a`'s yield-to code, keeping slot `b`'s and every
 other slot's codes (a link's cancel or completion) sets no yield-to code. -/
-theorem of_unlink {L : SeLe4n.ObjId → Prop} {st st' : SystemState} {a b : SeLe4n.ObjId}
+theorem of_unlink {L : SeLe4n.ObjId → UInt32 → Prop} {st st' : SystemState} {a b : SeLe4n.ObjId}
     (hA : objYieldCodes st'.objects[a]? = (0, (objYieldCodes st.objects[a]?).2))
     (hB : objYieldCodes st'.objects[b]? = ((objYieldCodes st.objects[b]?).1, 0))
     (hO : ∀ k, k ≠ a → k ≠ b → objYieldCodes st'.objects[k]? = objYieldCodes st.objects[k]?) :
-    YieldToCodesSetOnly L st' st := fun k _ => by
+    YieldToCodesSetOnly L st' st := fun k => by
   by_cases ha : k = a
   · subst ha; exact Or.inl (by rw [hA])
   · by_cases hb : k = b
-    · subst hb; exact Or.inr (by rw [hB])
-    · exact Or.inr (by rw [hO k ha hb])
+    · subst hb; exact Or.inr (Or.inl (by rw [hB]))
+    · exact Or.inr (Or.inl (by rw [hO k ha hb]))
 
 /-- A step whose every thread's yield-to code, read through the typed lookup,
 is `0` or the pre-state's sets none. -/
-theorem of_tcbCodes {L : SeLe4n.ObjId → Prop} {st' st : SystemState}
+theorem of_tcbCodes {L : SeLe4n.ObjId → UInt32 → Prop} {st' st : SystemState}
     (h : ∀ t, ((st'.getTcb? t).map TCB.yieldToCode).getD 0 = 0 ∨
       ((st'.getTcb? t).map TCB.yieldToCode).getD 0 = ((st.getTcb? t).map TCB.yieldToCode).getD 0) :
-    YieldToCodesSetOnly L st' st := fun k _ => by
+    YieldToCodesSetOnly L st' st := fun k => by
   rw [objYieldCodes_eq_lookups st' k, objYieldCodes_eq_lookups st k]
-  exact h _
+  exact (h _).imp_right Or.inl
 
 /-- A context write sets no yield-to code. -/
-theorem updateSchedContext {L : SeLe4n.ObjId → Prop} (st : SystemState)
+theorem updateSchedContext {L : SeLe4n.ObjId → UInt32 → Prop} (st : SystemState)
     (s : SeLe4n.SchedContextId) (g : SchedContext → SchedContext) (hInv : st.objects.invExt) :
     YieldToCodesSetOnly L (st.updateSchedContext s g) st :=
   of_tcbCodes fun t => Or.inr (by rw [SystemState.updateSchedContext_getTcb? st s g hInv t])
 
 /-- A thread write that clears or keeps the thread's yield-to code sets none. -/
-theorem updateTcb {L : SeLe4n.ObjId → Prop} (st : SystemState) (tid : SeLe4n.ThreadId)
+theorem updateTcb {L : SeLe4n.ObjId → UInt32 → Prop} (st : SystemState) (tid : SeLe4n.ThreadId)
     (f : TCB → TCB) (hInv : st.objects.invExt)
     (hf : ∀ x, (f x).yieldToCode = 0 ∨ (f x).yieldToCode = x.yieldToCode) :
     YieldToCodesSetOnly L (st.updateTcb tid f) st :=
@@ -304,7 +310,7 @@ theorem trans {a b d : SystemState} (h₁ : YieldLinkLiveFrame a b) (h₂ : Yiel
     rcases h₁.residents c t h with e | e
     · rcases h₂.residents c t e with e' | e'
       · exact Or.inl e'
-      · exact Or.inr (h₁.unset.zero (fun h => h) e')
+      · exact Or.inr (h₁.unset.zero (fun _ h => h) e')
     · exact Or.inr e⟩
 
 /-- A step keeping every core's resident thread and setting no yield-to code. -/
@@ -321,46 +327,56 @@ theorem of_kept {st' st : SystemState} (hY : YieldLinksKept st' st)
 end YieldLinkLiveFrame
 
 /-- WS-ZA ZA6.29: **every resident thread of the post-state was resident on
-its core before, holds no yield link, or is on `L`** — `ResidentsRecordUnlinked`
-with the threads a step may link (`L`) let through. -/
-def ResidentsRecordUnlinkedOn (L : SeLe4n.ObjId → Prop) (st' st : SystemState) : Prop :=
+its core before, holds no yield link, or holds a link of `L`** — `ResidentsRecordUnlinked`
+with the links a step may set (`L`) let through. -/
+def ResidentsRecordUnlinkedOn (L : SeLe4n.ObjId → UInt32 → Prop) (st' st : SystemState) : Prop :=
   ∀ (c : Concurrency.CoreId) (t : SeLe4n.ThreadId), st'.machine.residentOnCore c = some t →
     st.machine.residentOnCore c = some t ∨ (objYieldCodes st'.objects[t.toObjId]?).1 = 0 ∨
-      L t.toObjId
+      L t.toObjId (objYieldCodes st'.objects[t.toObjId]?).1
 
-/-- WS-ZA ZA6.29: **a step links only threads of `L` and makes no linked thread
-resident but one of `L`**: the dispatch chain's `live` frame.  The yieldTo
+/-- WS-ZA ZA6.29: **a step sets only links of `L` and makes no linked thread
+resident but one whose link is of `L`**: the dispatch chain's `live` frame.  The yieldTo
 invocation's linked branch links its caller, the executing core's current
-thread, so the syscall entry's stage carries `L` as that thread's slot; every
+thread, so the syscall entry's stage carries `L` as the admitted links of that thread's slot; every
 other step carries it with `L` empty (`YieldLinkLiveFrame.toOn`). -/
-structure YieldLinkLiveFrameOn (L : SeLe4n.ObjId → Prop) (st' st : SystemState) : Prop where
+structure YieldLinkLiveFrameOn (L : SeLe4n.ObjId → UInt32 → Prop) (st' st : SystemState) : Prop where
   unset : YieldToCodesSetOnly L st' st
   residents : ResidentsRecordUnlinkedOn L st' st
 
 namespace YieldLinkLiveFrameOn
 
-theorem refl (L : SeLe4n.ObjId → Prop) (st : SystemState) : YieldLinkLiveFrameOn L st st :=
+theorem refl (L : SeLe4n.ObjId → UInt32 → Prop) (st : SystemState) : YieldLinkLiveFrameOn L st st :=
   ⟨.refl L st, fun _ _ h => Or.inl h⟩
 
-theorem trans {L : SeLe4n.ObjId → Prop} {a b d : SystemState} (h₁ : YieldLinkLiveFrameOn L a b)
+theorem trans {L : SeLe4n.ObjId → UInt32 → Prop} {a b d : SystemState} (h₁ : YieldLinkLiveFrameOn L a b)
     (h₂ : YieldLinkLiveFrameOn L b d) : YieldLinkLiveFrameOn L a d :=
   ⟨h₁.unset.trans h₂.unset, fun c t h => by
     rcases h₁.residents c t h with e | e | e
     · rcases h₂.residents c t e with e' | e' | e'
       · exact Or.inl e'
-      · by_cases hL : L t.toObjId
-        · exact Or.inr (Or.inr hL)
-        · exact Or.inr (Or.inl (h₁.unset.zero hL e'))
-      · exact Or.inr (Or.inr e')
+      · rcases h₁.unset t.toObjId with e₁ | e₁ | e₁
+        · exact Or.inr (Or.inl e₁)
+        · exact Or.inr (Or.inl (e₁.trans e'))
+        · exact Or.inr (Or.inr e₁)
+      · rcases h₁.unset t.toObjId with e₁ | e₁ | e₁
+        · exact Or.inr (Or.inl e₁)
+        · exact Or.inr (Or.inr (by rw [e₁]; exact e'))
+        · exact Or.inr (Or.inr e₁)
     · exact Or.inr (Or.inl e)
     · exact Or.inr (Or.inr e)⟩
 
+/-- The links a step may set widen. -/
+theorem mono {L L' : SeLe4n.ObjId → UInt32 → Prop} {st' st : SystemState}
+    (hL : ∀ k n, L k n → L' k n) (h : YieldLinkLiveFrameOn L st' st) :
+    YieldLinkLiveFrameOn L' st' st :=
+  ⟨h.unset.mono hL, fun c t hr => (h.residents c t hr).imp_right (Or.imp_right (hL _ _))⟩
+
 end YieldLinkLiveFrameOn
 
-/-- A step that links no thread links only threads of any `L`. -/
+/-- A step that links no thread sets only links of any `L`. -/
 theorem YieldLinkLiveFrame.toOn {st' st : SystemState} (h : YieldLinkLiveFrame st' st)
-    (L : SeLe4n.ObjId → Prop) : YieldLinkLiveFrameOn L st' st :=
-  ⟨h.unset.mono (fun _ h => h.elim), fun c t hr => (h.residents c t hr).imp_right Or.inl⟩
+    (L : SeLe4n.ObjId → UInt32 → Prop) : YieldLinkLiveFrameOn L st' st :=
+  ⟨h.unset.mono (fun _ _ h => h.elim), fun c t hr => (h.residents c t hr).imp_right Or.inl⟩
 
 /-- **No thread a core runs or holds the live registers of has a pending
 yield**: a core's current thread and its resident thread (the one whose frame
@@ -490,18 +506,25 @@ theorem setYieldLink_preserves_yieldLinksAgree (st : SystemState) (s : SeLe4n.Sc
     rw [updateTcb_objects_ne _ _ _ _ (Ne.symm hka) hI1,
       updateSchedContext_objects_ne _ _ _ _ (Ne.symm hkb) hInv]
 
-/-- WS-ZA ZA6.29: **the link's set links its caller alone**: off the caller's
-slot every yield-to code is kept. -/
-theorem setYieldLink_yieldToCodesSetOnly {L : SeLe4n.ObjId → Prop} (st : SystemState)
+/-- WS-ZA ZA6.29: **the link's set links its caller to its context alone**: off
+the caller's slot every yield-to code is kept. -/
+theorem setYieldLink_yieldToCodesSetOnly {L : SeLe4n.ObjId → UInt32 → Prop} (st : SystemState)
     (s : SeLe4n.SchedContextId) (caller : SeLe4n.ThreadId) (hInv : st.objects.invExt)
-    (hL : L caller.toObjId) : YieldToCodesSetOnly L (setYieldLink st s caller) st := by
+    (hL : L caller.toObjId s.word) : YieldToCodesSetOnly L (setYieldLink st s caller) st := by
   have hI1 := updateSchedContext_preserves_objects_invExt st s
     (fun sc => { sc with yieldFromCode := caller.word }) hInv
   unfold setYieldLink
-  intro k hk
-  have hne : caller.toObjId ≠ k := fun e => hk (e ▸ hL)
-  rw [updateTcb_objects_ne _ _ _ _ hne hI1]
-  exact YieldToCodesSetOnly.updateSchedContext (L := L) st s _ hInv k hk
+  refine YieldToCodesSetOnly.trans (b := st.updateSchedContext s
+    (fun sc => { sc with yieldFromCode := caller.word })) (fun k => ?_)
+    (YieldToCodesSetOnly.updateSchedContext st s _ hInv)
+  by_cases hne : caller.toObjId = k
+  · subst hne
+    rw [objYieldCodes_eq_lookups, show SeLe4n.ThreadId.ofObjId caller.toObjId = caller from rfl,
+      SystemState.updateTcb_getTcb?_self _ _ _ hI1]
+    cases (st.updateSchedContext s _).getTcb? caller with
+    | none => exact Or.inl rfl
+    | some x => exact Or.inr (Or.inr hL)
+  · exact Or.inr (Or.inl (by rw [updateTcb_objects_ne _ _ _ _ hne hI1]))
 
 /-- A step keeping every slot's yield codes keeps the agreement. -/
 theorem yieldLinksAgree_of_kept {st st' : SystemState} (hK : YieldLinksKept st' st)
@@ -699,7 +722,7 @@ theorem completeYieldFrom_yieldToCode_zero (st : SystemState) (s : SeLe4n.SchedC
   · exact h0 _ h
 
 /-- ...and so does a held context's completion. -/
-theorem completeHeldYield_yieldToCode_zero (st : SystemState) (held : UInt64)
+theorem completeHeldYield_yieldToCode_zero (st : SystemState) (held : UInt32)
     (hInv : st.objects.invExt) (tid : SeLe4n.ThreadId)
     (h0 : ∀ t, st.getTcb? tid = some t → t.yieldToCode = 0) {t' : TCB}
     (h : (completeHeldYield st held).getTcb? tid = some t') : t'.yieldToCode = 0 := by
@@ -735,7 +758,7 @@ theorem completeYieldFrom_yieldFromCode_self (st : SystemState) (s : SeLe4n.Sche
     · exact cancelYieldFrom_yieldFromCode_self _ s (setConsumed_preserves_objects_invExt _ _ _ hInv) h
   · rename_i hS; rw [hS] at h; cases h
 
-theorem completeHeldYield_preserves_objects_invExt (st : SystemState) (held : UInt64)
+theorem completeHeldYield_preserves_objects_invExt (st : SystemState) (held : UInt32)
     (hInv : st.objects.invExt) : (completeHeldYield st held).objects.invExt := by
   unfold completeHeldYield
   split
@@ -857,7 +880,7 @@ theorem completeYieldFrom_preserves_yieldLinksAgree (st : SystemState) (s : SeLe
         (yieldLinksAgree_of_kept (setConsumed_yieldLinksKept _ _ _ hInv) h)
   · exact h
 
-theorem completeHeldYield_preserves_yieldLinksAgree (st : SystemState) (held : UInt64)
+theorem completeHeldYield_preserves_yieldLinksAgree (st : SystemState) (held : UInt32)
     (hInv : st.objects.invExt) (h : st.yieldLinksAgree) :
     (completeHeldYield st held).yieldLinksAgree := by
   unfold completeHeldYield
@@ -913,7 +936,7 @@ theorem completeYieldFrom_yieldToCodesUnset (st : SystemState) (s : SeLe4n.Sched
         (.of_kept (setConsumed_yieldLinksKept _ _ _ hInv))
   · exact .refl _ st
 
-theorem completeHeldYield_yieldToCodesUnset (st : SystemState) (held : UInt64)
+theorem completeHeldYield_yieldToCodesUnset (st : SystemState) (held : UInt32)
     (hInv : st.objects.invExt) : YieldToCodesUnset (completeHeldYield st held) st := by
   unfold completeHeldYield
   split
@@ -925,7 +948,7 @@ theorem completeHeldYield_yieldToCodesUnset (st : SystemState) (held : UInt64)
 back, so handing it the context's consumed time and cancelling its link from
 either end is one write sequence. -/
 theorem completeYieldFrom_eq_completeYieldTo (st : SystemState) (s : SeLe4n.SchedContextId)
-    (hInv : st.objects.invExt) (h : st.yieldLinksAgree) {sc : SchedContext} {k : UInt64}
+    (hInv : st.objects.invExt) (h : st.yieldLinksAgree) {sc : SchedContext} {k : UInt32}
     (hS : st.getSchedContext? s = some sc) (hk : sc.yieldFromCode = k) (hk0 : k ≠ 0) :
     completeYieldFrom st s = completeYieldTo st ⟨k⟩ := by
   have hba : (objYieldCodes st.objects[s.toObjId]?).2 =

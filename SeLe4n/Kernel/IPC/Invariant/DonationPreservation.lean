@@ -583,7 +583,7 @@ structure donationReadAgreement (st st' : SystemState) : Prop where
   /-- …and with the same stasher record, which the stash clause of
   `pendingReceiveReplyWellFormed` reads; a stack rewrite keeps it
   (`replyStackRewrite.stasherCode_eq`). -/
-  replyStasherAgree : ∀ (rid : SeLe4n.ReplyId) (k : UInt64),
+  replyStasherAgree : ∀ (rid : SeLe4n.ReplyId) (k : UInt32),
     (∃ r : Reply, st'.objects[rid.toObjId]? = some (.reply r) ∧ r.stasherCode = k) ↔
     (∃ r : Reply, st.objects[rid.toObjId]? = some (.reply r) ∧ r.stasherCode = k)
   /-- a SchedContext that existed still exists -/
@@ -792,7 +792,7 @@ theorem donationReadAgreement_of_tcbBindingStore
 theorem replyStasherAgree_of_objectAgree {st st' : SystemState}
     (h : ∀ (rid : SeLe4n.ReplyId) (r : Reply),
       st'.objects[rid.toObjId]? = some (.reply r) ↔ st.objects[rid.toObjId]? = some (.reply r)) :
-    ∀ (rid : SeLe4n.ReplyId) (k : UInt64),
+    ∀ (rid : SeLe4n.ReplyId) (k : UInt32),
       (∃ r : Reply, st'.objects[rid.toObjId]? = some (.reply r) ∧ r.stasherCode = k) ↔
       (∃ r : Reply, st.objects[rid.toObjId]? = some (.reply r) ∧ r.stasherCode = k) :=
   fun rid _ => ⟨fun ⟨r, hr, hc⟩ => ⟨r, (h rid r).mp hr, hc⟩,
@@ -1291,7 +1291,7 @@ theorem removeLinks_preserves_ipcInvariantFull (st : SystemState) (o : ObjectSto
 /-- WS-ZA ZA4.4, WS-WQ: so does the link-in of a parked waiter: every write it
 makes is a link-only write of one record. -/
 theorem linkNtfnWaiter_preserves_ipcInvariantFull {st st' : SystemState}
-    {waiter : SeLe4n.ThreadId} {headCode : UInt64}
+    {waiter : SeLe4n.ThreadId} {headCode : UInt32}
     (hInv : ipcInvariantFull st) (h : linkNtfnWaiter st waiter headCode = st') :
     ipcInvariantFull st' := by
   subst h
@@ -2046,7 +2046,7 @@ only run-queue links, and no conjunct reads the run queue. -/
 theorem ipcInvariantFull_runEnqueueAdmitted (S : SystemState) (c : CoreId)
     (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) (h : ipcInvariantFull S) :
     ipcInvariantFull (S.runEnqueueAdmitted c t p) :=
-  ipcInvariantFull_of_objectsAgreeOffRunLinks
+  ipcInvariantFull_readsOnly_runLinksWritten
     (SystemState.runEnqueueAdmitted_objectsAgreeOffRunLinks S c t p) h
 
 /-- The guarded enqueue keeps the bundle: the admitted enqueue writes only run-queue

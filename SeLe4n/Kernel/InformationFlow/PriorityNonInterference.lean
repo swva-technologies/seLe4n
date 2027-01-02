@@ -48,7 +48,7 @@ theorem schedulingPointHidden_of_frame {st st' : SystemState} {c : CoreId}
     (hCur : st'.scheduler.currentOnCore c = st.scheduler.currentOnCore c) :
     schedulingPointHidden ctx observer st' c :=
   ⟨hInv, hRef, fun t ht => h.queue t ((hMem t).mp ht),
-    fun t ht => h.current t (hCur ▸ ht), h.idle⟩
+    fun t ht => h.current t (hCur ▸ ht), h.idle, h.coherent⟩
 
 /-- **The priority ops' preemption seam is invisible on every core** when the
 executing core's scheduling point is hidden: the remote and the no-preempt

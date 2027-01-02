@@ -81,7 +81,7 @@ theorem settleResidencyOnCore_preserves_contextMatchesCurrentOnCore (st : System
   have hY := deferResidentElsewhere_preserves_contextMatchesCurrentOnCore _ c
     (dispatchVacatedCore_preserves_objects_invExt c st hInv)
     (dispatchVacatedCore_preserves_contextMatchesCurrentOnCore st c hInv h)
-  have key : ∀ (Y : SystemState) (o n : UInt64), contextMatchesCurrentOnCore Y c →
+  have key : ∀ (Y : SystemState) (o n : UInt32), contextMatchesCurrentOnCore Y c →
       contextMatchesCurrentOnCore
         (pokeReleasedResident (writeResidentCode Y c n) c o n) c := by
     intro Y o n hY'

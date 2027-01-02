@@ -67,7 +67,7 @@ theorem modifyObject_objects_getElem {st : SystemState} {k : SeLe4n.ObjId}
       exact ObjectStore.getElem?_insert_ne st.objects (f o) (Ne.symm h) hInv
 
 /-- A ring read through a write that touches no thread is the same ring. -/
-theorem waitRing.modifyObject_nonTcb {s : SystemState} {oid k : SeLe4n.ObjId} {h : UInt64}
+theorem waitRing.modifyObject_nonTcb {s : SystemState} {oid k : SeLe4n.ObjId} {h : UInt32}
     {q : List WaitRing.Word} (hq : waitRing s oid h q) {f : KernelObject → KernelObject}
     (hInv : s.objects.invExt) (hf : ∀ o, (∀ t, o ≠ .tcb t) → ∀ t, f o ≠ .tcb t)
     (hk : ∀ t, s.objects[k]? ≠ some (.tcb t)) :
@@ -97,7 +97,7 @@ theorem waitRing.modifyObject_nonTcb {s : SystemState} {oid k : SeLe4n.ObjId} {h
 -- ============================================================================
 
 /-- WS-WQ: the endpoint word's rewrite is blind to the rings. -/
-theorem popEndpoint_ringBlind (w : UInt64) : WaitRing.RingBlind (popEndpoint w) id := by
+theorem popEndpoint_ringBlind (w : UInt32) : WaitRing.RingBlind (popEndpoint w) id := by
   refine ⟨fun _ => rfl, fun o ho t h => ?_, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
     fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ => rfl⟩
   cases o <;> simp_all [popEndpoint]
@@ -105,7 +105,7 @@ theorem popEndpoint_ringBlind (w : UInt64) : WaitRing.RingBlind (popEndpoint w) 
 /-- The removed waiter is still a thread after the endpoint ring's in-place
 removal. -/
 theorem storeQueueRemoveWords_tcb {st : SystemState} {e : SeLe4n.ObjId} {ep : Endpoint}
-    {t : SeLe4n.ThreadId} {tcb : TCB} (h c : UInt64) (hInv : st.objects.invExt)
+    {t : SeLe4n.ThreadId} {tcb : TCB} (h c : UInt32) (hInv : st.objects.invExt)
     (hE : st.objects[e]? = some (.endpoint ep)) (hTo : st.objects[t.toObjId]? = some (.tcb tcb)) :
     ∃ t1, (storeQueueRemoveWords st e t h c).objects[t.toObjId]? = some (.tcb t1) := by
   have hte : t.toObjId ≠ e := fun h => by rw [h, hE] at hTo; cases hTo
@@ -712,12 +712,6 @@ namespace NtfnFrame
 
 theorem refl (st : SystemState) : NtfnFrame st st :=
   ⟨fun _ _ _ => Iff.rfl, fun _ ty hy => ⟨ty, hy, .refl ty⟩, fun _ tx hx => ⟨tx, hx, .refl tx⟩⟩
-
-/-- A frame stores a thread only at a key that held one, so the codes still fit. -/
-theorem tcbCodesFit {st st' : SystemState} (F : NtfnFrame st st') (h : _root_.SeLe4n.Kernel.tcbCodesFit st) :
-    _root_.SeLe4n.Kernel.tcbCodesFit st' := fun k _ hk => by
-  obtain ⟨ty, hy, -⟩ := F.bwd k _ hk
-  exact h k ty hy
 
 theorem trans {a b c : SystemState} (h₁ : NtfnFrame a b) (h₂ : NtfnFrame b c) : NtfnFrame a c :=
   ⟨fun k o hH => (h₂.holder k o hH).trans (h₁.holder k o hH),
@@ -1834,7 +1828,7 @@ removal from a wait ring rewrites its ring neighbours' shared link pair, which
 is safe because a ring waiter is on no run queue — what `waitRingsConsistent`
 says — so the walk carries the rings beside the stage, each step keeping them by
 its write frame. -/
-theorem finaliseFinalObject_rings_runQueueEntryStage (target : UInt64) (st : SystemState)
+theorem finaliseFinalObject_rings_runQueueEntryStage (target : UInt32) (st : SystemState)
     (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hRings : waitRingsConsistent st) :
     waitRingsConsistent (finaliseFinalObject target st) ∧
       SystemState.RunQueueEntryStage st (finaliseFinalObject target st) := by
@@ -1845,18 +1839,52 @@ theorem finaliseFinalObject_rings_runQueueEntryStage (target : UInt64) (st : Sys
 
 /-- **The finalisation is a kernel entry's worth of run-queue steps** from a state
 whose wait rings are consistent (`finaliseFinalObject_rings_runQueueEntryStage`). -/
-theorem finaliseFinalObject_runQueueEntryStage (target : UInt64) (st : SystemState)
+theorem finaliseFinalObject_runQueueEntryStage (target : UInt32) (st : SystemState)
     (hRings : waitRingsConsistent st) :
     SystemState.RunQueueEntryStage st (finaliseFinalObject target st) :=
   SystemState.RunQueueEntryStage.of_refined fun hInv hR =>
     (finaliseFinalObject_rings_runQueueEntryStage target st hInv hR hRings).2
+
+/-- **The state a thread's finalisation completes its held yield on** is
+reached by run-queue stages (`finaliseThread_beforeYield_closed` over
+`FinaliseRingsStage`): the yield links still agree there and no link was set,
+which the completion's information-flow proof reads. -/
+theorem finaliseThread_beforeYield_runQueueEntryStage (x : SeLe4n.ObjId) (st : SystemState)
+    (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hRings : waitRingsConsistent st)
+    (hA : threadFinaliseAdmitted st x = true) :
+    SystemState.RunQueueEntryStage st (finaliseThreadUnbindSchedContext
+        (finaliseThreadReleaseCores
+          (cancelYieldTo
+            (finaliseThreadSuspend
+              (finaliseThreadCancel
+                (finaliseThreadUnbindNotification st ⟨x.word⟩) ⟨x.word⟩) ⟨x.word⟩) ⟨x.word⟩)
+            ⟨x.word⟩) ⟨x.word⟩) := by
+  obtain ⟨-, -, c3, -, c5, c6, c7, c8, c9, -, c11, -, c13, -, c15, -⟩ :=
+    finaliseRingsStage_cases st hInv hR
+  exact (finaliseThread_beforeYield_closed (FinaliseRingsStage st) c3 c5 c6 c7 c8 c9 c11 c13.cancel
+    c15 x st hA ⟨hRings, SystemState.RunQueueLinkStage.refl st, fun _ _ _ d => d⟩).2
+
+/-- **The state a scheduling context's destroy cleanup reads** is reached by
+run-queue stages: the holder's deschedule, its release and the reply-stack
+unlink (`FinaliseRingsStage`). -/
+theorem finaliseSchedContext_beforeCleanup_runQueueEntryStage (x : SeLe4n.ObjId)
+    (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
+    (hRings : waitRingsConsistent st) (hA : schedContextFinaliseAdmitted st x = true) :
+    SystemState.RunQueueEntryStage st (schedContextUnbindReply
+      (finaliseSchedContextUnbind (finaliseSchedContextDeschedule st x) x) x) := by
+  obtain ⟨-, -, -, c4, c5, -, -, -, -, c10, -, -, -, -, -, -⟩ :=
+    finaliseRingsStage_cases st hInv hR
+  have h0 : FinaliseRingsStage st st := ⟨hRings, SystemState.RunQueueLinkStage.refl st, fun _ _ _ d => d⟩
+  have hD := finaliseSchedContextDeschedule_closed (FinaliseRingsStage st) c4 st x hA h0
+  exact (schedContextUnbindReply_closed (FinaliseRingsStage st) c10 x st h0 hA _ rfl
+    (finaliseSchedContextUnbind_closed (FinaliseRingsStage st) c5 _ x hD)).2
 
 /-- **The finalisation keeps the reachable state**: the bundle, the notification
 queues, the budgets and the donation chains carried one
 walk step at a time (`finaliseFinalObject_closed_linked`, `finaliseStepInvariant`;
 the pop off an unheld context reads the scheduling links); the run queues'
 agreement by its run-queue stage. -/
-theorem finaliseFinalObject_preserves_ipcReachable (target : UInt64) {st : SystemState}
+theorem finaliseFinalObject_preserves_ipcReachable (target : UInt32) {st : SystemState}
     (h : ipcReachable st) (hW : lentContextHeadsLenderFrame st)
     (hL : schedContextLinkInvariant st) :
     ipcReachable (finaliseFinalObject target st) := by
@@ -1922,7 +1950,7 @@ theorem setIrqLineSignal_preserves_ipcReachable (st : SystemState) (line : Nat)
 finalisation's (`finaliseFinalObject_preserves_ipcReachable`), then the retire's
 (`retireFinalObject_preserves_ipcReachable`). -/
 theorem retireFinalisedObject_preserves_ipcReachable (ec : Concurrency.CoreId)
-    (target finalWord : UInt64) {st : SystemState} (h : ipcReachable st)
+    (target finalWord : UInt32) {st : SystemState} (h : ipcReachable st)
     (hB : finalisingDeleteBundle st) :
     ipcReachable (retireFinalisedObject ec target finalWord st) := by
   rcases retireFinalisedObject_cases ec target finalWord st with ⟨-, hE⟩ | ⟨-, hE⟩

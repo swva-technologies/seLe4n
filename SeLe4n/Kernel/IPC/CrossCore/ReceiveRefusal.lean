@@ -373,7 +373,7 @@ set_option compiler.extract_closed false in
 /-- `endpointReceiveRefusal?` with the reply object as its code (`0` for none), so no
 `some` cell is built for it. -/
 @[inline] def endpointReceiveRefusalW? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
-    (replyCode : UInt64) (st : SystemState) (unbound : Bool := false) :
+    (replyCode : UInt32) (st : SystemState) (unbound : Bool := false) :
     Option KernelError :=
   match st.getEndpoint? endpointId with
   | some ep =>
@@ -405,7 +405,7 @@ set_option compiler.extract_closed false in
   | none => some (if (st.getObject? endpointId).isSome then .invalidCapability 0 else .objectNotFound)
 
 theorem endpointReceiveRefusalW?_eq (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
-    (replyCode : UInt64) (st : SystemState) (unbound : Bool) :
+    (replyCode : UInt32) (st : SystemState) (unbound : Bool) :
     endpointReceiveRefusalW? endpointId receiver replyCode st unbound =
       endpointReceiveRefusal? endpointId receiver (SeLe4n.ReplyId.ofLinkCode replyCode) st unbound := by
   unfold endpointReceiveRefusalW? endpointReceiveRefusal?

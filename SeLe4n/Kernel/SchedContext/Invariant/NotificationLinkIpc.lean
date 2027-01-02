@@ -27,7 +27,7 @@ open SeLe4n.Model
 the bundle reads a notification's state, waiters and badge, and its binding
 codes, none of them the link. -/
 theorem insertObjects_notificationSchedLink_preserves_ipcInvariantFull
-    (st : SystemState) (n : SeLe4n.ObjId) (ntfn : Notification) (code : UInt64)
+    (st : SystemState) (n : SeLe4n.ObjId) (ntfn : Notification) (code : UInt32)
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
     (hPre : st.objects[n]? = some (.notification ntfn)) :
     ipcInvariantFull

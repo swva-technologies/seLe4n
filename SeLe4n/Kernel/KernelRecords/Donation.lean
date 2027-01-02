@@ -116,7 +116,7 @@ theorem storeDonationHeadPop {st st' : SystemState} {scId : SeLe4n.SchedContextI
     exact F1.trans (storeReplyReHead F1.invExt h2)
 
 /-- A thread's binding codes rewritten. -/
-theorem storeTcbBinding {st st' : SystemState} {t : SeLe4n.ThreadId} {x : TCB} {c o : UInt64}
+theorem storeTcbBinding {st st' : SystemState} {t : SeLe4n.ThreadId} {x : TCB} {c o : UInt32}
     (hInv : st.objects.invExt) (hL : lookupTcb st t = some x)
     (h : SeLe4n.Model.storeObject t.toObjId
       (.tcb { x with scBindingScCode := c, scBindingOwnerCode := o }) st = .ok ((), st')) :

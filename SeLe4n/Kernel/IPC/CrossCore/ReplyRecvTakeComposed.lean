@@ -32,7 +32,7 @@ neighbours' run-queue links, so the sender the take reads (not the caller)
 keeps every word it is read for (WS-SX SX32). -/
 
 theorem runUnlinkLinks_keepsSendCaps (st : SystemState) (t : SeLe4n.ThreadId)
-    (pv nx : UInt64) : SystemState.objectsKeepSendCaps (st.runUnlinkLinks t pv nx) st := by
+    (pv nx : UInt32) : SystemState.objectsKeepSendCaps (st.runUnlinkLinks t pv nx) st := by
   unfold SystemState.runUnlinkLinks
   exact .trans (SystemState.mapTcbInPlace_keepsSendCaps _ _ (fun _ => rfl))
     (.trans (SystemState.updateTcbAtCode_keepsSendCaps _ _ (fun _ => rfl))

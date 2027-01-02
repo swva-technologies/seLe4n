@@ -850,7 +850,7 @@ theorem completeSignalArm_preserves_projection {tid : SeLe4n.ThreadId}
         exact hCtxS s hS
       exact (maybeDonateSchedContext_lowEquivalent _ n tid hInvD hReceiverHigh hTo hS'
         bootCoreId).trans
-        ((writeReturnFrameToTcb_preserves_projection ctx observer st1 tid _ hInv1).trans hP1)
+        ((writeReturnFrameToTcb_preserves_projection ctx observer st1 tid _ hTo hInv1).trans hP1)
     | none =>
       simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at h
       subst h
@@ -901,7 +901,7 @@ theorem receiveReturnSchedContext_objectIndexSetComplete (blocks : Bool) (st : S
 
 /-- The holder a receive's busy reply cancels is one the receiver flows to. -/
 theorem recvBusyReplyHolderCode_flows {tid : SeLe4n.ThreadId} {gate : SyscallGate}
-    {decoded : SyscallDecodeResult} {st : SystemState} {k : UInt64}
+    {decoded : SyscallDecodeResult} {st : SystemState} {k : UInt32}
     (h : recvBusyReplyHolderCode ctx tid gate decoded st = k) (hk : k ≠ 0) :
     securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf ⟨k⟩) = true := by
   unfold recvBusyReplyHolderCode at h
@@ -1055,7 +1055,7 @@ label**: the waiter the newcomer joins before is the first or one the walk
 reached over run leader links (`WaitRing.label_insertPoint`), and its
 predecessor and previous run leader are named by its own links
 (`WaitRing.LinksLabelled`). -/
-theorem ringJoinNeighbours_label {o : ObjectStore} {h : UInt64} {waiter t : SeLe4n.ThreadId}
+theorem ringJoinNeighbours_label {o : ObjectStore} {h : UInt32} {waiter t : SeLe4n.ThreadId}
     {c : SecurityLabel} (hL : WaitRing.LinksLabelled (threadWordLabel ctx) o)
     (hJ : WaitRing.JoinHeld o h waiter.word) (hH : h ≠ 0 → threadWordLabel ctx h = c)
     (ht : (ringJoinNeighbours o h waiter).Names t) : ctx.threadLabelOf t = c := by
@@ -1186,7 +1186,7 @@ theorem ringNeighbours_label {st : SystemState} {tid t : SeLe4n.ThreadId} {tcb :
     (hN : notificationLabelsAgree ctx st) (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
     (hHd : tcb.ringHeld = tcb)
     (ht : tcb.ringNeighbours.Names t) : ctx.threadLabelOf t = ctx.threadLabelOf tid := by
-  obtain ⟨hn, hp, hgn, hgp⟩ := (hN _ _ hT).2.1
+  obtain ⟨hn, hp, hgn, hgp⟩ := (hN _ _ hT).2
   rw [hHd] at hn hp
   have key : ∀ v, WaitRing.LinkIn (threadWordLabel ctx) tid.toObjId.word v →
       SeLe4n.ThreadId.ofLinkCode v = some t → ctx.threadLabelOf t = ctx.threadLabelOf tid :=
@@ -1237,7 +1237,8 @@ theorem receiveResolvedArm_preserves_projection {decoded : SyscallDecodeResult}
   · simp only [hSig, Bool.false_eq_true, hNb, ↓reduceIte, Except.ok.injEq, Prod.mk.injEq,
       true_and] at h
     subst h
-    exact writeReturnFrameToTcb_preserves_projection ctx observer st tid _ hObjInv
+    exact writeReturnFrameToTcb_preserves_projection ctx observer st tid _
+      (hValid.coherenceImpliesObjectHigh observer tid hReceiverHigh) hObjInv
   simp only [Bool.not_eq_true] at hNb
   simp only [hSig, hNb, Bool.false_eq_true, ↓reduceIte] at h
   rename_i r _
@@ -1288,7 +1289,8 @@ theorem receiveResolvedArm_preserves_projection {decoded : SyscallDecodeResult}
     have hP2 := applyReceiveRendezvousDonation_preserves_projection hValid
       hReceiverHigh hDeq.1 hDeq.2 hInv1 hHand
     have hInvDon := applyReceiveRendezvousDonation_preserves_objects_invExt _ _ _ _ hInv1 hHand
-    rw [stageDeliveredMessage_preserves_projection ctx observer stDon tid _ hInvDon, hP2, hP1, hPR]
+    rw [stageDeliveredMessage_preserves_projection ctx observer stDon tid _
+      (hValid.coherenceImpliesObjectHigh observer tid hReceiverHigh) hInvDon, hP2, hP1, hPR]
   · cases h
 
 /-- **The `.receive` arm's operation is invisible** at a hidden receiver the
@@ -1365,7 +1367,8 @@ theorem completeSignalArm_unlessWaitFindsNothing_preserves_projection {tid : SeL
   · simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at h
     subst h
     unfold Architecture.nbRecvFailedTransfer
-    exact writeReturnFrameToTcb_preserves_projection ctx observer st tid _ hObjInv
+    exact writeReturnFrameToTcb_preserves_projection ctx observer st tid _
+      (hValid.coherenceImpliesObjectHigh observer tid hWaiterHigh) hObjInv
   · have hL := completeSignalArm_label_of_ok h
     refine completeSignalArm_preserves_projection hValid hWaiterHigh ?_ hObjInv hBind h
     intro t ht

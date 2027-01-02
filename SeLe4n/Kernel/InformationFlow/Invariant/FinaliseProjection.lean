@@ -53,6 +53,107 @@ open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId)
 
 -- ============================================================================
+-- §0  Yield links carry labels that flow
+-- ============================================================================
+
+/-- **Every yield link joins a context to a thread its label may flow to.**
+A yield link carries the context's consumed time into the yielder's registers
+when it completes (`setConsumed`), so the link is a flow from the context to
+the yielder.  Read at the yielder's end, the slot whose yield-to code names a
+context: the yieldTo arm's flow gate (`objectReadWriteLabelGate`) admits only
+links this predicate allows (`objectLabelGate_yieldTo_admits`), and it is the one step that sets a yield-to code
+(`YieldToCodesSetOnly`).  The context's end follows from the agreement of the
+two ends (`yieldLinksAgree`). -/
+def yieldLinksLabelled (ctx : LabelingContext) (st : SystemState) : Prop :=
+  ∀ k : SeLe4n.ObjId, (objYieldCodes st.objects[k]?).1 ≠ 0 →
+    ctx.yieldLinkAdmits k (objYieldCodes st.objects[k]?).1
+
+/-- **A step that sets only links the labels admit keeps every link labelled**:
+each slot's code is the pre-state's, clear, or admitted. -/
+theorem yieldLinksLabelled.of_setOnly {ctx : LabelingContext} {st st' : SystemState}
+    {L : SeLe4n.ObjId → UInt32 → Prop} (hL : ∀ k n, L k n → ctx.yieldLinkAdmits k n)
+    (hU : YieldToCodesSetOnly L st' st) (h : yieldLinksLabelled ctx st) :
+    yieldLinksLabelled ctx st' := fun k hk => by
+  rcases hU k with e | e | e
+  · exact absurd e hk
+  · rw [e] at hk ⊢; exact h k hk
+  · exact hL _ _ e
+
+/-- **A step that sets no yield-to code keeps every link labelled**: each slot's
+code is the pre-state's or clear. -/
+theorem yieldLinksLabelled.of_unset {ctx : LabelingContext} {st st' : SystemState}
+    (hU : YieldToCodesUnset st' st) (h : yieldLinksLabelled ctx st) :
+    yieldLinksLabelled ctx st' :=
+  h.of_setOnly (fun _ _ h => h.elim) hU
+
+/-- **Thread-object coherence**: a thread's label flows to its TCB's
+(`LabelingContextValid.threadObjectCoherence`). -/
+def threadObjectsCoherent (ctx : LabelingContext) : Prop :=
+  ∀ t : SeLe4n.ThreadId, securityFlowsTo (ctx.threadLabelOf t) (ctx.objectLabelOf t.toObjId) = true
+
+/-- A label that flows to a thread's, under coherence, is hidden wherever the
+thread's TCB is visible only if it is: a hidden source keeps the thread's TCB
+hidden. -/
+theorem objectHidden_of_flowsToThread {ctx : LabelingContext} {observer : IfObserver}
+    (hCoh : threadObjectsCoherent ctx) {x : SeLe4n.ObjId} {t : SeLe4n.ThreadId}
+    (hF : securityFlowsTo (ctx.objectLabelOf x) (ctx.threadLabelOf t) = true)
+    (hX : objectObservable ctx observer x = false) :
+    objectObservable ctx observer t.toObjId = false := by
+  cases h : objectObservable ctx observer t.toObjId with
+  | false => rfl
+  | true =>
+    have h' : securityFlowsTo (ctx.objectLabelOf x) observer.clearance = true :=
+      securityFlowsTo_trans _ _ _ (securityFlowsTo_trans _ _ _ hF (hCoh t)) h
+    unfold objectObservable at hX; rw [h'] at hX; cases hX
+
+/-- A hidden thread's TCB is hidden: the thread's label flows to its TCB's
+(`threadObjectsCoherent`), so a TCB the observer sees would show the thread. -/
+theorem threadObjectHidden_of_coherent {ctx : LabelingContext} {observer : IfObserver}
+    (hCoh : threadObjectsCoherent ctx) {t : SeLe4n.ThreadId}
+    (hT : threadObservable ctx observer t = false) :
+    objectObservable ctx observer t.toObjId = false := by
+  cases h : objectObservable ctx observer t.toObjId with
+  | false => rfl
+  | true =>
+    have h' : securityFlowsTo (ctx.threadLabelOf t) observer.clearance = true :=
+      securityFlowsTo_trans _ _ _ (hCoh t) h
+    unfold threadObservable at hT; rw [h'] at hT; cases hT
+
+namespace yieldLinksLabelled
+
+variable {ctx : LabelingContext} {observer : IfObserver} {st : SystemState}
+
+/-- A hidden context's yielder, read at the context's end, is hidden: the two
+ends agree, so the yielder's slot names the context. -/
+theorem yielderHidden (hY : yieldLinksLabelled ctx st) (hA : st.yieldLinksAgree)
+    (hCoh : threadObjectsCoherent ctx)
+    {c : SeLe4n.SchedContextId} (hX : objectObservable ctx observer c.toObjId = false) :
+    ∀ sc (k : UInt32), st.getSchedContext? c = some sc → sc.yieldFromCode = k → k ≠ 0 →
+      objectObservable ctx observer (⟨k⟩ : SeLe4n.ThreadId).toObjId = false := by
+  intro sc k hSc hk hk0
+  subst hk
+  have hFrom : (objYieldCodes st.objects[c.toObjId]?).2 = (⟨sc.yieldFromCode⟩ : SeLe4n.ObjId).word ∧
+      (⟨sc.yieldFromCode⟩ : SeLe4n.ObjId).word ≠ 0 :=
+    ⟨by rw [objYieldCodes_of_getSchedContext? hSc], hk0⟩
+  obtain ⟨hTo, hc0⟩ := (hA ⟨sc.yieldFromCode⟩ c.toObjId).mpr hFrom
+  have hF := hY ⟨sc.yieldFromCode⟩ (by rw [hTo]; exact hc0)
+  rw [hTo] at hF
+  exact objectHidden_of_flowsToThread hCoh hF hX
+
+/-- A yielder linked to a hidden context, read at the yielder's end, is hidden. -/
+theorem yielderHidden_of_link (hY : yieldLinksLabelled ctx st) (hCoh : threadObjectsCoherent ctx)
+    {y : SeLe4n.ThreadId} {t : TCB} (hT : st.getTcb? y = some t) (hk0 : t.yieldToCode ≠ 0)
+    (hX : objectObservable ctx observer
+      (⟨t.yieldToCode⟩ : SeLe4n.SchedContextId).toObjId = false) :
+    objectObservable ctx observer y.toObjId = false := by
+  have hC := objYieldCodes_of_getTcb? hT
+  have hF := hY y.toObjId (by rw [hC]; exact hk0)
+  rw [hC] at hF
+  exact objectHidden_of_flowsToThread hCoh hF hX
+
+end yieldLinksLabelled
+
+-- ============================================================================
 -- §1  Hidden writes
 -- ============================================================================
 
@@ -159,6 +260,27 @@ theorem updateTcb (s : SystemState) (t : SeLe4n.ThreadId) (f : TCB → TCB)
       have hO := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
       rw [updateTcb_objects_self_of_tcb f hInv hO, hO]
       exact congrArg some (hf x)
+  · rw [SystemState.updateTcb_objects_ne _ _ _ _ e hInv]
+
+/-- A thread rewritten where its TCB is hidden, or by an update the projection
+does not see on the thread the slot holds: a visible thread's save of what its
+TCB already holds. -/
+theorem updateTcbHiddenOr (s : SystemState) (t : SeLe4n.ThreadId) (f : TCB → TCB)
+    (hInv : s.objects.invExt)
+    (hf : ∀ x, s.getTcb? t = some x → objectObservable ctx observer t.toObjId = false ∨
+      projectKernelObject ctx observer (.tcb (f x)) = projectKernelObject ctx observer (.tcb x)) :
+    projectedObjectsWrite ctx observer s (s.updateTcb t f) := by
+  refine ⟨SystemState.updateTcb_eq_objects_update s t f, fun k hk => ?_⟩
+  by_cases e : t.toObjId = k
+  · subst e
+    cases hT : s.getTcb? t with
+    | none => rw [SystemState.updateTcb_eq_self_of_none hT]
+    | some x =>
+      have hO := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
+      rcases hf x hT with h | h
+      · rw [h] at hk; cases hk
+      · rw [updateTcb_objects_self_of_tcb f hInv hO, hO]
+        exact congrArg some h
   · rw [SystemState.updateTcb_objects_ne _ _ _ _ e hInv]
 
 /-- A thread rewritten by an update the projection erases on the thread the
@@ -295,46 +417,56 @@ theorem cancelYieldFrom (s : SystemState) (c : SeLe4n.SchedContextId)
         (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv) (fun _ => rfl))
   · exact refl s
 
-/-- A hidden context's consumed time handed to a thread: the count is written
-at a hidden key, the registers are erased by the projection. -/
+/-- A hidden context's consumed time handed to a hidden thread: the count is
+written at the context's key and into the thread's registers, both hidden.  A
+context linked to a thread carries a label that flows to the thread's
+(`yieldLinksLabelled`), so a hidden context's yielder is hidden. -/
 theorem setConsumed (s : SystemState) (c : SeLe4n.SchedContextId) (t : SeLe4n.ThreadId) {callOnly : Bool}
-    (hInv : s.objects.invExt) (hX : objectObservable ctx observer c.toObjId = false) :
+    (hInv : s.objects.invExt) (hX : objectObservable ctx observer c.toObjId = false)
+    (hT : objectObservable ctx observer t.toObjId = false) :
     projectedObjectsWrite ctx observer s (SeLe4n.Kernel.setConsumed s c t callOnly) := by
   unfold SeLe4n.Kernel.setConsumed
   split
-  · exact (of_hidden (hiddenObjectsWrite.updateSchedContext s c _ hInv hX)).trans (updateTcb _ t _
-      (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv) (by intro; rfl))
+  · exact of_hidden ((hiddenObjectsWrite.updateSchedContext s c _ hInv hX).trans
+      (hiddenObjectsWrite.updateTcb _ t _
+        (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv) hT))
   · exact refl s
 
 /-- The completion of a hidden context's recorded yield. -/
 theorem completeYieldFrom (s : SystemState) (c : SeLe4n.SchedContextId)
-    (hInv : s.objects.invExt) (hX : objectObservable ctx observer c.toObjId = false) :
+    (hInv : s.objects.invExt) (hX : objectObservable ctx observer c.toObjId = false)
+    (hYL : yieldLinksLabelled ctx s) (hAgree : s.yieldLinksAgree) (hCoh : threadObjectsCoherent ctx) :
     projectedObjectsWrite ctx observer s (SeLe4n.Kernel.completeYieldFrom s c) := by
+  have hY := hYL.yielderHidden (observer := observer) hAgree hCoh hX
   unfold SeLe4n.Kernel.completeYieldFrom
   split
-  · split
+  · rename_i sc hSc
+    split
     · exact refl s
-    · exact (setConsumed s c _ hInv hX).trans
+    · rename_i hk
+      exact (setConsumed s c _ hInv hX (hY sc _ hSc rfl hk)).trans
         (cancelYieldFrom _ c (SystemState.setConsumed_preserves_objects_invExt _ _ _ hInv))
   · exact refl s
 
 /-- A thread finalisation's completion of its held context's yield, the context
 it held hidden. -/
-theorem completeHeldYield (s : SystemState) (held : UInt64)
+theorem completeHeldYield (s : SystemState) (held : UInt32)
     (hInv : s.objects.invExt)
     (hX : held ≠ 0 → objectObservable ctx observer
-      (⟨held⟩ : SeLe4n.SchedContextId).toObjId = false) :
+      (⟨held⟩ : SeLe4n.SchedContextId).toObjId = false)
+    (hYL : yieldLinksLabelled ctx s) (hAgree : s.yieldLinksAgree) (hCoh : threadObjectsCoherent ctx) :
     projectedObjectsWrite ctx observer s (SeLe4n.Kernel.completeHeldYield s held) := by
   unfold SeLe4n.Kernel.completeHeldYield
   split
   · exact refl s
-  · exact completeYieldFrom s _ hInv (hX (by assumption))
+  · exact completeYieldFrom s _ hInv (hX (by assumption)) hYL hAgree hCoh
 
 /-- WS-ZA ZA6.7: the completion of a yield to a hidden context, from the
 yielder's end. -/
 theorem completeYieldTo (s : SystemState) (y : SeLe4n.ThreadId) (hInv : s.objects.invExt)
-    (hX : ∀ t (k : UInt64), s.getTcb? y = some t → t.yieldToCode = k → k ≠ 0 →
-      objectObservable ctx observer (⟨k⟩ : SeLe4n.SchedContextId).toObjId = false) :
+    (hX : ∀ t (k : UInt32), s.getTcb? y = some t → t.yieldToCode = k → k ≠ 0 →
+      objectObservable ctx observer (⟨k⟩ : SeLe4n.SchedContextId).toObjId = false)
+    (hYL : yieldLinksLabelled ctx s) (hCoh : threadObjectsCoherent ctx) :
     projectedObjectsWrite ctx observer s (SeLe4n.Kernel.completeYieldTo s y) := by
   unfold SeLe4n.Kernel.completeYieldTo
   split
@@ -342,7 +474,8 @@ theorem completeYieldTo (s : SystemState) (y : SeLe4n.ThreadId) (hInv : s.object
     split
     · exact refl s
     · rename_i hk
-      exact (setConsumed s _ y hInv (hX t _ hT rfl hk)).trans
+      exact (setConsumed s _ y hInv (hX t _ hT rfl hk)
+        (hYL.yielderHidden_of_link hCoh hT hk (hX t _ hT rfl hk))).trans
         (cancelYieldTo _ y (SystemState.setConsumed_preserves_objects_invExt _ _ _ hInv))
   · exact refl s
 
@@ -463,7 +596,7 @@ end waitFrame
 /-- **A ring's close is hidden when everything waiting on its holder is**: it
 writes only the ring's members (`removeLinks_get_of_not_waiter`). -/
 theorem hiddenObjectsWrite.removeLinks_ring {ctx : LabelingContext} {observer : IfObserver}
-    {s : SystemState} {x : SeLe4n.ObjId} {h : UInt64} {q : List WaitRing.Word}
+    {s : SystemState} {x : SeLe4n.ObjId} {h : UInt32} {q : List WaitRing.Word}
     (hq : waitRing s x h q) {t : WaitRing.Word} (ht : t ∈ q) (hW : waitersHidden ctx observer x s) :
     hiddenObjectsWrite ctx observer s { s with objects := WaitRing.removeLinks s.objects h t } := by
   refine ⟨rfl, fun k hk => removeLinks_get_of_not_waiter hq ht k fun tcb' hT' hb => ?_⟩
@@ -989,7 +1122,7 @@ theorem finaliseThreadUnbindSchedContext_hidden (ctx : LabelingContext)
 
 /-- **Every thread a TCB's four ring links name is hidden.** -/
 def ringLinksHidden (ctx : LabelingContext) (observer : IfObserver) (t : TCB) : Prop :=
-  ∀ v : UInt64, (v = t.waitPrevCode ∨ v = t.waitNextCode ∨ v = t.runLeadPrevCode ∨
+  ∀ v : UInt32, (v = t.waitPrevCode ∨ v = t.waitNextCode ∨ v = t.runLeadPrevCode ∨
     v = t.runLeadNextCode) → v ≠ 0 → objectObservable ctx observer ⟨v⟩ = false
 
 /-- It reads the four ring links alone. -/
@@ -1005,7 +1138,7 @@ theorem ringLinksHidden.of_ringLinks {ctx : LabelingContext} {observer : IfObser
 /-- **A ring's close over `t` is hidden when `t` and the threads its four ring
 links name are**: it writes only those (`WaitRing.removeLinks_get_off_of_tcb`). -/
 theorem hiddenObjectsWrite.removeLinks_ofLinks {ctx : LabelingContext} {observer : IfObserver}
-    {s : SystemState} (h : UInt64) {t : SeLe4n.ThreadId} {tcb : TCB}
+    {s : SystemState} (h : UInt32) {t : SeLe4n.ThreadId} {tcb : TCB}
     (hTo : s.objects[t.toObjId]? = some (.tcb tcb))
     (hT : objectObservable ctx observer t.toObjId = false)
     (hR : ringLinksHidden ctx observer tcb) :
@@ -1036,7 +1169,7 @@ the ring's close writes only the waiter and those
 are rewritten in their slots. -/
 theorem storeNotificationBlockedCancelled_hidden (ctx : LabelingContext)
     (observer : IfObserver) (s : SystemState) (x : SeLe4n.ObjId) (t : SeLe4n.ThreadId)
-    (h : UInt64) {tcb : TCB} (hInv : s.objects.invExt)
+    (h : UInt32) {tcb : TCB} (hInv : s.objects.invExt)
     (hTo : s.objects[t.toObjId]? = some (.tcb tcb))
     (hX : objectObservable ctx observer x = false)
     (hT : objectObservable ctx observer t.toObjId = false)
@@ -1384,14 +1517,24 @@ theorem finaliseThreadSuspend_hidden (ctx : LabelingContext) (observer : IfObser
     · rfl
   · rfl
 
-/-- **The release of every core's hold on a thread is invisible**: no
-projection reads a core's FP/SIMD owner or its resident. -/
+/-- **The release of every core's hold on a hidden thread is invisible**: no
+projection reads a core's FP/SIMD owner, and the residency view shows a core's
+resident only where its TCB is observable. -/
 theorem finaliseThreadReleaseCores_hidden (ctx : LabelingContext) (observer : IfObserver)
-    (s : SystemState) (tid : SeLe4n.ThreadId) :
+    (s : SystemState) (tid : SeLe4n.ThreadId)
+    (hTh : objectObservable ctx observer tid.toObjId = false) :
     projectState ctx observer (finaliseThreadReleaseCores s tid) = projectState ctx observer s := by
-  have hHolds : ∀ fo rc, projectState ctx observer
-      { s with machine := { s.machine with fpOwnerCode := fo, residentCode := rc } } =
-      projectState ctx observer s := fun _ _ => rfl
+  have hR := projectResident_releaseThread (ctx := ctx) (observer := observer)
+    (finaliseThreadReleaseCores_machine s tid) hTh
+  have hHolds : ∀ fo rc,
+      projectResident ctx observer
+        { s with machine := { s.machine with fpOwnerCode := fo, residentCode := rc } } =
+        projectResident ctx observer s →
+      projectState ctx observer
+        { s with machine := { s.machine with fpOwnerCode := fo, residentCode := rc } } =
+      projectState ctx observer s := fun _ _ h => by
+    unfold projectState; rw [h]; rfl
+  revert hR
   rw [onlyObjectsSchedulerCoreHoldsDiffer.releaseCores s tid, finaliseThreadReleaseCores_objects,
     finaliseThreadReleaseCores_scheduler]
   exact hHolds _ _
@@ -1457,14 +1600,23 @@ write are hidden: the unbinds keep what the cancel reads, and the yield steps
 write the held context's consumed count (hidden) and what the projection
 erases. -/
 theorem finaliseThread_hidden (ctx : LabelingContext) (observer : IfObserver)
-    {st : SystemState} {x : SeLe4n.ObjId} (hInv : st.objects.invExt)
+    {st : SystemState} {x : SeLe4n.ObjId} (hReach : ipcReachable st)
+    (hAgree : st.yieldLinksAgree) (hYL : yieldLinksLabelled ctx st)
     (hValid : LabelingContextValid ctx)
     (hIdx : SeLe4n.Model.objectIndexSetComplete st)
     (hX : objectObservable ctx observer x = false) (hH : threadFinaliseHidden ctx observer st x) :
     projectState ctx observer (finaliseThread x st) = projectState ctx observer st := by
+  have hInv := hReach.objects_invExt
+  have hRQ := hReach.runQueueRefined
   unfold finaliseThread; dsimp only
   split
   · next hAd =>
+    -- The held yield's completion reads the state the earlier steps reach by
+    -- run-queue stages: the two ends still agree, and no link was set.
+    have hStage := (finaliseThread_beforeYield_runQueueEntryStage x st hInv hRQ
+      hReach.waitRingsConsistent hAd).1
+    have hAgree5 := hStage.yield hInv hRQ hAgree
+    have hYL5 := hYL.of_unset (hStage.live hInv hRQ).unset
     obtain ⟨t, hO⟩ : ∃ t, st.getObject? x = some (.tcb t) := by
       unfold threadFinaliseAdmitted at hAd
       split at hAd
@@ -1510,8 +1662,10 @@ theorem finaliseThread_hidden (ctx : LabelingContext) (observer : IfObserver)
     have hHeld : threadHeldContextCode st ⟨x.word⟩ ≠ 0 → objectObservable ctx observer
         (⟨threadHeldContextCode st ⟨x.word⟩⟩ : SeLe4n.SchedContextId).toObjId = false := by
       unfold threadHeldContextCode; rw [hT]; exact h2
-    rw [(projectedObjectsWrite.completeHeldYield _ _ hI5 hHeld).projection,
-      hP5, finaliseThreadReleaseCores_hidden, hP3y.projection, hP3, hP2, hP1]
+    exact (projectedObjectsWrite.completeHeldYield _ _ hI5 hHeld hYL5 hAgree5
+        hValid.threadObjectCoherence).projection.trans
+      (hP5.trans ((finaliseThreadReleaseCores_hidden ctx observer _ ⟨x.word⟩ hX).trans
+        (hP3y.projection.trans (hP3.trans (hP2.trans hP1)))))
   · rfl
 
 /-- **A scheduling context's release of its holder is invisible** when the
@@ -1571,18 +1725,21 @@ theorem schedContextUnbindReply_hidden (ctx : LabelingContext) (observer : IfObs
   · rfl
 
 /-- **A hidden context's destroy cleanup is invisible** (WS-ZA ZA6.6): the
-completion of the yield it records writes its consumed count, a hidden key, and
-the yield codes and a yielder's registers, which the projection erases. -/
+completion of the yield it records writes its consumed count, a hidden key, the
+yield codes, which the projection erases, and the yielder's registers, in a TCB
+hidden because the context's label flows to the yielder's (`yieldLinksLabelled`)
+and a thread's label is its TCB's (`threadObjectsCoherent`). -/
 theorem finaliseSchedContextCleanupImpl_hidden (ctx : LabelingContext) (observer : IfObserver)
     {s : SystemState} {x : SeLe4n.ObjId} (hInv : s.objects.invExt)
-    (hX : objectObservable ctx observer x = false) :
+    (hX : objectObservable ctx observer x = false)
+    (hYL : yieldLinksLabelled ctx s) (hAgree : s.yieldLinksAgree) (hCoh : threadObjectsCoherent ctx) :
     projectState ctx observer (finaliseSchedContextCleanupImpl s x) =
       projectState ctx observer s := by
   unfold finaliseSchedContextCleanupImpl
   split
   · split
     · have hx : (SeLe4n.SchedContextId.ofObjId x).toObjId = x := rfl
-      exact (projectedObjectsWrite.completeYieldFrom s _ hInv (hx ▸ hX)).projection
+      exact (projectedObjectsWrite.completeYieldFrom s _ hInv (hx ▸ hX) hYL hAgree hCoh).projection
     · rfl
   · rfl
 
@@ -1592,10 +1749,14 @@ the thread bound to it are hidden: the holder's deschedule
 the reply-stack unlink (`schedContextUnbindReply_hidden`), and the destroy cleanup, which completes the yield the context records
 (`finaliseSchedContextCleanupImpl_hidden`). -/
 theorem finaliseSchedContext_hidden (ctx : LabelingContext) (observer : IfObserver)
-    {st : SystemState} {x : SeLe4n.ObjId} (hInv : st.objects.invExt)
+    {st : SystemState} {x : SeLe4n.ObjId} (hReach : ipcReachable st)
+    (hAgree : st.yieldLinksAgree) (hYL : yieldLinksLabelled ctx st)
+    (hCoh : threadObjectsCoherent ctx)
     (hX : objectObservable ctx observer x = false)
     (hH : schedContextFinaliseHidden ctx observer st x) :
     projectState ctx observer (finaliseSchedContext x st) = projectState ctx observer st := by
+  have hInv := hReach.objects_invExt
+  have hRQ := hReach.runQueueRefined
   rw [finaliseSchedContext_eq]
   split
   · have hD : FinaliseFrame st (finaliseSchedContextDeschedule st x) :=
@@ -1609,11 +1770,16 @@ theorem finaliseSchedContext_hidden (ctx : LabelingContext) (observer : IfObserv
     have hFU := schedContextUnbindReply_closed (FinaliseFrameAny st)
       (FinaliseFrameAny.unstackStep st) x st (.refl hInv) hA _ rfl hF.any
     have hU := hFU.invExt
+    -- The cleanup's yield completion reads the state the earlier steps reach by
+    -- run-queue stages: the two ends still agree, and no link was set.
+    have hStage := (finaliseSchedContext_beforeCleanup_runQueueEntryStage x st hInv hRQ
+      hReach.waitRingsConsistent hA).1
     have hxc : (SeLe4n.SchedContextId.ofObjId x).toObjId = x := rfl
     refine ((projectedObjectsWrite.unbindSchedContextNotification _ _
       ((FinaliseFrameAny.yieldStep st).schedContextCleanup _ x hFU).invExt
       (Or.inl (hxc ▸ hX))).projection).trans ?_
-    refine (finaliseSchedContextCleanupImpl_hidden ctx observer hU hX).trans
+    refine (finaliseSchedContextCleanupImpl_hidden ctx observer hU hX
+      (hYL.of_unset (hStage.live hInv hRQ).unset) (hStage.yield hInv hRQ hAgree) hCoh).trans
       ((schedContextUnbindReply_hidden ctx observer hF.invExt hX).trans
         ((finaliseSchedContextUnbind_hidden ctx observer hD.invExt hX hH.deschedule).trans
           (finaliseSchedContextDeschedule_hidden ctx observer hH)))
@@ -1926,7 +2092,7 @@ notification is bound to.  Each walk step keeps the step invariant
 (`finaliseStepInvariant`), the hidden waiters (`waitFrame.waitersHidden`) and
 the projection; the unbind runs first, on the pre-state itself. -/
 theorem finaliseFinalObject_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
-    (target : UInt64) {st : SystemState} (h : ipcReachable st)
+    (target : UInt32) {st : SystemState} (h : ipcReachable st)
     (hLc : lentContextHeadsLenderFrame st)
     (hx : target ≠ 0 → objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false)
     (hW : target ≠ 0 → waitersHidden ctx observer (⟨target⟩ : SeLe4n.ObjId) st)
@@ -1940,7 +2106,7 @@ theorem finaliseFinalObject_preserves_projection (ctx : LabelingContext) (observ
     (hFlow : donationOwnerFlowsToHolder ctx st)
     (hValid : LabelingContextValid ctx)
     (hIdx : SeLe4n.Model.objectIndexSetComplete st)
-    :
+    (hAgree : st.yieldLinksAgree) (hYL : yieldLinksLabelled ctx st) :
     projectState ctx observer (finaliseFinalObject target st) = projectState ctx observer st := by
   unfold finaliseFinalObject
   split
@@ -2028,9 +2194,10 @@ theorem finaliseFinalObject_preserves_projection (ctx : LabelingContext) (observ
         · exact hP1
       · exact hP1
     · exact hP1
-  · exact finaliseThread_hidden ctx observer h.2.1 hValid hIdx hX
+  · exact finaliseThread_hidden ctx observer h hAgree hYL hValid hIdx hX
       (hTF h0)
-  · exact finaliseSchedContext_hidden ctx observer h.2.1 hX (hSF h0)
+  · exact finaliseSchedContext_hidden ctx observer h hAgree hYL hValid.threadObjectCoherence hX
+      (hSF h0)
   · exact finaliseReply_hidden ctx observer h.2.1 h.1 hLc hFlow hValid hIdx
       (hRF h0)
   · rfl
@@ -2039,7 +2206,7 @@ theorem finaliseFinalObject_preserves_projection (ctx : LabelingContext) (observ
 (`finaliseFinalObject_preserves_projection`) and the retire is
 (`retireFinalObject_preserves_projection`). -/
 private theorem finaliseThenRetire_preserves_projection (ctx : LabelingContext)
-    (observer : IfObserver) (ec : CoreId) (target finalWord : UInt64) {st : SystemState}
+    (observer : IfObserver) (ec : CoreId) (target finalWord : UInt32) {st : SystemState}
     (h : ipcReachable st) (hLc : lentContextHeadsLenderFrame st)
     (hx : target ≠ 0 → objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false)
     (hW : target ≠ 0 → waitersHidden ctx observer (⟨target⟩ : SeLe4n.ObjId) st)
@@ -2055,7 +2222,8 @@ private theorem finaliseThenRetire_preserves_projection (ctx : LabelingContext)
     (hIdx : SeLe4n.Model.objectIndexSetComplete st)
     (hNamed : finalWord ≠ 0 → objectObservable ctx observer (⟨finalWord⟩ : SeLe4n.ObjId) = false)
     (hLabelled : idPoolsLabelled ctx st)
-    (hRP : target ≠ 0 → retiredRootPoolHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId)) :
+    (hRP : target ≠ 0 → retiredRootPoolHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId))
+    (hAgree : st.yieldLinksAgree) (hYL : yieldLinksLabelled ctx st) :
     projectState ctx observer
         (retireFinalObject ec target finalWord (finaliseFinalObject target st)) =
       projectState ctx observer st := by
@@ -2065,7 +2233,7 @@ private theorem finaliseThenRetire_preserves_projection (ctx : LabelingContext)
     (fun h0 => (hRP h0).of_root_back (fun r hr => (hF.write.roots_iff _ r).1 hr)
       (.of_pools_eq hF.ghosts.asidPools hF.asidPoolView)),
     finaliseFinalObject_preserves_projection ctx observer target h hLc hx hW hBd hTF hSF hRF hFlow
-      hValid hIdx]
+      hValid hIdx hAgree hYL]
 
 /-- WS-ZA ZA6.32: **a line's state write is invisible to an observer its
 interrupt node is hidden from**: the projection shows a line's state through
@@ -2090,7 +2258,7 @@ theorem setIrqLineSignal_preserves_projection (ctx : LabelingContext) (observer 
 
 /-- …so the retire of a hidden node is. -/
 theorem retireIrqNode_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
-    (st : SystemState) {target : UInt64} (hN : retireTargetsIrqNode target = true)
+    (st : SystemState) {target : UInt32} (hN : retireTargetsIrqNode target = true)
     (hx : objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false) :
     projectState ctx observer (retireIrqNode st (⟨target⟩ : SeLe4n.ObjId)) =
       projectState ctx observer st :=
@@ -2098,7 +2266,7 @@ theorem retireIrqNode_preserves_projection (ctx : LabelingContext) (observer : I
     (by rw [retireTargetsIrqNode_irqNodeId hN]; exact hx)
 
 theorem retireFinalisedObject_preserves_projection (ctx : LabelingContext)
-    (observer : IfObserver) (ec : CoreId) (target finalWord : UInt64) {st : SystemState}
+    (observer : IfObserver) (ec : CoreId) (target finalWord : UInt32) {st : SystemState}
     (h : ipcReachable st) (hLc : lentContextHeadsLenderFrame st)
     (hx : target ≠ 0 → objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false)
     (hW : target ≠ 0 → waitersHidden ctx observer (⟨target⟩ : SeLe4n.ObjId) st)
@@ -2114,7 +2282,8 @@ theorem retireFinalisedObject_preserves_projection (ctx : LabelingContext)
     (hIdx : SeLe4n.Model.objectIndexSetComplete st)
     (hNamed : finalWord ≠ 0 → objectObservable ctx observer (⟨finalWord⟩ : SeLe4n.ObjId) = false)
     (hLabelled : idPoolsLabelled ctx st)
-    (hRP : target ≠ 0 → retiredRootPoolHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId)) :
+    (hRP : target ≠ 0 → retiredRootPoolHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId))
+    (hAgree : st.yieldLinksAgree) (hYL : yieldLinksLabelled ctx st) :
     projectState ctx observer (retireFinalisedObject ec target finalWord st) =
       projectState ctx observer st := by
   rcases retireFinalisedObject_cases ec target finalWord st with ⟨hN, hE⟩ | ⟨-, hE⟩
@@ -2122,7 +2291,7 @@ theorem retireFinalisedObject_preserves_projection (ctx : LabelingContext)
     exact retireIrqNode_preserves_projection ctx observer st hN (hx (retireTargetsIrqNode_ne_zero hN))
   rw [hE]
   exact finaliseThenRetire_preserves_projection ctx observer ec target finalWord h hLc hx hW hBd
-    hTF hSF hRF hFlow hValid hIdx hNamed hLabelled hRP
+    hTF hSF hRF hFlow hValid hIdx hNamed hLabelled hRP hAgree hYL
 
 -- ============================================================================
 -- §  The activation at entry exit
@@ -2132,15 +2301,17 @@ theorem retireFinalisedObject_preserves_projection (ctx : LabelingContext)
 the context core `c`'s current thread yielded to, whose consumed time it reads
 and whose end of the link it clears, and — on the boot core, whose bank the
 projection shows while its current thread is observable — that thread.  The
-thread's own writes (its link and its saved return registers) are erased by the
-projection. -/
+thread's own writes (its link and its saved return registers) are hidden with
+it: the context's label flows to the thread's (`yieldLinksLabelled`), so a
+hidden context's yielder is hidden. -/
 theorem activateThreadOnCore_preserves_projection (ctx : LabelingContext)
     (observer : IfObserver) (s : SystemState) (c : CoreId) (hInv : s.objects.invExt)
-    (hX : ∀ tid t (k : UInt64), s.scheduler.currentOnCore c = some tid → s.getTcb? tid = some t →
+    (hX : ∀ tid t (k : UInt32), s.scheduler.currentOnCore c = some tid → s.getTcb? tid = some t →
       t.yieldToCode = k → k ≠ 0 →
       objectObservable ctx observer (⟨k⟩ : SeLe4n.SchedContextId).toObjId = false)
     (hR : c = Concurrency.bootCoreId → ∀ tid, s.scheduler.currentOnCore c = some tid →
-      threadObservable ctx observer tid = false) :
+      threadObservable ctx observer tid = false)
+    (hYL : yieldLinksLabelled ctx s) (hCoh : threadObjectsCoherent ctx) :
     projectState ctx observer (activateThreadOnCore s c) = projectState ctx observer s := by
   rcases activateThreadOnCore_cases s c with h | ⟨tid, t, k, hC, hT, hY, h⟩
   · rw [h]
@@ -2148,7 +2319,7 @@ theorem activateThreadOnCore_preserves_projection (ctx : LabelingContext)
   have hP : projectState ctx observer (SeLe4n.Kernel.completeYieldTo s tid) =
       projectState ctx observer s :=
     (projectedObjectsWrite.completeYieldTo s tid hInv
-      (fun t' k' hT' hY' hk' => hX tid t' k' hC hT' hY' hk')).projection
+      (fun t' k' hT' hY' hk' => hX tid t' k' hC hT' hY' hk') hYL hCoh).projection
   unfold completeCurrentYield
   split
   · rw [← hP]

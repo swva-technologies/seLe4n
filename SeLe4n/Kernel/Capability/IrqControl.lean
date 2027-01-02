@@ -660,7 +660,7 @@ retired object is not the destination's CNode.  The node line's retire writes no
 object; the finalisation writes no CNode and makes no untyped
 (`FinaliseFrameAny`); the retire keeps every CNode slot lookup, makes no untyped,
 and erases only the retired object (`finalRetireWrite`). -/
-theorem retireFinalisedObject_copyParts (ec : Concurrency.CoreId) (T R : UInt64)
+theorem retireFinalisedObject_copyParts (ec : Concurrency.CoreId) (T R : UInt32)
     {src dst : CSpaceAddr} {cap : Capability} {st : SystemState} (hInv : st.objects.invExt)
     (hX : T = 0 ∨ (⟨T⟩ : SeLe4n.ObjId) ≠ dst.cnode)
     (hL : st.lookupSlotCap src = some cap)

@@ -27,7 +27,7 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 
-set_option maxHeartbeats 400000 in
+set_option maxHeartbeats 800000 in
 /-- **The invocation arm**: `dispatchOperandCheckedK` on the operand and the
 invocation's arm (`invocationOperandArmR`) over the caller's registers, its
 results reported, the arm's refusal pushed from its words

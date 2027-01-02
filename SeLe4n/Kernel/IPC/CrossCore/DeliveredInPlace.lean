@@ -311,7 +311,7 @@ theorem storeSendRendezvousWith_comp (st : SystemState) (endpointId : SeLe4n.Obj
 
 /-- A wake commutes with a message-slot write. -/
 theorem wakeThread_msg (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-    (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64)
+    (μ : Option IpcMessage → Option IpcMessage) (π : UInt32 → UInt32)
     (st : SystemState) (t : SeLe4n.ThreadId) (core : CoreId) :
     wakeThread (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) t core =
       ((wakeThread st t core).1.mapTcbInPlace r (TCB.withMessageSlots ρ μ π),
@@ -372,13 +372,13 @@ transfers no message (`TCB.signalWoken`), so the wake's in-place writes
 popped, woken with the badge in its badge register (`storeSignalWoken`), and
 made runnable.  The successor arrives as its code, so no `Option` is built. -/
 @[noinline] def performSignalWoken (st : SystemState) (notificationId : SeLe4n.ObjId)
-    (waiter : SeLe4n.ThreadId) (nextCode : UInt64) (badge : SeLe4n.Badge) (core : CoreId) :
+    (waiter : SeLe4n.ThreadId) (nextCode : UInt32) (badge : SeLe4n.Badge) (core : CoreId) :
     SystemState :=
   (wakeThread (storeSignalWoken st notificationId waiter nextCode badge) waiter core).1
 
 /-- WS-ZA ZA4.7: **the out-of-line signal wake is the specification's.** -/
 theorem signalWoken_eq_perform (st : SystemState) (notificationId : SeLe4n.ObjId)
-    (waiter : SeLe4n.ThreadId) (nextCode : UInt64) (badge : SeLe4n.Badge) (core : CoreId) :
+    (waiter : SeLe4n.ThreadId) (nextCode : UInt32) (badge : SeLe4n.Badge) (core : CoreId) :
     (wakeThread (storeSignalWoken st notificationId waiter nextCode badge) waiter core).1 =
       performSignalWoken st notificationId waiter nextCode badge core := rfl
 

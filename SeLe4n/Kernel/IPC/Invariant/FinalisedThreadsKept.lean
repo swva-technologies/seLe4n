@@ -221,7 +221,7 @@ theorem quiescentThreadsKept.of_yieldWrites {s s' : SystemState}
     simp only [Option.map_some, Option.some.injEq] at e
     have hq0 : t.yieldToCode = 0 := (threadLinksQuiescent_codes q).2.2.2.2.2.2.2.2.2.2.2
     have h0 : t'.yieldToCode = 0 := by
-      have hk := hU.zero (k := y.toObjId) (fun h => h) (by
+      have hk := hU.zero (k := y.toObjId) (fun _ h => h) (by
         rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp ht]; exact hq0)
       rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp hb] at hk; exact hk
     refine ⟨t', rfl, (by have k := congrArg TCB.tid e; exact k), ?_⟩
@@ -323,7 +323,7 @@ theorem mapTcbInPlace (s : SystemState) (w : SeLe4n.ThreadId) (f : TCB → TCB) 
 
 /-- A write by code of a queued thread keeps every thread when the write
 keeps what quiescence reads of a queued thread. -/
-theorem updateTcbAtCode_queued (s : SystemState) (k : UInt64) (f : TCB → TCB)
+theorem updateTcbAtCode_queued (s : SystemState) (k : UInt32) (f : TCB → TCB)
     (hq : ∀ x, k ≠ 0 → s.objects[(LinkedQueue.decode k).toObjId]? = some (.tcb x) →
       x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores)
     (hf : ∀ u, u.runCoreCode < SeLe4n.Kernel.Concurrency.numCores →
@@ -354,7 +354,7 @@ theorem _root_.SeLe4n.Kernel.threadLinksQuiescent_false_of_queued {u : TCB}
 /-- **The run unlink keeps every thread but the one it unlinks**: it writes its
 queued neighbours' run links, and a queued thread is not quiescent before or
 after. -/
-theorem runUnlinkLinks (s : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt64) (ht : E t)
+theorem runUnlinkLinks (s : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt32) (ht : E t)
     (hP : ∀ x, pv ≠ 0 → s.objects[(LinkedQueue.decode pv).toObjId]? = some (.tcb x) →
       x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores)
     (hN : ∀ x, nx ≠ 0 → s.objects[(LinkedQueue.decode nx).toObjId]? = some (.tcb x) →
@@ -367,11 +367,11 @@ theorem runUnlinkLinks (s : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt64) 
     unfold TCB.quiescentView
     rw [threadLinksQuiescent_false_of_queued hu,
       threadLinksQuiescent_false_of_queued (by rw [hc]; exact hu), ht]
-  have k1 := updateTcbAtCode_queued (E := E) s pv (fun y => { y with waitNextWord := nx.toUInt32 })
+  have k1 := updateTcbAtCode_queued (E := E) s pv (fun y => { y with waitNextWord := nx })
     hP (hView _ (fun _ => rfl) (fun _ => rfl))
   have k2 := updateTcbAtCode_queued (E := E)
-    (s.updateTcbAtCode pv (fun y => { y with waitNextWord := nx.toUInt32 }))
-    nx (fun y => { y with waitPrevWord := pv.toUInt32 })
+    (s.updateTcbAtCode pv (fun y => { y with waitNextWord := nx }))
+    nx (fun y => { y with waitPrevWord := pv })
     (fun x hk hx => SystemState.updateTcbAtCode_queued_at (fun y hy => hN y hk hy) hx)
     (hView _ (fun _ => rfl) (fun _ => rfl))
   exact (k1.trans k2).trans (mapTcbInPlace _ t _ ht)
@@ -501,7 +501,7 @@ theorem quiescentKeptOff.storeQueueRemove (s : SystemState) (e : SeLe4n.ObjId) (
   obtain ⟨r, hr⟩ := hW.2.2.2.1 e ep hE
   have htq := hr.mem_of_waits ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)
     (ringWait?_of_blockedOnQueueSide hB)
-  have hPop : ∀ (w : UInt64) (o : KernelObject), (∀ u, o ≠ .tcb u) → ∀ u, popEndpoint w o ≠ .tcb u := by
+  have hPop : ∀ (w : UInt32) (o : KernelObject), (∀ u, o ≠ .tcb u) → ∀ u, popEndpoint w o ≠ .tcb u := by
     intro w o ho u
     cases o with
     | tcb x => exact (ho x rfl).elim
@@ -894,7 +894,7 @@ theorem mapTcbInPlace_mono (s : SystemState) (w : SeLe4n.ThreadId) (f : TCB → 
 /-- **The run unlink keeps every quiescent thread**: its neighbours' run links
 are not read, and its own thread's run core, cleared, is clear on a quiescent
 thread already. -/
-theorem runUnlinkLinks (s : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt64)
+theorem runUnlinkLinks (s : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt32)
     (hP : ∀ x, pv ≠ 0 → s.objects[(LinkedQueue.decode pv).toObjId]? = some (.tcb x) →
       x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores)
     (hN : ∀ x, nx ≠ 0 → s.objects[(LinkedQueue.decode nx).toObjId]? = some (.tcb x) →
@@ -908,10 +908,10 @@ theorem runUnlinkLinks (s : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt64)
       threadLinksQuiescent_false_of_queued (by rw [hc]; exact hu), ht]
   unfold SystemState.runUnlinkLinks
   have k1 := quiescentKeptOff.updateTcbAtCode_queued (E := fun _ => False) s pv
-    (fun y => { y with waitNextWord := nx.toUInt32 }) hP (hView _ (fun _ => rfl) (fun _ => rfl))
+    (fun y => { y with waitNextWord := nx }) hP (hView _ (fun _ => rfl) (fun _ => rfl))
   have k2 := quiescentKeptOff.updateTcbAtCode_queued (E := fun _ => False)
-    (s.updateTcbAtCode pv (fun y => { y with waitNextWord := nx.toUInt32 }))
-    nx (fun y => { y with waitPrevWord := pv.toUInt32 })
+    (s.updateTcbAtCode pv (fun y => { y with waitNextWord := nx }))
+    nx (fun y => { y with waitPrevWord := pv })
     (fun x hk hx => SystemState.updateTcbAtCode_queued_at (fun y hy => hN y hk hy) hx)
     (hView _ (fun _ => rfl) (fun _ => rfl))
   refine (of_off (k1.trans k2)).trans

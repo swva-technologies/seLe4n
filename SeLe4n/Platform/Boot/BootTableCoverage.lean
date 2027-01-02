@@ -138,12 +138,14 @@ theorem installRootServerAt_preserves_tableEntriesAgree (r : RootServerReservati
       rw [hWords h1 (by omega)]
       by_cases hi : i = PageTableSlot.indexOf l r.bufferVAddr
       · have hE : rootServerEntryWords r l =
-            (tableDescriptorWord (r.pageAddr l), (r.objId l).word) := by
+            (tableDescriptorWord (r.pageAddr l), (r.objId l).word64) := by
           unfold rootServerEntryWords; rw [ite_eq_left h3]; rfl
         have hG : st'.getPageTable? ⟨(r.objId l).word⟩ = some (rootServerTable r t.vspaceRoot l) :=
           (SystemState.getPageTable?_eq_some_iff _ _ _).2 (hTab l h1 h3)
         rw [ite_eq_left hi, hE]
         unfold linkDescriptor
+        dsimp only
+        rw [SeLe4n.ObjId.word64_toUInt32]
         rw [ite_eq_right (hId l (by unfold rootServerPages; omega)), hG]
         dsimp only
         rw [rootServerTable_base]

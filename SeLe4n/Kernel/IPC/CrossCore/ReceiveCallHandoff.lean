@@ -25,7 +25,7 @@ open SeLe4n.Model SeLe4n.Kernel.Concurrency
 section AnswerSlots
 
 variable (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-  (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64) (κ : Nat → Nat)
+  (μ : Option IpcMessage → Option IpcMessage) (π : UInt32 → UInt32) (κ : Nat → Nat)
 
 theorem placedCoreOf?_answerSlots (st : SystemState) (t : SeLe4n.ThreadId) :
     placedCoreOf? (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) t = placedCoreOf? st t := by
@@ -183,7 +183,7 @@ theorem receiveLegDeschedule_agree (b : Bool) (holder : SeLe4n.ThreadId) (T : Sy
 /-- **The middle of a take commutes with a write of a thread's message slots**
 other than the caller's. -/
 theorem receiveCallMidW_msg (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-    (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64) (rr dn : Bool)
+    (μ : Option IpcMessage → Option IpcMessage) (π : UInt32 → UInt32) (rr dn : Bool)
     (holder : SeLe4n.ThreadId) (X : SystemState) (s receiver : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (donorHome doneeHome : CoreId) (donating : Bool)
     (hC : r ≠ s) :

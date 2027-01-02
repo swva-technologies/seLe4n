@@ -455,23 +455,23 @@ noncomputable def bootFreeIdsInto (st : SystemState) (base : Nat) :
        else acc.push (SeLe4n.ObjId.ofNat (base + i)))
 
 theorem bootFreeIdsInto_eq (st : SystemState) (base : Nat) :
-    ∀ (i : Nat) (acc : Array SeLe4n.ObjId), i ≤ 2 ^ 64 - base →
+    ∀ (i : Nat) (acc : Array SeLe4n.ObjId), i ≤ 2 ^ 32 - base →
       bootFreeIdsInto st base i acc =
         acc ++ (ObjIdPool.rangeFreeIds base i (bootIdTaken st)).toArray
   | 0, acc, _ => by simp [bootFreeIdsInto, ObjIdPool.rangeFreeIds]
   | i + 1, acc, hi => by
     rw [bootFreeIdsInto, bootFreeIdsInto_eq st base i _ (by omega)]
-    have h1 : min (i + 1) (2 ^ 64 - base) = i + 1 := Nat.min_eq_left hi
-    have h2 : min i (2 ^ 64 - base) = i := Nat.min_eq_left (by omega)
+    have h1 : min (i + 1) (2 ^ 32 - base) = i + 1 := Nat.min_eq_left hi
+    have h2 : min i (2 ^ 32 - base) = i := Nat.min_eq_left (by omega)
     by_cases h : bootIdTaken st (SeLe4n.ObjId.ofNat (base + i)) <;>
       simp [h, ObjIdPool.rangeFreeIds, h1, h2, List.range_succ]
 
 /-- A range's free ids are those of the range cut at the id width. -/
 theorem rangeFreeIds_capped (base size : Nat) (present : SeLe4n.ObjId → Bool) :
-    ObjIdPool.rangeFreeIds base (min size (2 ^ 64 - base)) present =
+    ObjIdPool.rangeFreeIds base (min size (2 ^ 32 - base)) present =
       ObjIdPool.rangeFreeIds base size present := by
   unfold ObjIdPool.rangeFreeIds
-  rw [show min (min size (2 ^ 64 - base)) (2 ^ 64 - base) = min size (2 ^ 64 - base) by omega]
+  rw [show min (min size (2 ^ 32 - base)) (2 ^ 32 - base) = min size (2 ^ 32 - base) by omega]
 
 /-- The bytes of `[base + i, base + i + n)` pushed onto `acc`, in order: `1`
 for an id the boot leaves free, `0` for one it takes (`bootIdTaken`) —
@@ -521,7 +521,7 @@ theorem tabledRange_of_le {r : Nat × Nat} (h : r.1 + r.2 ≤ maxObjects) : tabl
 noncomputable def bootRangePool (st : SystemState) (r : Nat × Nat) (hF : r.1 + r.2 < 2 ^ 32)
     (hw : 8 * r.2 < USize.size) : ObjIdPool :=
   ObjIdPool.ofRangeWith r.1 r.2 hF hw (bootIdTaken st)
-    (bootFreeIdsInto st r.1 (min r.2 (2 ^ 64 - r.1)) (Array.mkEmpty r.2))
+    (bootFreeIdsInto st r.1 (min r.2 (2 ^ 32 - r.1)) (Array.mkEmpty r.2))
     (bootMemberInto st r.1 r.2 0 (ByteArray.emptyWithCapacity r.2))
     (by rw [bootFreeIdsInto_eq _ _ _ _ (Nat.min_le_right _ _), Array.mkEmpty_eq,
           rangeFreeIds_capped]; simp)
@@ -545,13 +545,13 @@ def bootFreeStackInto (st : SystemState) (base : Nat) {n : Nat} :
   | 0, k, v => (v, k)
   | i + 1, k, v =>
     if bootIdTaken st (SeLe4n.ObjId.ofNat (base + i)) then bootFreeStackInto st base i k v
-    else bootFreeStackInto st base i (k + 1) (v.setD k (SeLe4n.ObjId.ofNat (base + i)).word)
+    else bootFreeStackInto st base i (k + 1) (v.setD k (SeLe4n.ObjId.ofNat (base + i)).word64)
 
 /-- Pushing an id onto the ids a stack is built from writes its word at the
 next entry. -/
 theorem stackOf_push {n : Nat} (h : 8 * n < USize.size) (acc : Array SeLe4n.ObjId)
     (x : SeLe4n.ObjId) :
-    (SeLe4n.Model.stackOf n h acc).setD acc.size x.word = SeLe4n.Model.stackOf n h (acc.push x) := by
+    (SeLe4n.Model.stackOf n h acc).setD acc.size x.word64 = SeLe4n.Model.stackOf n h (acc.push x) := by
   apply WordVec.ext
   intro j
   rw [WordVec.get_setD]
@@ -594,10 +594,10 @@ specification builds an array of boxed ids and copies it into the stack through
 a list of indices (`SeLe4n.Model.stackOf`): about two allocations per id. -/
 def bootRangePoolImpl (st : SystemState) (r : Nat × Nat) (hF : r.1 + r.2 < 2 ^ 32)
     (hw : 8 * r.2 < USize.size) : ObjIdPool :=
-  let p := bootFreeStackInto st r.1 (min r.2 (2 ^ 64 - r.1)) 0 (WordVec.zero r.2 hw)
+  let p := bootFreeStackInto st r.1 (min r.2 (2 ^ 32 - r.1)) 0 (WordVec.zero r.2 hw)
   have hp : p = (SeLe4n.Model.stackOf r.2 hw
-      (bootFreeIdsInto st r.1 (min r.2 (2 ^ 64 - r.1)) (Array.mkEmpty r.2)),
-      (bootFreeIdsInto st r.1 (min r.2 (2 ^ 64 - r.1)) (Array.mkEmpty r.2)).size) := by
+      (bootFreeIdsInto st r.1 (min r.2 (2 ^ 32 - r.1)) (Array.mkEmpty r.2)),
+      (bootFreeIdsInto st r.1 (min r.2 (2 ^ 32 - r.1)) (Array.mkEmpty r.2)).size) := by
     rw [← bootFreeStackInto_eq st r.1 hw, Array.mkEmpty_eq, stackOf_empty]; rfl
   { base := r.1
     size := r.2
@@ -612,7 +612,7 @@ def bootRangePoolImpl (st : SystemState) (r : Nat × Nat) (hF : r.1 + r.2 < 2 ^ 
 
 @[csimp] theorem bootRangePool_eq_impl : @bootRangePool = @bootRangePoolImpl := by
   funext st r hF hw
-  have hp := bootFreeStackInto_eq st r.1 hw (min r.2 (2 ^ 64 - r.1)) (Array.mkEmpty r.2)
+  have hp := bootFreeStackInto_eq st r.1 hw (min r.2 (2 ^ 32 - r.1)) (Array.mkEmpty r.2)
   rw [Array.mkEmpty_eq, stackOf_empty, Array.size_empty] at hp
   unfold bootRangePool ObjIdPool.ofRangeWith bootRangePoolImpl
   simp only [Array.mkEmpty_eq, hp]

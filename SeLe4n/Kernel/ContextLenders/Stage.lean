@@ -218,7 +218,7 @@ theorem deferResidentElsewhere (st : SystemState) (c : CoreId) (hInv : st.object
     · exact refl _
   · exact refl _
 
-theorem pokeReleasedResident (st : SystemState) (c : CoreId) (o n : UInt64) :
+theorem pokeReleasedResident (st : SystemState) (c : CoreId) (o n : UInt32) :
     chainObjectsKept st (CoreDispatch.pokeReleasedResident st c o n) := by
   rcases CoreDispatch.pokeReleasedResident_cases st c o n with h | ⟨q, -, h⟩
   · rw [h]; exact refl _

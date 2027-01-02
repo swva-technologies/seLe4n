@@ -685,7 +685,7 @@ resolved as `resolveRecvReplyId` resolves it, is busy with another thread
 is about to cancel (the reply capability it presents is its authority over the
 reply's holder).  Every answer is read from the state the receive is handed. -/
 noncomputable def recvBusyReplyHolderCode (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
-    (gate : SyscallGate) (decoded : SyscallDecodeResult) (st : SystemState) : UInt64 :=
+    (gate : SyscallGate) (decoded : SyscallDecodeResult) (st : SystemState) : UInt32 :=
   match receiveReplyAddr? decoded with
   | none => 0
   | some replyAddr =>
@@ -722,7 +722,7 @@ noncomputable def recvReplyLookup? (gate : SyscallGate) (decoded : SyscallDecode
 
 /-- The holder a receive cancels is the one its named reply is busy with. -/
 theorem recvBusyReplyHolderCode_holder {ctx : LabelingContext} {tid : SeLe4n.ThreadId}
-    {gate : SyscallGate} {decoded : SyscallDecodeResult} {st : SystemState} {k : UInt64}
+    {gate : SyscallGate} {decoded : SyscallDecodeResult} {st : SystemState} {k : UInt32}
     (h : recvBusyReplyHolderCode ctx tid gate decoded st = k) (hk : k ≠ 0) :
     busyReplyHolder? st tid (recvReplyLookup? gate decoded st) = some ⟨k⟩ := by
   unfold recvBusyReplyHolderCode at h
@@ -3947,8 +3947,8 @@ the CNode's size is handed on as its radix, never as the number `2 ^ radix`. -/
     (onOk : SeLe4n.ObjId → Nat → α) : α :=
   let ofNode : Bool → UInt64 → α := fun isObject word =>
     if isObject then
-      match st.getCNode? ⟨word⟩ with
-      | some cn => onOk ⟨word⟩ cn.radixWidth
+      match st.getCNode? ⟨word.toUInt32⟩ with
+      | some cn => onOk ⟨word.toUInt32⟩ cn.radixWidth
       | none => onErr (.failedLookup false (.missingCapability depth.toUInt8))
     else onErr (.failedLookup false (.missingCapability depth.toUInt8))
   match rootCap? with
@@ -3981,7 +3981,7 @@ theorem retypeDestinationCNodeK_eq {α : Type} (rootCap? : Option Capability)
     · simp only
       by_cases hT : cap.targetTag = 0
       · simp only [hT, target_of_targetTag_zero hT, decide_true, ↓reduceIte]
-        cases st.getCNode? ⟨cap.targetWord⟩ with
+        cases st.getCNode? ⟨cap.targetWord.toUInt32⟩ with
         | none => rfl
         | some cn => exact hf _ _ cn.radixWidth_le
       · simp only [hT, decide_false, Bool.false_eq_true, ↓reduceIte]
@@ -4002,7 +4002,7 @@ theorem retypeDestinationCNodeK_eq {α : Type} (rootCap? : Option Capability)
         · simp only
           by_cases hT : cap.targetTag = 0
           · simp only [hT, target_of_targetTag_zero hT, decide_true, ↓reduceIte]
-            cases st.getCNode? ⟨cap.targetWord⟩ with
+            cases st.getCNode? ⟨cap.targetWord.toUInt32⟩ with
             | none => rfl
             | some cn => exact hf _ _ cn.radixWidth_le
           · simp only [hT, decide_false, Bool.false_eq_true, ↓reduceIte]
@@ -7697,6 +7697,15 @@ theorem objectLabelGate_ok {ctx : LabelingContext} {sid : OperationId} {tid : Se
   · exact objectReadLabelGate_ok h
   · exact objectReadWriteLabelGate_ok h
 
+/-- **A yieldTo that runs joins labels that flow both ways**: the context's to
+its caller's, and the caller's to the context's. -/
+theorem objectLabelGate_yieldTo_admits {ctx : LabelingContext} {tid : SeLe4n.ThreadId}
+    {objId : SeLe4n.ObjId} {k : Kernel Unit} {st : SystemState} {r : Unit × SystemState}
+    (h : objectLabelGate ctx .schedContextYieldTo tid objId k st = .ok r) :
+    securityFlowsTo (ctx.objectLabelOf objId) (ctx.threadLabelOf tid) = true ∧
+      securityFlowsTo (ctx.threadLabelOf tid) (ctx.objectLabelOf objId) = true :=
+  objectReadWriteLabelGate_admits h
+
 /-- **The read gate behind an arm's decode**, for a call that reads message
 words: checked after the arguments decode and before anything is read into the
 answer, so a message short of its arguments is still refused `truncatedMessage`
@@ -8223,7 +8232,7 @@ theorem receiveCompletesSignal_false_of_flowDenied (ctx : LabelingContext)
   | some t => rw [h] at hDeny; simp [hDeny]
 
 /-- The TCB view the completion test reads: a thread's bound-notification code. -/
-noncomputable def tcbBoundNotificationCodeOf? : Option KernelObject → Option UInt64
+noncomputable def tcbBoundNotificationCodeOf? : Option KernelObject → Option UInt32
   | some (.tcb t) => some t.boundNotificationCode
   | _ => none
 
@@ -9889,7 +9898,7 @@ theorem replyRecvAfterReplyRefusalTaint_induct (P : SystemState → Prop)
 
 /-- The sender a receive on `epId` takes, as its code (`SeLe4n.ThreadId.optCode`
 of the send side's first waiter), `0` where the endpoint is missing. -/
-@[inline] def receiveLegSourceCode (sA : SystemState) (epId : SeLe4n.ObjId) : UInt64 :=
+@[inline] def receiveLegSourceCode (sA : SystemState) (epId : SeLe4n.ObjId) : UInt32 :=
   match sA.getEndpoint? epId with
   | some ep => (ep.headCodeOf false)
   | none => 0
@@ -9902,14 +9911,14 @@ the server's words `wT` join the caller's where the caller no longer waits. -/
 
 /-- Whether the sender a link code names (`SeLe4n.ThreadId.linkCode`) waits to be
 received, `false` for no sender.  Read before the receive runs, as a scalar. -/
-@[inline] def senderAwaitsReceiveOfCode (sA : SystemState) (sourceCode : UInt64) : Bool :=
+@[inline] def senderAwaitsReceiveOfCode (sA : SystemState) (sourceCode : UInt32) : Bool :=
   if sourceCode = 0 then false else replyRecvSenderAwaitsReceive sA ⟨sourceCode⟩
 
 /-- The receive leg's refusal step, without the plan
 (`replyRecvReceiveLegRefusalTaint`): the sender's words `wS` join the
 receiver's where the sender the code names waited before the receive
 (`awaited`) and no longer waits. -/
-@[inline] def receiveLegRefusalTaintStep (sourceCode : UInt64) (awaited : Bool)
+@[inline] def receiveLegRefusalTaintStep (sourceCode : UInt32) (awaited : Bool)
     (tid : SeLe4n.ThreadId) (wS : TaintWords) (s : SystemState) : SystemState :=
   if sourceCode = 0 then s
   else if awaited && !replyRecvSenderAwaitsReceive s ⟨sourceCode⟩ then joinTaintAt s tid.toObjId wS
@@ -13328,7 +13337,7 @@ theorem unconfiguredDeployment_has_no_audit_reader
       unconfiguredDeployment_audit_never_succeeds ctx decoded tid executingCore gate anyCap st st'
         hSyscall hNoMonitor,
     dispatchWithCapChecked_audit_rejects_non_audit_capability ctx decoded tid executingCore gate _ oid st
-      hSyscall rfl,
+      hSyscall (Capability.of_target _ _),
     fun parent rights kind badge child _ hMint hChild =>
       mintDerivedCap_no_audit_forgery parent rights kind badge child hMint hChild,
     ?_, Capability.auditTrailRead_cannot_drain.2⟩

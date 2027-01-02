@@ -258,18 +258,18 @@ namespace ReplyStackLink
 bit: `frameCode` is the id of the frame above (`0` unless a `.frame` link) and
 `headCode` the id of the context this frame heads (`0` unless a `.head` link),
 so no link is both words `0`. -/
-@[inline] def frameCode : Option ReplyStackLink → UInt64
+@[inline] def frameCode : Option ReplyStackLink → UInt32
   | some (.frame r) => r.word
   | _ => 0
 
 /-- The head word of a stack link (`frameCode`'s twin). -/
-@[inline] def headCode : Option ReplyStackLink → UInt64
+@[inline] def headCode : Option ReplyStackLink → UInt32
   | some (.head sc) => sc.word
   | _ => 0
 
 /-- The link two words stand for: a `.head` link when the head word is not `0`,
 else a `.frame` link when the frame word is not `0`, else none. -/
-@[inline] def ofCodes (f h : UInt64) : Option ReplyStackLink :=
+@[inline] def ofCodes (f h : UInt32) : Option ReplyStackLink :=
   if h = 0 then (if f = 0 then none else some (.frame ⟨f⟩)) else some (.head ⟨h⟩)
 
 @[simp] theorem ofCodes_zero : ofCodes 0 0 = none := rfl
@@ -284,13 +284,13 @@ else a `.frame` link when the frame word is not `0`, else none. -/
     ofCodes r.word 0 = some (.frame r) := by
   simp [ofCodes, h]
 
-@[simp] theorem ofCodes_head (f : UInt64) (sc : SeLe4n.SchedContextId) (h : sc.word ≠ 0) :
+@[simp] theorem ofCodes_head (f : UInt32) (sc : SeLe4n.SchedContextId) (h : sc.word ≠ 0) :
     ofCodes f sc.word = some (.head sc) := by
   simp [ofCodes, h]
 
 /-- A link reads as heading `sc` exactly when its head word is `sc`'s and not
 `0`: the word test a compiled reader makes instead of building the link. -/
-theorem ofCodes_eq_head_iff (f h : UInt64) (sc : SeLe4n.SchedContextId) :
+theorem ofCodes_eq_head_iff (f h : UInt32) (sc : SeLe4n.SchedContextId) :
     ofCodes f h = some (.head sc) ↔ h = sc.word ∧ h ≠ 0 := by
   unfold ofCodes
   by_cases hh : h = 0
@@ -304,7 +304,7 @@ theorem ofCodes_eq_head_iff (f h : UInt64) (sc : SeLe4n.SchedContextId) :
 
 /-- A link reads as the frame `r` exactly when its head word is `0` and its
 frame word is `r`'s and not `0` (`ofCodes_eq_head_iff`'s twin). -/
-theorem ofCodes_eq_frame_iff (f h : UInt64) (r : SeLe4n.ReplyId) :
+theorem ofCodes_eq_frame_iff (f h : UInt32) (r : SeLe4n.ReplyId) :
     ofCodes f h = some (.frame r) ↔ h = 0 ∧ f = r.word ∧ f ≠ 0 := by
   unfold ofCodes
   by_cases hh : h = 0
@@ -318,14 +318,14 @@ theorem ofCodes_eq_frame_iff (f h : UInt64) (r : SeLe4n.ReplyId) :
       · intro e; cases r; cases e; rfl
   · simp [hh]
 
-@[simp] theorem ofCodes_eq_none_iff (f h : UInt64) : ofCodes f h = none ↔ f = 0 ∧ h = 0 := by
+@[simp] theorem ofCodes_eq_none_iff (f h : UInt32) : ofCodes f h = none ↔ f = 0 ∧ h = 0 := by
   unfold ofCodes
   by_cases hh : h = 0 <;> by_cases hf : f = 0 <;> simp [hh, hf]
 
 /-- A context a link reads as heading is never the reserved id: the view reads a
 head only off a nonzero word, so a head read off a stored link can be written
 back as the same word (`ofCodes_head`). -/
-theorem word_ne_zero_of_ofCodes_head {f h : UInt64} {sc : SeLe4n.SchedContextId}
+theorem word_ne_zero_of_ofCodes_head {f h : UInt32} {sc : SeLe4n.SchedContextId}
     (e : ofCodes f h = some (.head sc)) : sc.word ≠ 0 := by
   unfold ofCodes at e
   by_cases hh : h = 0
@@ -408,7 +408,7 @@ structure SchedContext where
       (`SeLe4n.ThreadId.optCode`; `0` is none), read through
       `SchedContext.boundThread`.  A bound thread written as `some t` was a heap
       cell on every bind and donation. -/
-  boundThreadCode : UInt64 := 0
+  boundThreadCode : UInt32 := 0
   /-- WS-OD OD2.1: the head of this SchedContext's MCS reply stack — seL4-MCS's
       `sc->scReply`.  A `Call` that donates this context pushes the donor's
       Reply object here (`Reply.next = some (.head scId)`, `Reply.prev` = the
@@ -427,7 +427,7 @@ structure SchedContext where
       word, seL4's pointer: the head reply's id, `0` for none; read through
       `SchedContext.scReply`, so a donation push or pop writes a word and
       builds nothing. -/
-  scReplyCode : UInt64 := 0
+  scReplyCode : UInt32 := 0
   isActive : Bool := false
   /-- WS-ZA ZA6.3: the context's place in a core's release queue, which links
       through the scheduling contexts as seL4-MCS's links through the TCBs
@@ -441,10 +441,10 @@ structure SchedContext where
       drain moves the head without writing it.  The queue's head is the core's
       (`SchedulerState.releaseHeadCode`); the links agree with the abstract
       queue (`SystemState.releaseQueueRefined`). -/
-  releaseNextCode : UInt64 := 0
+  releaseNextCode : UInt32 := 0
   releaseCoreCode : UInt64 := noReleaseCoreWord
   releaseAt : UInt64 := 0
-  releasePrevCode : UInt64 := 0
+  releasePrevCode : UInt32 := 0
   /-- WS-ZA ZA6.5: the time this context has been charged for since it was
       last read, seL4-MCS's `sc->scConsumed`.  Every charge adds the time run
       (`SchedContext.chargeBudget`, as seL4's `chargeBudget` adds its
@@ -459,7 +459,7 @@ structure SchedContext where
       (`TCB.yieldToCode`, `tcb->tcbYieldTo`); the two ends agree kernel-wide
       (`SystemState.yieldLinksAgree`).  A plain number in the context's own
       slot, as `boundThreadCode` holds a binding.  Outside the refill view. -/
-  yieldFromCode : UInt64 := 0
+  yieldFromCode : UInt32 := 0
   /-- **The notification this context is bound to** (seL4-MCS's
       `scNotification`), as the notification's id itself, `0` for none (as
       seL4's `NULL`; the reserved id names no object and a bind refuses it),
@@ -467,7 +467,7 @@ structure SchedContext where
       context back (`Notification.schedContextCode`, seL4-MCS's
       `ntfnSchedContext`).  A plain number in the context's own slot, as
       `yieldFromCode` holds the yield link.  Outside the refill view. -/
-  notificationCode : UInt64 := 0
+  notificationCode : UInt32 := 0
 
 /-- WS-ZA ZA5.2: the thread this context is bound to, read from its code.
 Reducible, so a record update that leaves the code alone reads the old value by
@@ -585,11 +585,11 @@ list. -/
 @[simp] theorem SchedContext.replenishments_mk_self (sc : SchedContext)
     (scId : SeLe4n.SchedContextId) (budget : Budget) (period : Period)
     (badge : UInt64) (sporadic : Bool) (refillMax : UInt64)
-    (budgetRemaining : Budget) (periodStart : UInt64) (boundThreadCode : UInt64)
-    (scReplyCode : UInt64)
-    (isActive : Bool) (releaseNextCode : UInt64)
-    (releaseCoreCode : UInt64) (releaseAt : UInt64) (releasePrevCode : UInt64) (consumed : UInt64) (yieldFromCode : UInt64)
-    (notificationCode : UInt64) :
+    (budgetRemaining : Budget) (periodStart : UInt64) (boundThreadCode : UInt32)
+    (scReplyCode : UInt32)
+    (isActive : Bool) (releaseNextCode : UInt32)
+    (releaseCoreCode : UInt64) (releaseAt : UInt64) (releasePrevCode : UInt32) (consumed : UInt64) (yieldFromCode : UInt32)
+    (notificationCode : UInt32) :
     (SchedContext.mk scId budget period badge sporadic refillMax budgetRemaining periodStart sc.refillHeadPresent sc.refillHeadAmount sc.refillHeadEligibleAt sc.refillTailCount sc.refillSlot1Amount sc.refillSlot1EligibleAt sc.refillSlot2Amount sc.refillSlot2EligibleAt sc.refillSlot3Amount sc.refillSlot3EligibleAt sc.refillSlot4Amount sc.refillSlot4EligibleAt sc.refillSlot5Amount sc.refillSlot5EligibleAt sc.refillSlot6Amount sc.refillSlot6EligibleAt sc.refillSlot7Amount sc.refillSlot7EligibleAt boundThreadCode scReplyCode isActive releaseNextCode releaseCoreCode releaseAt releasePrevCode consumed yieldFromCode notificationCode).replenishments = sc.replenishments := rfl
 
 /-- WS-ZA ZA6.3: a context with a first entry reads it first. -/
@@ -1169,23 +1169,23 @@ are links as seL4 stores a pointer: the context word is the context's id itself,
 and read with no arithmetic. -/
 
 /-- The context word of the binding's code. -/
-@[inline] def scCode : SchedContextBinding → UInt64
+@[inline] def scCode : SchedContextBinding → UInt32
   | .unbound => 0
   | .bound s => s.word
   | .donated s _ => s.word
 
 /-- The owner word of the binding's code. -/
-@[inline] def ownerCode : SchedContextBinding → UInt64
+@[inline] def ownerCode : SchedContextBinding → UInt32
   | .donated _ o => o.word
   | _ => 0
 
 /-- The binding a pair of codes stands for. -/
-@[inline] def ofCodes (sc owner : UInt64) : SchedContextBinding :=
+@[inline] def ofCodes (sc owner : UInt32) : SchedContextBinding :=
   if sc = 0 then .unbound else if owner = 0 then .bound ⟨sc⟩ else .donated ⟨sc⟩ ⟨owner⟩
 
 /-- A binding read from codes is unbound exactly when its context word is `0`:
 the question a compiled reader asks of the word, with no binding built. -/
-theorem ofCodes_eq_unbound_iff (sc owner : UInt64) : ofCodes sc owner = .unbound ↔ sc = 0 := by
+theorem ofCodes_eq_unbound_iff (sc owner : UInt32) : ofCodes sc owner = .unbound ↔ sc = 0 := by
   unfold ofCodes
   by_cases h : sc = 0
   · simp [h]
@@ -1213,7 +1213,7 @@ theorem ofCodes_codes (b : SchedContextBinding) (h : b.codesNamed) :
 
 /-- A donation read from codes: the context word names its context and the owner
 word links its owner. -/
-theorem ofCodes_eq_donated {sc owner : UInt64} {s : SchedContextId} {o : SeLe4n.ThreadId}
+theorem ofCodes_eq_donated {sc owner : UInt32} {s : SchedContextId} {o : SeLe4n.ThreadId}
     (h : ofCodes sc owner = .donated s o) :
     SchedContextId.linkIs sc s = true ∧ SeLe4n.ThreadId.linkIs owner o = true := by
   unfold ofCodes at h
@@ -1225,14 +1225,14 @@ theorem ofCodes_eq_donated {sc owner : UInt64} {s : SchedContextId} {o : SeLe4n.
     · next hO => cases h; exact ⟨by simp [SchedContextId.linkIs, hS], by simp [SeLe4n.ThreadId.linkIs, hO]⟩
 
 /-- A binding read from codes runs on the context its nonzero word names. -/
-theorem scId?_ofCodes_of_ne_zero {sc : UInt64} (owner : UInt64) (h : sc ≠ 0) :
+theorem scId?_ofCodes_of_ne_zero {sc : UInt32} (owner : UInt32) (h : sc ≠ 0) :
     (ofCodes sc owner).scId? = some ⟨sc⟩ := by
   unfold ofCodes; rw [ite_eq_right h]; split <;> rfl
 
 /-- A binding read from codes names context `s` exactly when its context word
 links `s`: context word `0` reads as unbound, so no binding read from codes
 names context `0`. -/
-theorem scId?_ofCodes_eq_some_iff (sc owner : UInt64) (s : SchedContextId) :
+theorem scId?_ofCodes_eq_some_iff (sc owner : UInt32) (s : SchedContextId) :
     (ofCodes sc owner).scId? = some s ↔ SchedContextId.linkIs sc s = true := by
   rw [SchedContextId.linkIs_iff]
   by_cases h : sc = 0
@@ -1243,12 +1243,12 @@ theorem scId?_ofCodes_eq_some_iff (sc owner : UInt64) (s : SchedContextId) :
     · rintro ⟨e, -⟩; cases s; simp only at e; subst e; rfl
 
 /-- No binding read from codes names context `0`. -/
-theorem scId?_ofCodes_val_ne_zero {sc owner : UInt64} {s : SchedContextId}
+theorem scId?_ofCodes_val_ne_zero {sc owner : UInt32} {s : SchedContextId}
     (h : (ofCodes sc owner).scId? = some s) : s.val ≠ 0 := by
   have := (SchedContextId.linkIs_iff sc s).mp ((scId?_ofCodes_eq_some_iff sc owner s).mp h)
   simpa [← this.1] using this.2
 
-theorem scId?_ofCodes_word_ne_zero {sc owner : UInt64} {s : SchedContextId}
+theorem scId?_ofCodes_word_ne_zero {sc owner : UInt32} {s : SchedContextId}
     (h : (ofCodes sc owner).scId? = some s) : s.word ≠ 0 := fun e =>
   scId?_ofCodes_val_ne_zero h ((SchedContextId.val_eq_zero_iff s).2 e)
 
@@ -1257,9 +1257,9 @@ theorem scId?_ofCodes_word_ne_zero {sc owner : UInt64} {s : SchedContextId}
 @[simp] theorem scCode_unbound : unbound.scCode = 0 := rfl
 @[simp] theorem scCode_bound (s : SchedContextId) : (bound s).scCode = s.word := rfl
 
-@[simp] theorem ofCodes_zero (owner : UInt64) : ofCodes 0 owner = .unbound := rfl
+@[simp] theorem ofCodes_zero (owner : UInt32) : ofCodes 0 owner = .unbound := rfl
 
-@[simp] theorem scCode_ofCodes (sc owner : UInt64) : (ofCodes sc owner).scCode = sc := by
+@[simp] theorem scCode_ofCodes (sc owner : UInt32) : (ofCodes sc owner).scCode = sc := by
   unfold ofCodes; split
   · next h => exact h.symm
   · split <;> rfl

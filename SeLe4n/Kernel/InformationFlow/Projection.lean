@@ -103,6 +103,19 @@ structure ObservableState where
       own label's roots, so what it binds is that label's state
       (`projectAsidPools`). -/
   asidPools : Nat → Option SeLe4n.ObjId
+  /-- **Each core's resident thread, where the observer can see its TCB**
+      (`projectResident`): the thread whose EL0 context the core's hardware
+      still holds.  The core's next trap saves that context into the thread's
+      TCB, so whether a visible thread is resident somewhere is that thread's
+      state: two states that differ only there differ at the next trap. -/
+  resident : SeLe4n.Kernel.Concurrency.CoreId → Option SeLe4n.ThreadId
+  /-- **The declassification trail and the refusal ledger, where the observer
+      may read them** (`projectAuditTrail`): the audit reads hand both to the
+      configured monitor alone, and a monitor's clearance dominates every
+      label, so an observer sees them exactly where every label flows to its
+      clearance (`auditTrailObservable`).  Below that an observer sees neither:
+      a row's position counts the rows of labels it cannot see. -/
+  auditTrail : Option (AuditRing × RefusalLedger)
 
 /-- Object observability gate under a labeling context. -/
 noncomputable def objectObservable (ctx : LabelingContext) (observer : IfObserver) (oid : SeLe4n.ObjId) : Bool :=
@@ -154,7 +167,7 @@ observer that can see that context, and erased (`0`) for one that cannot.  The
 empty word (`0`) answers `false`: erasing it changes nothing, and "the word is
 hidden" then holds of every unbound thread, which the old-word side of each
 binding store needs. -/
-noncomputable def scWordShown (ctx : LabelingContext) (observer : IfObserver) (k : UInt64) : Bool :=
+noncomputable def scWordShown (ctx : LabelingContext) (observer : IfObserver) (k : UInt32) : Bool :=
   match SeLe4n.SchedContextId.ofLinkCode k with
   | some s => objectObservable ctx observer s.toObjId
   | none => false
@@ -162,7 +175,7 @@ noncomputable def scWordShown (ctx : LabelingContext) (observer : IfObserver) (k
 /-- WS-SX SX9.1 (D34): a word naming a thread is shown to an observer that can
 see that thread, and erased (`0`) for one that cannot; the empty word answers
 `false`, as for `scWordShown`. -/
-noncomputable def threadWordShown (ctx : LabelingContext) (observer : IfObserver) (k : UInt64) : Bool :=
+noncomputable def threadWordShown (ctx : LabelingContext) (observer : IfObserver) (k : UInt32) : Bool :=
   match SeLe4n.ThreadId.ofLinkCode k with
   | some t => threadObservable ctx observer t
   | none => false
@@ -218,38 +231,11 @@ noncomputable def projectKernelObject (ctx : LabelingContext) (observer : IfObse
       .cnode (cn.filterSlots (fun _ cap =>
         capTargetObservable ctx observer cap.target)).withoutLinks
   | .tcb tcb =>
-      -- WS-H12c: Strip registerContext from projected TCBs. Register context
-      -- is saved/restored by schedule's inline context switch and is an
-      -- implementation detail of the scheduler, not a security-relevant
-      -- kernel object property. Projecting it away ensures that
-      -- saveOutgoingContext/restoreIncomingContext do not affect the
-      -- information-flow projection.
-      -- X5-I (L-6): Confirmed v0.22.17 audit — register stripping is sound at
-      -- the logical level. The projection model intentionally abstracts away
-      -- architectural register state for NI purposes.
-      -- AK6-G (NI-M01): Strip `pendingMessage`.
-      -- Historically the field survived projection (see commentary
-      -- below) because the NI invariants `runnableThreadIpcReady`,
-      -- `currentNotEndpointQueueHead`, and domain scheduling together made
-      -- cross-domain exposure "unreachable under the live invariants" —
-      -- but the projection itself is defined as a pure function of the
-      -- state and must not depend on a deployment-time invariant witness.
-      -- A malformed state or any path that bypasses the invariants would
-      -- expose cross-domain IPC to non-current observers. AK6-G closes
-      -- the covert channel by stripping the field structurally at
-      -- projection time.
-      --
-      -- M-07/AH5-A (historical rationale — now preserved as defense-in-
-      -- depth): `pendingMessage` leakage is unreachable under the NI
-      -- invariant conjunction:
-      --
-      -- 1. `runnableThreadIpcReady`: observable threads are in `.ready` IPC state,
-      --    meaning they have no pending message from a cross-domain sender.
-      -- 2. `currentNotEndpointQueueHead`: the current thread is not in any endpoint
-      --    queue, preventing it from receiving cross-domain messages while observable.
-      -- 3. Domain scheduling: only threads in the current domain are observable,
-      --    and IPC messages across domains require a domain switch.
-      --
+      -- Until v0.38.30 the projection erased the registers and the pending
+      -- message (WS-H12c, X5-I, AK6-G) and the FP context (WS-BP BP7.9), so no
+      -- theorem could see where a message's payload or a returned word went;
+      -- the three are now shown (below), and the save and frame-write lemmas
+      -- take their target hidden or already holding the bank.
       -- AI4-A: Also strip schedContextBinding — internal scheduling plumbing
       -- (donation chain state), not security-relevant observable state. Donation
       -- chain changes (returnDonatedSchedContext) modify only this field and must
@@ -278,7 +264,12 @@ noncomputable def projectKernelObject (ctx : LabelingContext) (observer : IfObse
       -- notification lend's visible writes, so an observer cleared for the
       -- context the binding names sees them; the owner word also needs the
       -- owner visible.  The affinity is the thread's own, seen with it.
-      .tcb { tcb with registerContext := default,
+      -- The thread's registers, its FP/SIMD context and its pending message
+      -- stay visible: they are what a visible thread computes and receives.
+      -- At every kernel boundary the TCB holds them as the thread will run
+      -- with them (the exit restores from it); what the thread computes
+      -- between boundaries enters at the next trap as its own input.
+      .tcb { tcb with
                        scBindingScCode :=
                          if scWordShown ctx observer tcb.scBindingScCode then tcb.scBindingScCode
                          else 0,
@@ -287,15 +278,8 @@ noncomputable def projectKernelObject (ctx : LabelingContext) (observer : IfObse
                              threadWordShown ctx observer tcb.scBindingOwnerCode then
                            tcb.scBindingOwnerCode
                          else 0,
-                       pendingMessage := none,
                        replyObjectCode := 0,
                        pendingReceiveReplyCode := 0,
-                       -- WS-BP BP7.9: the saved FP/SIMD context is the thread's
-                       -- own register state, erased exactly as `registerContext`
-                       -- is; the lazy switch (`Architecture.fpAccessOnCore` /
-                       -- `fpReleaseOnCore`) writes it, and an observer that saw
-                       -- it would see every value the thread computed in FP.
-                       fpContext := default,
                        -- WS-ZA ZA4.5: the run-queue links (seL4's
                        -- `tcbSchedNext`/`tcbSchedPrev`) name the threads
                        -- queued beside this one on its core, whatever their
@@ -308,7 +292,10 @@ noncomputable def projectKernelObject (ctx : LabelingContext) (observer : IfObse
                        -- fault flag are the parked half of its message (seL4's
                        -- `blockingIPCBadge`/`blockingIPCCanGrant`/
                        -- `blockingIPCCanGrantReply`/`blockingIPCIsCall`);
-                       -- erased as `pendingMessage`, the field they replace, is.
+                       -- still erased: the run-queue frames
+                       -- (`objectsAgreeOffRunLinks`) clear them with the run
+                       -- links, so showing them waits on the visible-receive
+                       -- theorem, which needs them shown (registered debt).
                        ipcBadge := 0, ipcBadged := false, ipcCanGrant := false,
                        ipcCanGrantReply := false, ipcFaultSend := false,
                        -- The derivation links of the thread's three space slots
@@ -477,20 +464,6 @@ theorem projectKernelObject_objectType
     (projectKernelObject ctx observer obj).objectType = obj.objectType := by
   cases obj <;> rfl
 
-/-- AK6-G (NI-M01): `projectKernelObject` strips cross-domain IPC from
-    projected TCBs. The projection erases `pendingMessage` regardless of the
-    source state — whatever inter-domain message is latched on the TCB, the
-    projection shows `none`. Combined with `projectObjects` gating by
-    `objectObservable`, this closes the covert channel through which an
-    observer could distinguish two states that differ only in a
-    cross-domain sender's message content. -/
-theorem projectKernelObject_erases_cross_domain_ipc
-    (ctx : LabelingContext) (observer : IfObserver) (tcb : TCB) :
-    match projectKernelObject ctx observer (.tcb tcb) with
-    | .tcb tcb' => tcb'.pendingMessage = none
-    | _ => True := by
-  simp [projectKernelObject]
-
 /-- WS-SM SM6.D (PR #822 review, Reply objects): `projectKernelObject` strips the
     forward TCB→Reply link (`replyObject`) from projected TCBs (resets it to
     `none`).  The link names which first-class Reply object a blocked caller is
@@ -587,7 +560,7 @@ arm had erased every link field from the day it was written while only `caller`
 had a statement. -/
 theorem projectKernelObject_reply_next_invariant
     (ctx : LabelingContext) (observer : IfObserver) (r : SeLe4n.Kernel.Reply)
-    (nextFrame headOf : UInt64) :
+    (nextFrame headOf : UInt32) :
     projectKernelObject ctx observer
       (.reply { r with nextFrameCode := nextFrame, headOfCode := headOf })
       = projectKernelObject ctx observer (.reply r) := by
@@ -598,7 +571,7 @@ reply below it on the stack — the third of the three fields the `.reply` arm
 erases, and the one the donation pop rewrites. -/
 theorem projectKernelObject_reply_prev_invariant
     (ctx : LabelingContext) (observer : IfObserver) (r : SeLe4n.Kernel.Reply)
-    (p : UInt64) :
+    (p : UInt32) :
     projectKernelObject ctx observer (.reply { r with prevCode := p })
       = projectKernelObject ctx observer (.reply r) := by
   simp [projectKernelObject]
@@ -608,7 +581,7 @@ frame — the two links the donation return's head clear resets together.  State
 one lemma so a projection hop over that write is one rewrite rather than two. -/
 theorem projectKernelObject_reply_stackLinks_invariant
     (ctx : LabelingContext) (observer : IfObserver) (r : SeLe4n.Kernel.Reply)
-    (prev nextFrame headOf : UInt64) :
+    (prev nextFrame headOf : UInt32) :
     projectKernelObject ctx observer
       (.reply { r with prevCode := prev, nextFrameCode := nextFrame, headOfCode := headOf })
       = projectKernelObject ctx observer (.reply r) := by
@@ -618,7 +591,7 @@ theorem projectKernelObject_reply_stackLinks_invariant
 arm erases `stasherCode`, so the stash's record on the Reply is unobservable
 through it whatever the Reply's label. -/
 theorem projectKernelObject_reply_stasher_invariant
-    (ctx : LabelingContext) (observer : IfObserver) (r : SeLe4n.Kernel.Reply) (k : UInt64) :
+    (ctx : LabelingContext) (observer : IfObserver) (r : SeLe4n.Kernel.Reply) (k : UInt32) :
     projectKernelObject ctx observer (.reply { r with stasherCode := k })
       = projectKernelObject ctx observer (.reply r) := by
   simp [projectKernelObject]
@@ -640,7 +613,7 @@ TCB's SchedContext binding — `projectKernelObject` strips the field (AI4-A), s
 donation hand-off is invisible to any observer, not merely to a high one. -/
 theorem projectKernelObject_tcb_schedContextBinding_invariant
     (ctx : LabelingContext) (observer : IfObserver) (t : TCB)
-    (c o : UInt64) (hC : scWordShown ctx observer c = false)
+    (c o : UInt32) (hC : scWordShown ctx observer c = false)
     (hT : scWordShown ctx observer t.scBindingScCode = false) :
     projectKernelObject ctx observer (.tcb { t with scBindingScCode := c, scBindingOwnerCode := o })
       = projectKernelObject ctx observer (.tcb t) := by
@@ -824,6 +797,127 @@ noncomputable def projectMachineRegs (ctx : LabelingContext) (observer : IfObser
   | some tid => if threadObservable ctx observer tid then some st.machine.regs else none
   | none => none
 
+/-- **Each core's resident thread, where its TCB is observable**: shown by the
+same object label that decides whether the thread's saved registers are shown,
+since the core's next trap writes them. -/
+noncomputable def projectResident (ctx : LabelingContext) (observer : IfObserver)
+    (st : SystemState) : SeLe4n.Kernel.Concurrency.CoreId → Option SeLe4n.ThreadId :=
+  fun c => match st.machine.residentOnCore c with
+    | some t => if objectObservable ctx observer t.toObjId then some t else none
+    | none => none
+
+/-- The four security labels: the whole label space of the live kernel. -/
+noncomputable def allSecurityLabels : List SecurityLabel :=
+  [{ confidentiality := .low,  integrity := .untrusted },
+   { confidentiality := .low,  integrity := .trusted },
+   { confidentiality := .high, integrity := .untrusted },
+   { confidentiality := .high, integrity := .trusted }]
+
+/-- The enumeration is complete. -/
+theorem mem_allSecurityLabels (l : SecurityLabel) : l ∈ allSecurityLabels := by
+  obtain ⟨c, i⟩ := l
+  cases c <;> cases i <;> decide
+
+/-- **Whether an observer may see the audit trail**: every label flows to its
+clearance, as the audit monitor's must (`validatedAuditMonitorClearance`). -/
+noncomputable def auditTrailObservable (observer : IfObserver) : Bool :=
+  allSecurityLabels.all fun l => securityFlowsTo l observer.clearance
+
+/-- **An observer that cannot see one label cannot see the trail**: whatever a
+hidden subject writes there stays hidden. -/
+theorem auditTrailObservable_of_hidden {observer : IfObserver} {l : SecurityLabel}
+    (h : securityFlowsTo l observer.clearance = false) :
+    auditTrailObservable observer = false := by
+  cases hA : auditTrailObservable observer with
+  | false => rfl
+  | true =>
+    have := List.all_eq_true.mp hA l (mem_allSecurityLabels l)
+    rw [h] at this; cases this
+
+/-- An observer that cannot see one object cannot see the trail. -/
+theorem auditTrailObservable_of_object {ctx : LabelingContext} {observer : IfObserver}
+    {o : SeLe4n.ObjId} (h : objectObservable ctx observer o = false) :
+    auditTrailObservable observer = false := auditTrailObservable_of_hidden h
+
+/-- **The trail and the ledger, for an observer that may read them**. -/
+noncomputable def projectAuditTrail (observer : IfObserver) (st : SystemState) :
+    Option (AuditRing × RefusalLedger) :=
+  if auditTrailObservable observer then
+    some (st.declassificationAudit, st.declassificationRefusals) else none
+
+/-- A step that keeps both records keeps their view. -/
+theorem projectAuditTrail_eq_of_eq {observer : IfObserver} {st st' : SystemState}
+    (h₁ : st'.declassificationAudit = st.declassificationAudit)
+    (h₂ : st'.declassificationRefusals = st.declassificationRefusals) :
+    projectAuditTrail observer st' = projectAuditTrail observer st := by
+  unfold projectAuditTrail; rw [h₁, h₂]
+
+/-- An observer that cannot see the trail sees the same of any two. -/
+theorem projectAuditTrail_eq_of_hidden {observer : IfObserver} (st st' : SystemState)
+    (h : auditTrailObservable observer = false) :
+    projectAuditTrail observer st' = projectAuditTrail observer st := by
+  unfold projectAuditTrail; rw [h]; rfl
+
+/-- A step that keeps the machine keeps the residency view. -/
+theorem projectResident_eq_of_machine_eq {ctx : LabelingContext} {observer : IfObserver}
+    {st st' : SystemState} (h : st'.machine = st.machine) :
+    projectResident ctx observer st' = projectResident ctx observer st := by
+  unfold projectResident; rw [h]
+
+/-- An object write keeps the trail's view. -/
+theorem projectAuditTrail_storeObject {observer : IfObserver} {st st' : SystemState}
+    {id : SeLe4n.ObjId} {obj : KernelObject} (h : storeObject id obj st = .ok ((), st')) :
+    projectAuditTrail observer st' = projectAuditTrail observer st := by
+  unfold storeObject at h; cases h; rfl
+
+/-- **Releasing a hidden thread from every core keeps the residency view**: the
+cores it leaves showed nobody before and after. -/
+theorem projectResident_releaseThread {ctx : LabelingContext} {observer : IfObserver}
+    {st st' : SystemState} {tid : SeLe4n.ThreadId}
+    (hM : st'.machine = st.machine.releaseThread tid)
+    (hT : objectObservable ctx observer tid.toObjId = false) :
+    projectResident ctx observer st' = projectResident ctx observer st := by
+  funext d
+  unfold projectResident
+  rw [hM]
+  unfold MachineState.releaseThread
+  rw [MachineState.releaseThreadOnCores_residentOnCore]
+  by_cases hO : st.machine.residentOnCore d = some tid
+  · simp [hO, hT, SeLe4n.Kernel.Concurrency.mem_allCores]
+  · simp [hO]
+
+/-- **A residency record rewritten on one core** keeps the residency view when
+the thread it records and the one it replaces are hidden (or there is none). -/
+theorem projectResident_setResidentOnCore {ctx : LabelingContext} {observer : IfObserver}
+    {st st' : SystemState} {c : SeLe4n.Kernel.Concurrency.CoreId} {t? : Option SeLe4n.ThreadId}
+    (hM : st'.machine = st.machine.setResidentOnCore c t?)
+    (hNew : ∀ t, SeLe4n.ThreadId.linkNorm t? = some t → objectObservable ctx observer t.toObjId = false)
+    (hOld : ∀ t, st.machine.residentOnCore c = some t → objectObservable ctx observer t.toObjId = false) :
+    projectResident ctx observer st' = projectResident ctx observer st := by
+  funext d
+  unfold projectResident
+  rw [hM]
+  by_cases hd : c = d
+  · subst hd
+    rw [MachineState.residentOnCore_setResidentOnCore_self_norm]
+    cases h1 : SeLe4n.ThreadId.linkNorm t? with
+    | none =>
+      cases h2 : st.machine.residentOnCore c with
+      | none => rfl
+      | some t => simp [hOld t h2]
+    | some t =>
+      simp only [hNew t h1]
+      cases h2 : st.machine.residentOnCore c with
+      | none => rfl
+      | some t' => simp [hOld t' h2]
+  · rw [MachineState.residentOnCore_setResidentOnCore_ne _ _ _ _ hd]
+
+/-- A step that keeps every core's residency record keeps the residency view. -/
+theorem projectResident_eq_of_machine {ctx : LabelingContext} {observer : IfObserver}
+    {st st' : SystemState} (h : ∀ c, st'.machine.residentOnCore c = st.machine.residentOnCore c) :
+    projectResident ctx observer st' = projectResident ctx observer st := by
+  funext c; simp only [projectResident, h c]
+
 /-- WS-I2/R-16: Address observability under optional memory-ownership metadata. -/
 noncomputable def memoryAddressObservable (ctx : LabelingContext) (observer : IfObserver)
     (paddr : SeLe4n.PAddr) : Bool :=
@@ -997,7 +1091,7 @@ theorem idPoolsLabelled_deployment {d : DeploymentLabeling} {ranges : List (Nat 
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hx
   have h := hC _ (hE k p hp) x.toNat hx.1 hx.2
   simp only [deploymentLabelingContext_objectLabelOf]
-  have hb : p.base < 2 ^ 64 := Nat.lt_of_le_of_lt hx.1 x.word.toNat_lt
+  have hb : p.base < 2 ^ 32 := Nat.lt_of_le_of_lt hx.1 x.word.toNat_lt
   rw [h, SeLe4n.ObjId.toNat, SeLe4n.ObjId.val_ofNat hb]
 
 /-- **Returning a hidden id keeps the free ids the observer sees**: the pool it
@@ -1301,6 +1395,8 @@ noncomputable def projectState (ctx : LabelingContext) (observer : IfObserver) (
     memory := projectMemory ctx observer st
     freeIds := projectFreeIds ctx observer st
     asidPools := projectAsidPools ctx observer st
+    resident := projectResident ctx observer st
+    auditTrail := projectAuditTrail observer st
   }
 
 /-- WS-ZA ZA5.11: **a step that writes only taint words is invisible to every
@@ -1360,7 +1456,7 @@ theorem projectState_scheduler_current_cleared_when_high
     have hLHS : projectCurrent ctx observer
         { st with scheduler := st.scheduler.setCurrentOnCore bootCoreId none } = none := by
       simp only [projectCurrent, SchedulerState.setCurrentOnCore, SchedulerState.currentOnCore,
-        SeLe4n.WordVec.get_set_eq, SeLe4n.ThreadId.linkCode_none, SeLe4n.ThreadId.ofLinkCode_zero]
+        SeLe4n.WordVec32.get_set_eq, SeLe4n.ThreadId.linkCode_none, SeLe4n.ThreadId.ofLinkCode_zero]
     rw [hLHS]; unfold projectCurrent
     cases hSome : (st.scheduler.currentOnCore bootCoreId) with
     | none => rfl
@@ -1371,7 +1467,7 @@ theorem projectState_scheduler_current_cleared_when_high
     have hLHS : projectMachineRegs ctx observer
         { st with scheduler := st.scheduler.setCurrentOnCore bootCoreId none } = none := by
       simp only [projectMachineRegs, SchedulerState.setCurrentOnCore, SchedulerState.currentOnCore,
-        SeLe4n.WordVec.get_set_eq, SeLe4n.ThreadId.linkCode_none, SeLe4n.ThreadId.ofLinkCode_zero]
+        SeLe4n.WordVec32.get_set_eq, SeLe4n.ThreadId.linkCode_none, SeLe4n.ThreadId.ofLinkCode_zero]
     rw [hLHS]; unfold projectMachineRegs
     cases hSome : (st.scheduler.currentOnCore bootCoreId) with
     | none => rfl
@@ -1504,10 +1600,61 @@ macro "asid_pools_close" : tactic => `(tactic| first
   | (apply projectAsidPools_low; assumption; all_goals asid_pools_kept)
   | exact projectAsidPools_eq_of_asidPools_eq _ _ (by asid_pools_kept))
 
+/-- **Two low-equivalent runs whose steps keep the machine see equal residents
+after them.** -/
+theorem projectResident_low {ctx : LabelingContext} {observer : IfObserver}
+    {s₁ s₂ s₁' s₂' : SystemState} (hLow : lowEquivalent ctx observer s₁ s₂)
+    (h₁ : s₁'.machine = s₁.machine) (h₂ : s₂'.machine = s₂.machine) :
+    projectResident ctx observer s₁' = projectResident ctx observer s₂' := by
+  have h := congrArg ObservableState.resident hLow
+  simp only [projectState] at h
+  unfold projectResident at h ⊢; rw [h₁, h₂]; exact h
+
+/-- **A step's machine is its pre-state's**: definitionally, by a hypothesis, by
+a simp lemma, or through a step's own frame lemma.  A module that proves a step
+keeps the machine registers that lemma as one more rule, newest first. -/
+syntax "machine_kept" : tactic
+macro_rules | `(tactic| machine_kept) => `(tactic| (simp; done))
+macro_rules | `(tactic| machine_kept) => `(tactic| exact storeObject_machine_eq _ _ _ _ (by assumption))
+macro_rules | `(tactic| machine_kept) => `(tactic| assumption)
+macro_rules | `(tactic| machine_kept) => `(tactic| rfl)
+
+/-- **Close the residency goal of a projection proof whose step keeps the
+machine**: over one run, or over two low-equivalent runs. -/
+macro "resident_close" : tactic => `(tactic| first
+  | (apply projectResident_low; assumption; all_goals machine_kept)
+  | exact projectResident_eq_of_machine_eq (by machine_kept))
+
+/-- **Two low-equivalent runs whose steps keep the trail and the ledger see
+equal ones after them.** -/
+theorem projectAuditTrail_low {ctx : LabelingContext} {observer : IfObserver}
+    {s₁ s₂ s₁' s₂' : SystemState} (hLow : lowEquivalent ctx observer s₁ s₂)
+    (h₁ : projectAuditTrail observer s₁' = projectAuditTrail observer s₁)
+    (h₂ : projectAuditTrail observer s₂' = projectAuditTrail observer s₂) :
+    projectAuditTrail observer s₁' = projectAuditTrail observer s₂' := by
+  rw [h₁, h₂]; exact congrArg ObservableState.auditTrail hLow
+
+/-- **A step keeps the trail's view**: definitionally, by a hypothesis, by a
+simp lemma, or through a step's own frame lemma.  A module that proves a step
+keeps the trail registers that lemma as one more rule, newest first. -/
+syntax "audit_trail_kept" : tactic
+macro_rules | `(tactic| audit_trail_kept) => `(tactic|
+    (apply projectAuditTrail_eq_of_eq <;> (simp; done)))
+macro_rules | `(tactic| audit_trail_kept) => `(tactic| exact projectAuditTrail_storeObject (by assumption))
+macro_rules | `(tactic| audit_trail_kept) => `(tactic| assumption)
+macro_rules | `(tactic| audit_trail_kept) => `(tactic| rfl)
+
+/-- **Close the trail goal of a projection proof whose step keeps it**: over
+one run, or over two low-equivalent runs. -/
+macro "audit_trail_close" : tactic => `(tactic| first
+  | audit_trail_kept
+  | (apply projectAuditTrail_low; assumption; all_goals audit_trail_kept))
+
 /-- WS-SX SX53.2 part 2: **close the pool components of a projection proof**,
-the free ids and the ASID pool table, as separate goals or as one conjunction. -/
+the free ids and the ASID pool table, the residency record and the audit trail
+after them, as separate goals or as one conjunction. -/
 macro "pools_close" : tactic => `(tactic|
-  (((try (refine ⟨?_, ?_⟩)) <;> first | free_ids_close | asid_pools_close);
-    try asid_pools_close))
+  ((try (refine ⟨?_, ?_⟩)) <;> (try (refine ⟨?_, ?_⟩)) <;> (try (refine ⟨?_, ?_⟩));
+    all_goals (try (first | free_ids_close | asid_pools_close | resident_close | audit_trail_close))))
 
 end SeLe4n.Kernel

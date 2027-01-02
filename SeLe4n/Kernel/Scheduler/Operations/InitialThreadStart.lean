@@ -737,13 +737,7 @@ theorem startInitialThreadOnCore_runnableOnSomeCore_self {st : SystemState}
 theorem initialThreadStartable_ne_zero {st : SystemState} {tid : SeLe4n.ThreadId}
     (h : initialThreadStartable st tid = true) : tid.val ≠ 0 := by
   have h1 := ((Bool.and_eq_true _ _).mp ((Bool.and_eq_true _ _).mp h).1).1
-  exact (not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).2 (SeLe4n.ThreadId.isLinkable_iff.mp h1).1
-
-/-- A startable thread's id fits a packed run link. -/
-theorem initialThreadStartable_fits {st : SystemState} {tid : SeLe4n.ThreadId}
-    (h : initialThreadStartable st tid = true) : tid.word.toNat < 2 ^ 32 :=
-  (SeLe4n.ThreadId.isLinkable_iff.mp
-    ((Bool.and_eq_true _ _).mp ((Bool.and_eq_true _ _).mp h).1).1).2
+  exact (not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).2 (SeLe4n.ThreadId.isLinkable_iff.mp h1)
 
 /-- WS-ZA ZA4.5: a startable thread is fresh under the link agreement — queued
 nowhere, so its links name no core and its home core admits it. -/
@@ -755,7 +749,6 @@ theorem startFresh_of_startable {st : SystemState} {tid : SeLe4n.ThreadId}
     SystemState.runEnqueueAdmits_of_refined hR (by rw [hT]; rfl) (fun c' _ =>
       RunQueue.contains_false_of_not_mem (not_mem_runQueueOnCore_of_runnableOnSomeCore_false hR hNR c'))
       (initialThreadStartable_not_idle hStart) (initialThreadStartable_ne_zero hStart)
-      (initialThreadStartable_fits hStart)
   unfold startFresh
   rw [hNR, hA]; rfl
 

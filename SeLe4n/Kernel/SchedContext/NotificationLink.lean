@@ -30,7 +30,7 @@ open SeLe4n.Model
 
 /-- The notification object with its scheduling-context link set to `code`;
 any other object as it is. -/
-@[inline] def mapNotificationSchedContext (code : UInt64) : KernelObject → KernelObject
+@[inline] def mapNotificationSchedContext (code : UInt32) : KernelObject → KernelObject
   | .notification n => .notification { n with schedContextCode := code }
   | o => o
 
@@ -154,7 +154,7 @@ theorem schedContextBindNotification_ok_admitted {st st' : SystemState}
 /-- **The notification's link written in its slot** is the insert of the
 notification with that link. -/
 theorem modifyObject_mapNotificationSchedContext_eq {st : SystemState} {n : SeLe4n.ObjId}
-    {ntfn : Notification} (h : st.objects[n]? = some (.notification ntfn)) (code : UInt64) :
+    {ntfn : Notification} (h : st.objects[n]? = some (.notification ntfn)) (code : UInt32) :
     st.modifyObject n (mapNotificationSchedContext code) =
       { st with objects := st.objects.insert n (.notification { ntfn with schedContextCode := code }) } := by
   unfold SystemState.modifyObject

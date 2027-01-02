@@ -314,7 +314,7 @@ set to restart (`Lifecycle.Suspend.restoreToReadyCancelled`).  Out of line, so
 each update is specialised in.  It wakes nothing: a walk wakes the waiter after
 it, a thread's finalisation does not. -/
 noncomputable def storeNotificationBlockedCancelled (st : SystemState)
-    (notificationId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (h : UInt64) : SystemState :=
+    (notificationId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (h : UInt32) : SystemState :=
   let st1 : SystemState := { st with objects := WaitRing.removeLinks st.objects h t.word }
   Lifecycle.Suspend.restoreToReadyCancelled
     (st1.modifyObject notificationId
@@ -325,7 +325,7 @@ waiter `headCode` already read.  Out of line, so the read is an argument: it is
 made before the store is written, and the store reaches the link writes
 unshared. -/
 @[noinline] def storeNotificationBlockedCancelledHead (st : SystemState)
-    (notificationId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (h headCode : UInt64) :
+    (notificationId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (h headCode : UInt32) :
     SystemState :=
   let st1 : SystemState := { st with objects := WaitRing.removeLinks st.objects h t.word }
   Lifecycle.Suspend.restoreToReadyCancelled
@@ -335,7 +335,7 @@ unshared. -/
 write.  Read after the link writes, as the specification states it, it held the
 store across them, so the first write copied the whole object table. -/
 @[inline] def storeNotificationBlockedCancelledCode (st : SystemState)
-    (notificationId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (h : UInt64) : SystemState :=
+    (notificationId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (h : UInt32) : SystemState :=
   storeNotificationBlockedCancelledHead st notificationId t h
     (WaitRing.removeHead st.objects h t.word)
 
@@ -1186,7 +1186,7 @@ theorem finaliseSchedContextCleanup_eq (st : SystemState) (x : SeLe4n.ObjId) :
 
 /-- The code of the context thread `tid` holds (`TCB.scBindingScCode`: its own
 or on loan; `0` for none and for an absent thread). -/
-@[inline] def threadHeldContextCode (st : SystemState) (tid : SeLe4n.ThreadId) : UInt64 :=
+@[inline] def threadHeldContextCode (st : SystemState) (tid : SeLe4n.ThreadId) : UInt32 :=
   match st.getTcb? tid with
   | some t => t.scBindingScCode
   | none => 0
@@ -1567,7 +1567,7 @@ and unbound (`finaliseThread`); a scheduling context is unbound from its thread
 and its notification and its reply stack let go (`finaliseSchedContext`); a reply's waiting
 caller is cancelled and made inactive (`finaliseReply`).  Nothing when no object is
 targeted, or for any other kind. -/
-def finaliseFinalObject (target : UInt64) (st : SystemState) : SystemState :=
+def finaliseFinalObject (target : UInt32) (st : SystemState) : SystemState :=
   if target = 0 then st
   else
     let x := (⟨target⟩ : SeLe4n.ObjId)
@@ -1583,7 +1583,7 @@ def finaliseFinalObject (target : UInt64) (st : SystemState) : SystemState :=
 /-- **WS-ZA ZA6.32: whether the word `target` names an interrupt node**
 (`target` in the nodes' range), the object a line's last handler
 capability takes with it. -/
-@[inline] def retireTargetsIrqNode (target : UInt64) : Bool :=
+@[inline] def retireTargetsIrqNode (target : UInt32) : Bool :=
   target != 0 && isIrqNodeObjId InterruptLineSet.capacity (⟨target⟩ : SeLe4n.ObjId)
 
 /-- **The retire of what a final delete destroyed, after its finalisation**:
@@ -1594,7 +1594,7 @@ interrupt node, which the kernel keeps.  Its slot has been emptied by the delete
 (the zombie loop, seL4's `deletingIRQHandler`, which `cteDeleteOne`s the slot),
 so what is left of seL4's `finaliseCap` on an `IRQHandlerCap` is
 `deletedIRQHandler`: the line put at `IRQInactive` (`retireIrqNode`). -/
-@[inline] def retireFinalisedObject (executingCore : Concurrency.CoreId) (target finalWord : UInt64)
+@[inline] def retireFinalisedObject (executingCore : Concurrency.CoreId) (target finalWord : UInt32)
     (st : SystemState) : SystemState :=
   if retireTargetsIrqNode target then retireIrqNode st (⟨target⟩ : SeLe4n.ObjId)
   else
@@ -1604,24 +1604,26 @@ so what is left of seL4's `finaliseCap` on an `IRQHandlerCap` is
 /-- The line of an interrupt node the retire takes out, from the node's word:
 the offset from the nodes' base, below `InterruptLineSet.capacity`, so read
 without a `Nat` made of the full word. -/
-theorem retireTargetsIrqNode_line {target : UInt64} (h : retireTargetsIrqNode target = true) :
-    (⟨target⟩ : SeLe4n.ObjId).toNat - irqNodeIdBase = wordToNatSmall (target - 0x7006) := by
+theorem retireTargetsIrqNode_line {target : UInt32} (h : retireTargetsIrqNode target = true) :
+    (⟨target⟩ : SeLe4n.ObjId).toNat - irqNodeIdBase = wordToNatSmall (target.toUInt64 - 0x7006) := by
   unfold retireTargetsIrqNode at h
   rw [isIrqNodeObjId_eq_impl] at h
   unfold isIrqNodeObjIdImpl at h
   simp only [Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨_, hle, hlt⟩ := h
   rw [wordLtNat_iff] at hlt
-  have hs : (target - 0x7006).toNat = target.toNat - 0x7006 := UInt64.toNat_sub_of_le _ _ hle
+  simp only [SeLe4n.ObjId.word64] at hlt
+  have hs : (target.toUInt64 - 0x7006).toNat = target.toNat - 0x7006 := by
+    have := UInt64.toNat_sub_of_le _ _ hle; simpa [SeLe4n.ObjId.word64] using this
   rw [wordToNatSmall_eq (by unfold InterruptLineSet.capacity at hlt; omega), hs]
   rfl
 
 /-- `retireFinalisedObject` as it runs: a node's line is read off the node's
 word (`retireTargetsIrqNode_line`), so the retire makes no `Nat` of the word. -/
 @[inline] def retireFinalisedObjectImpl (executingCore : Concurrency.CoreId)
-    (target finalWord : UInt64) (st : SystemState) : SystemState :=
+    (target finalWord : UInt32) (st : SystemState) : SystemState :=
   if retireTargetsIrqNode target then
-    Architecture.setIrqLineSignal st (wordToNatSmall (target - 0x7006)) false
+    Architecture.setIrqLineSignal st (wordToNatSmall (target.toUInt64 - 0x7006)) false
   else
     retireFinalObject executingCore target finalWord
       (finaliseFinalObject target st)
@@ -1646,7 +1648,7 @@ theorem retireFinalisedObject_zero (ec : Concurrency.CoreId) (st : SystemState) 
 
 /-- **WS-ZA ZA6.32: the retire's two shapes**: a node's line retired, or the
 finalisation and the object retire. -/
-theorem retireFinalisedObject_cases (ec : Concurrency.CoreId) (target finalWord : UInt64)
+theorem retireFinalisedObject_cases (ec : Concurrency.CoreId) (target finalWord : UInt32)
     (st : SystemState) :
     (retireTargetsIrqNode target = true ∧
       retireFinalisedObject ec target finalWord st =
@@ -1662,16 +1664,16 @@ theorem retireFinalisedObject_cases (ec : Concurrency.CoreId) (target finalWord 
 
 /-- **A retire word naming a node names it by its line**: the node the word
 names is the node of the line its id is offset to. -/
-theorem retireTargetsIrqNode_irqNodeId {target : UInt64} (hNode : retireTargetsIrqNode target = true) :
+theorem retireTargetsIrqNode_irqNodeId {target : UInt32} (hNode : retireTargetsIrqNode target = true) :
     irqNodeId ((⟨target⟩ : SeLe4n.ObjId).toNat - irqNodeIdBase) =
       (⟨target⟩ : SeLe4n.ObjId) := by
   simp only [retireTargetsIrqNode, isIrqNodeObjId, Bool.and_eq_true, decide_eq_true_eq] at hNode
   have h1 : irqNodeIdBase + ((⟨target⟩ : SeLe4n.ObjId).toNat - irqNodeIdBase) =
       (⟨target⟩ : SeLe4n.ObjId).toNat := by omega
-  simp only [irqNodeId]; rw [h1]; exact SeLe4n.ObjId.ofNat_val _
+  simp only [irqNodeId]; rw [h1, ite_eq_left (show (⟨target⟩ : SeLe4n.ObjId).toNat < 2 ^ 32 from UInt32.toNat_lt _)]; exact SeLe4n.ObjId.ofNat_val _
 
 /-- …and is a nonzero word. -/
-theorem retireTargetsIrqNode_ne_zero {target : UInt64} (hNode : retireTargetsIrqNode target = true) :
+theorem retireTargetsIrqNode_ne_zero {target : UInt32} (hNode : retireTargetsIrqNode target = true) :
     target ≠ 0 := by
   rintro rfl; simp [retireTargetsIrqNode] at hNode
 

@@ -36,7 +36,7 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 
 /-- The code (`0` none, `d + 1`) of the first core of `cores` other than `e`
 whose current or resident thread is the thread with object word `w`. -/
-def heldCoreCodeOver (st : SystemState) (e : CoreId) (w : UInt64) : List CoreId → UInt64
+def heldCoreCodeOver (st : SystemState) (e : CoreId) (w : UInt32) : List CoreId → UInt64
   | [] => 0
   | d :: ds =>
     if d ≠ e && w != 0 && (st.scheduler.currentCode.get d == w ||

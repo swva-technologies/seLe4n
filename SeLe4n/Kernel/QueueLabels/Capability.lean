@@ -466,7 +466,7 @@ theorem waitRingsConsistent.heldAt_afterRemove {st : SystemState}
 every link the walk writes names a thread of the waiter's label, and the
 notification's first waiter is the waiter or the old first waiter. -/
 theorem QueueLabelsNtfnGrowFrame.requeueNtfnWaiter (st : SystemState) (tid : SeLe4n.ThreadId)
-    (n : SeLe4n.ObjId) (hInv : st.objects.invExt) (hwF : WaitRing.Fits tid.word)
+    (n : SeLe4n.ObjId) (hInv : st.objects.invExt)
     (hHeld : ∀ notif, st.getNotification? n = some notif → notif.waitHeadCode ≠ 0 →
       WaitRing.HeldAt st.objects notif.waitHeadCode ∧
       (WaitRing.insertPoint st.objects notif.waitHeadCode tid.word ≠ 0 →
@@ -483,20 +483,19 @@ theorem QueueLabelsNtfnGrowFrame.requeueNtfnWaiter (st : SystemState) (tid : SeL
       · exact H
       · dsimp only
         obtain ⟨hBd, hHd⟩ := notificationLabelsAgree_notification H hN
-        have hhF := H.fits_ntfnHead ((SystemState.getNotification?_eq_some_iff _ _ _).mp hN)
         have hOld : ∀ t, st.objects[n]? ≠ some (.tcb t) := fun t e => by
           rw [(SystemState.getNotification?_eq_some_iff _ _ _).mp hN] at e; cases e
         refine notificationLabelsAgree.linkNtfnWaiter
           (notificationLabelsAgree.insert hInv H (notificationLabelsAgree.ntfn_entry
             (fun u hu => hBd u (by
               simpa [SchedContext.PriorityManagement.notificationRejoined] using hu))
-            (fun u hu => ?_) (WaitRing.headAfterInsert_fits _ hhF hwF))) (fun h0 => ?_)
+            (fun u hu => ?_))) (fun h0 => ?_)
           (fun h0 => (hHeld notif hN h0).1.insert_nonTcb (fun _ e => by cases e) hInv)
           (fun h0 hb => by
             unfold SystemState.rewriteObject at hb ⊢
             rw [(ringFieldsAgree_insert_nonTcb hOld (fun _ e => by cases e) hInv).insertPoint]
               at hb ⊢
-            exact ((hHeld notif hN h0).2 hb).insert_nonTcb (fun _ e => by cases e) hInv) hwF hhF
+            exact ((hHeld notif hN h0).2 hb).insert_nonTcb (fun _ e => by cases e) hInv)
         · simp only [SchedContext.PriorityManagement.notificationRejoined, Notification.waitHead,
             WaitRing.headAfterInsert] at hu
           split at hu
@@ -523,7 +522,7 @@ theorem QueueLabelsNtfnGrowFrame.requeueNtfnWaiter (st : SystemState) (tid : SeL
 /-- WS-WQ: **an endpoint waiter put back on its ring** by its priority: a
 growth at the waiter and its endpoint, as the block that first queued it. -/
 theorem QueueLabelsGrowFrame.requeueEpWaiter (st : SystemState) (tid : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) (hInv : st.objects.invExt) (hwF : WaitRing.Fits tid.word)
+    (e : SeLe4n.ObjId) (hInv : st.objects.invExt)
     (hHeld : ∀ ep, st.getEndpoint? e = some ep → ep.waitHeadCode ≠ 0 →
       WaitRing.HeldAt st.objects ep.waitHeadCode ∧
       (WaitRing.insertPoint st.objects ep.waitHeadCode tid.word ≠ 0 →
@@ -549,18 +548,15 @@ theorem QueueLabelsGrowFrame.requeueEpWaiter (st : SystemState) (tid : SeLe4n.Th
       unfold SchedContext.PriorityManagement.requeueEpWaiter
       rw [SystemState.getEndpointWitnessed?_eq_some hE]
       dsimp only
-      have hhF := HN.fits_epHead hE'
       have hOld : ∀ t, st.objects[e]? ≠ some (.tcb t) := fun t h => by rw [hE'] at h; cases h
-      refine ⟨notificationLabelsAgree.linkNtfnWaiter (notificationLabelsAgree.insert hInv HN
-          (WaitRing.headAfterInsert_fits _ hhF hwF))
+      refine ⟨notificationLabelsAgree.linkNtfnWaiter (notificationLabelsAgree.insert hInv HN trivial)
         (fun h0 => (hh ⟨ep.waitHeadCode⟩ (by simp [SeLe4n.ThreadId.ofLinkCode, h0])).trans hW.symm)
         (fun h0 => (hHeld ep hE h0).1.insert_nonTcb (fun _ h => by cases h) hInv)
         (fun h0 hb => by
           unfold SystemState.rewriteObject at hb ⊢
           rw [(ringFieldsAgree_insert_nonTcb hOld (fun _ h => by cases h) hInv).insertPoint]
             at hb ⊢
-          exact ((hHeld ep hE h0).2 hb).insert_nonTcb (fun _ h => by cases h) hInv)
-        hwF hhF, ?_⟩
+          exact ((hHeld ep hE h0).2 hb).insert_nonTcb (fun _ h => by cases h) hInv), ?_⟩
       refine EndpointQueueLabelsKept.of_linkRewrite (WaitRing.LinkRewrite.insertLinks _ _ _ _) ctx
         (endpointQueueLabelsAgree.insert hInv HQ fun u hu => ?_)
       change SeLe4n.ThreadId.ofLinkCode (WaitRing.headAfterInsert st.objects ep.waitHeadCode tid.word)
@@ -609,7 +605,7 @@ theorem reprioritiseThread (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB
       st.objects[n]? = some obj → obj.isRingHolder →
       (∀ k, k ≠ n → k ≠ tid.toObjId →
         X.objects[k]? = (WaitRing.removeLinks st.objects obj.ringHeadCode tid.word)[k]?) →
-      ∀ h : UInt64, h = WaitRing.removeHead st.objects obj.ringHeadCode tid.word → h ≠ 0 →
+      ∀ h : UInt32, h = WaitRing.removeHead st.objects obj.ringHeadCode tid.word → h ≠ 0 →
         WaitRing.HeldAt X.objects h ∧ (WaitRing.insertPoint X.objects h tid.word ≠ 0 →
           WaitRing.HeldAt X.objects (WaitRing.insertPoint X.objects h tid.word)) := by
     intro t n obj X hTo hW hO hNH hA h hh h0
@@ -642,7 +638,7 @@ theorem reprioritiseThread (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB
       unfold SchedContext.PriorityManagement.updatePrioritySource
       rw [SystemState.updateTcb_objects_ne _ _ _ _ (Ne.symm hk2) F1.invExt, hOff k hk1]
     have G := QueueLabelsGrowFrame.requeueEpWaiter _ tid e F2.invExt
-      (H.2.1.fits_tcb hTo) fun ep hE h0 => by
+      fun ep hE h0 => by
         have hEo := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE
         unfold SchedContext.PriorityManagement.updatePrioritySource at hEo
         rw [SystemState.updateTcb_objects_ne _ _ _ _ hte F1.invExt, hE'] at hEo
@@ -676,7 +672,7 @@ theorem reprioritiseThread (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB
         rw [SystemState.updateTcb_objects_ne _ _ _ _ (Ne.symm hk2) F1.invExt, hOff k hk1]
       intro H
       have G := QueueLabelsNtfnGrowFrame.requeueNtfnWaiter _ tid n F2.invExt
-        (H.2.1.fits_tcb hTo) fun notif hN h0 => by
+        fun notif hN h0 => by
           have hNo := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN
           unfold SchedContext.PriorityManagement.updatePrioritySource at hNo
           rw [SystemState.updateTcb_objects_ne _ _ _ _ htn F1.invExt, hN'] at hNo
@@ -814,7 +810,7 @@ theorem storeObject_other {st st' : SystemState} {k : SeLe4n.ObjId} {o : KernelO
 
 /-- The final retire keeps or erases each object, so every thread after it was
 there before it. -/
-theorem retireFinalObject (ec : CoreId) (target finalWord : UInt64) (st : SystemState)
+theorem retireFinalObject (ec : CoreId) (target finalWord : UInt32) (st : SystemState)
     (hInv : st.objects.invExt) :
     QueueLabelsFrame st (_root_.SeLe4n.Kernel.retireFinalObject ec target finalWord st) :=
   of_tcb_back (fun _ _ hT => retireFinalObject_tcb_back ec target finalWord st hInv hT)
@@ -970,10 +966,9 @@ theorem untypedRetypeObject {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
     cases req <;> simp only [CarveRequest.object, notificationEntryLabelsAgree] <;>
       first
       | trivial
-      | exact WaitRing.fits_zero
-      | refine ⟨fun _ h => ?_, ⟨.inl rfl, .inl rfl, .inl rfl, .inl rfl⟩, hIdFresh.2.2.2⟩
+      | refine ⟨fun _ h => ?_, ⟨.inl rfl, .inl rfl, .inl rfl, .inl rfl⟩⟩
         rw [carvedTcb_ipcState] at h; cases h
-      | refine ⟨fun _ h => ?_, fun _ h => ?_, WaitRing.fits_zero⟩
+      | refine ⟨fun _ h => ?_, fun _ h => ?_⟩
         · simp [Notification.boundTCB] at h
         · simp at h) (fun _ => by
     cases req <;> simp only [CarveRequest.object, endpointQueueEntryLabelsAgree] <;> try trivial
@@ -1041,7 +1036,7 @@ theorem asidControlMakePool {parent : CSpaceAddr} {rootCap? : Option Capability}
 /-- **The retire of what a final delete destroyed**: a node's line, or the
 finalisation and the object's retire.  The finalisation reads the rings and the
 run queue's refinement off the reachable bundle the delete carries. -/
-theorem retireFinalisedObject (ec : CoreId) (target finalWord : UInt64) (st : SystemState)
+theorem retireFinalisedObject (ec : CoreId) (target finalWord : UInt32) (st : SystemState)
     (hB : reachableDeleteBundle st) :
     QueueLabelsFrame st (_root_.SeLe4n.Kernel.retireFinalisedObject ec target finalWord st) := by
   have hInv := hB.1.objects_invExt
@@ -1080,7 +1075,7 @@ theorem DeleteChainCarried.delete {ec : CoreId} {st s s' : SystemState} {c : CSp
   ⟨hQ.1.andThen fun _ => cspaceDeleteSlotFinalising hQ.2 hD,
     cspaceDeleteSlotFinalising_preserves_reachableDeleteBundle ec c s s' hQ.2 hD⟩
 
-theorem DeleteChainCarried.finalise (d : UInt64) {st s : SystemState}
+theorem DeleteChainCarried.finalise (d : UInt32) {st s : SystemState}
     (hQ : DeleteChainCarried st s) :
     DeleteChainCarried st (_root_.SeLe4n.Kernel.finaliseFinalObject d s) :=
   ⟨hQ.1.andThen fun hI => finaliseFinalObject d _ hI hQ.2.1.runQueueRefined

@@ -463,7 +463,7 @@ formed. -/
 def objectIdInAddressSpaceImpl (ms : MachineState) (childId : SeLe4n.ObjId) : Bool :=
   let w := ms.physicalAddressWidth
   if w < 14 then false
-  else if w < 78 then childId.word >>> (w.toUInt64 - 14) == 0
+  else if w < 78 then childId.word64 >>> (w.toUInt64 - 14) == 0
   else true
 
 @[csimp] theorem objectIdInAddressSpace_eq_impl :
@@ -488,7 +488,7 @@ def objectIdInAddressSpaceImpl (ms : MachineState) (childId : SeLe4n.ObjId) : Bo
       UInt64.toNat_shiftRight, hs, Nat.mod_eq_of_lt (by omega), Nat.shiftRight_eq_div_pow,
       UInt64.toNat_zero, Nat.div_eq_zero_iff]
     show childId.word.toNat < 2 ^ (w - 14) ↔ _
-    omega
+    rw [SeLe4n.ObjId.word64_toNat]; omega
   · rw [ite_eq_right h2, decide_eq_true_eq]
     exact Nat.lt_of_lt_of_le childId.word.toNat_lt
       (Nat.pow_le_pow_right (by omega) (by omega))
@@ -703,15 +703,14 @@ the child's capability is derived (`SystemState.recordCarve`). -/
   setCapFreeIndex (storedState childId newObj st) authority (idx + size)
 
 /-- WS-SX SX53.1 part 5: **a carve's child id is fresh at `st`**: it names no
-object, no interrupt node and not the null id, and (WS-WQ WQ3.2) its word fits
-the 32-bit thread code a ring link stores, as every id an id pool draws does
-(`windowIdBound_lt_two_pow_32`).  The window proves it of every carve it makes from its
+object, no interrupt node and not the null id.  The window proves it of every
+carve it makes from its
 refusal and the store's bookkeeping (`RetypeWindowFrame.carveIdFresh`); the
 proofs of a carve read it here, not off the carve's own checks. -/
 def carveIdFresh (st : SystemState) (childId : SeLe4n.ObjId) : Prop :=
   st.objects[childId]? = none ∧
     isIrqNodeObjId InterruptLineSet.capacity childId = false ∧
-    childId.word ≠ 0 ∧ childId.word.toNat < 2 ^ 32
+    childId.word ≠ 0
 
 /-- WS-SX SX53.1: **the untyped stage of a carve** — what a carve does to the
 new object and the invoked capability before it scrubs and installs: the authority
@@ -783,7 +782,7 @@ theorem untypedStage_childId_ne_zero
     (st st' : SystemState)
     (hOk : UntypedStage authority untypedId childId newObj allocSize st st') :
     childId.word ≠ 0 := by
-  obtain ⟨_, _, _, _, _, ⟨_, _, h0, _⟩, _⟩ := hOk
+  obtain ⟨_, _, _, _, _, ⟨_, _, h0⟩, _⟩ := hOk
   exact h0
 
 /-- WS-ZA ZA6.32: **the stage's child is no interrupt node**: a fresh child id

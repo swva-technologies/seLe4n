@@ -795,7 +795,7 @@ private def runLockAcquisitionOrderChecks : IO Unit := do
   -- key-uniqueness); the domain sorts, so the sequence the bracket folds over
   -- is ascending.
   IO.println "--- §2.23 lock acquisition order ---"
-  let lock (n : UInt64) : SeLe4n.Kernel.Concurrency.LockKey × SeLe4n.Kernel.Concurrency.AccessMode :=
+  let lock (n : UInt32) : SeLe4n.Kernel.Concurrency.LockKey × SeLe4n.Kernel.Concurrency.AccessMode :=
     (.object ⟨SeLe4n.Kernel.Concurrency.LockKind.tcb, ⟨n⟩⟩, .write)
   let fp := [lock 5, lock 10]
   let descendingFp := [lock 10, lock 5]

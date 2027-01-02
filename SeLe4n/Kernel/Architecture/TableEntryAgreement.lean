@@ -51,7 +51,7 @@ open SeLe4n.Model
 
 /-- **The descriptor naming the table object `w`**: the table descriptor of its
 page, invalid where `w` is `0` or no page table. -/
-noncomputable def linkDescriptor (st : SystemState) (w : UInt64) : UInt64 :=
+noncomputable def linkDescriptor (st : SystemState) (w : UInt32) : UInt64 :=
   if w = 0 then 0
   else match st.getPageTable? ⟨w⟩ with
     | some t => tableDescriptorValue t.base
@@ -67,7 +67,7 @@ table its second word names**, and every table installed nowhere has every
 entry invalid. -/
 def tableLinkEntriesAgree (st : SystemState) : Prop :=
   (∀ (rootId : SeLe4n.ObjId) (l i : Nat), 1 ≤ l → l ≤ 3 →
-    (entryWords st rootId l i).1 = linkDescriptor st (entryWords st rootId l i).2) ∧
+    (entryWords st rootId l i).1 = linkDescriptor st (((entryWords st rootId l i).2).toUInt32)) ∧
   clearTablesInvalid st ∧ noNullTable st
 
 /-- **The epoch word `root` records for `vaddr`**: the epoch of its mapping
@@ -231,7 +231,7 @@ theorem walk_of_mapped {st : SystemState} (h : leafEntriesAgree st) {rootId : Se
 /-! ## Steps that keep the entries -/
 
 /-- The descriptor of a table whose page a step keeps is as it was. -/
-theorem linkDescriptor_congr {st st' : SystemState} {w : UInt64}
+theorem linkDescriptor_congr {st st' : SystemState} {w : UInt32}
     (h : w ≠ 0 → (st'.getPageTable? ⟨w⟩).map (·.base) = (st.getPageTable? ⟨w⟩).map (·.base)) :
     linkDescriptor st' w = linkDescriptor st w := by
   unfold linkDescriptor
@@ -371,7 +371,8 @@ theorem pageTableMap_preserves_tableLinkEntriesAgree {tableId rootId : SeLe4n.Ob
       · obtain rfl : l = level := by have := hAB.1; omega
         obtain rfl : i = PageTableSlot.indexOf l vaddr := by simpa [atOrBeneath] using hAB
         rw [hT.entry]
-        show tableDescriptorValue table.base = linkDescriptor st' tableId.word
+        show tableDescriptorValue table.base = linkDescriptor st' ((tableId.word64).toUInt32)
+        rw [SeLe4n.ObjId.word64_toUInt32]
         unfold linkDescriptor
         rw [ite_eq_right hId, show st'.getPageTable? ⟨tableId.word⟩ = some _ from
           (SystemState.getPageTable?_eq_some_iff _ _ _).2 hT.after]
@@ -561,7 +562,7 @@ theorem tableLinkEntriesAgree_writeSlotEntry_leaf {rootId : SeLe4n.ObjId} {index
   · rw [hW r l i h1 (fun hB => by have := hB.2.1; omega), hL r l i h1 h3]
     refine (linkDescriptor_congr fun _ => ?_).symm
     unfold SystemState.getPageTable?
-    rcases hAt ⟨(entryWords st r l i).2⟩ with hE | ⟨hl, -⟩ | ⟨-, -, -, p, hp, hp'⟩
+    rcases hAt ⟨((entryWords st r l i).2).toUInt32⟩ with hE | ⟨hl, -⟩ | ⟨-, -, -, p, hp, hp'⟩
     · rw [hE]
     · omega
     · rw [hp, hp']; rfl

@@ -2389,7 +2389,7 @@ theorem syscallDispatchCrossCoreStep_coversWrites (ctx : LabelingContext) (e : C
         (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) :=
     queueHeadBlockedConsistent_updateTcb_of_ipcState_eq st tid _ hObjInv (fun _ => rfl) hHeads
   have hFillHeads : queueHeadBlockedConsistent stSpilled :=
-    queueHeadBlockedConsistent_of_readViewAgreement (.of_getElem_eq (fun oid => by rw [hFillObj])) hRegsHeads
+    queueHeadBlockedConsistent_readsOnly_readView (.of_getElem_eq (fun oid => by rw [hFillObj])) hRegsHeads
   have hD := abiEntryPlan_dispatches ctx e syscallNum x0 x1 x2 x3 x4 x5 x6 elr spsr
     spEl0 x30 st tid decoded stSpilled hPlan
   cases hDisp : dispatchSyscallChecked ctx decoded tid e stSpilled with

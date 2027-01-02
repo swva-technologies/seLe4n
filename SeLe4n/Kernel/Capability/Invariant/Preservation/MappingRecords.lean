@@ -101,7 +101,7 @@ theorem FinaliseFrameAny.threadSlotsDrawnFrom {st st' : SystemState} (h : Finali
 /-- **The retire draws every thread slot from the pre-state**: every key holds
 what it held, or nothing, or an ASID
 pool. -/
-theorem retireFinalObject_threadSlotsDrawnFrom (ec : Concurrency.CoreId) (target finalWord : UInt64)
+theorem retireFinalObject_threadSlotsDrawnFrom (ec : Concurrency.CoreId) (target finalWord : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) :
     SystemState.threadSlotsDrawnFrom st (retireFinalObject ec target finalWord st) :=
   fun tid t' s cap hT hC => by
@@ -151,7 +151,7 @@ theorem FinaliseFrameAny.liveMappingsRecorded {st st' : SystemState} (h : Finali
     (fun hC => Architecture.clearTablesInvalid_of_tablesKept hC
       (fun _ _ hp => h.write.keeps' hp (fun hw => finaliseWritableAny.not_pageTable hw rfl))) hL
 
-theorem finaliseFinalObject_preserves_liveMappingsRecorded (target : UInt64) (st : SystemState)
+theorem finaliseFinalObject_preserves_liveMappingsRecorded (target : UInt32) (st : SystemState)
     (hInv : st.objects.invExt) (hL : st.liveMappingsRecorded) :
     (finaliseFinalObject target st).liveMappingsRecorded :=
   (finaliseFinalObject_frame target st hInv).liveMappingsRecorded hL
@@ -184,7 +184,7 @@ theorem vspaceObjectOnlyWrite.keeps_frame {st st' : SystemState} (h : vspaceObje
   · rw [hf] at hr; cases hr
 
 /-- **The retire keeps every frame but its target.** -/
-theorem retireFinalObject_keeps_frame (ec : Concurrency.CoreId) (target finalWord : UInt64)
+theorem retireFinalObject_keeps_frame (ec : Concurrency.CoreId) (target finalWord : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) {fid : SeLe4n.ObjId} {f : FrameObject}
     (hf : st.objects[fid]? = some (.frame f)) :
     (retireFinalObject ec target finalWord st).objects[fid]? = some (.frame f) ∨
@@ -712,7 +712,7 @@ theorem cspaceDeleteSlotFinalising_preserves_mappingRecordsCarried (ec : Concurr
     cspaceDeleteSlotFinalising_preserves_teardownWellFormed ec h.2.1 hD,
     cspaceDeleteSlotFinalising_preserves_liveMappingsRecorded ec addr st st' h.1 h.2.1 h.2.2 hK hD⟩
 
-theorem finaliseFinalObject_preserves_mappingRecordsCarried (target : UInt64) (st : SystemState)
+theorem finaliseFinalObject_preserves_mappingRecordsCarried (target : UInt32) (st : SystemState)
     (h : mappingRecordsCarried st) : mappingRecordsCarried (finaliseFinalObject target st) :=
   ⟨finaliseFinalObject_preserves_capabilityInvariantBundle target st h.1,
     (finaliseFinalObject_preserves_teardownWellFormed target st h.2.1).1,

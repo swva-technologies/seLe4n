@@ -1396,7 +1396,7 @@ theorem notificationWaitOnCore_notificationPending {notifId : SeLe4n.ObjId}
 
 /-- A notification-ring link-in keeps every scheduling link and every
 notification's context word. -/
-theorem linkNtfnWaiter_schedFrames (st : SystemState) (w : SeLe4n.ThreadId) (headCode : UInt64) :
+theorem linkNtfnWaiter_schedFrames (st : SystemState) (w : SeLe4n.ThreadId) (headCode : UInt32) :
     SchedLinkFrame st (linkNtfnWaiter st w headCode) ∧
       ntfnContextsAgree st (linkNtfnWaiter st w headCode) :=
   ⟨SchedLinkFrame.of_linkRewrite (st' := linkNtfnWaiter st w headCode)

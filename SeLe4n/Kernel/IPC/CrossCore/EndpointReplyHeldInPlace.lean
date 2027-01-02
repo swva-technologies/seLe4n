@@ -31,7 +31,7 @@ holder: it reads no message slot, and writes only the holder's binding, the
 context and the two replies' links. -/
 theorem keepDonatedSchedContextInPlace_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : UInt64 → UInt64) (st : SystemState) (holder : SeLe4n.ThreadId)
+    (π : UInt32 → UInt32) (st : SystemState) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) :
     keepDonatedSchedContextInPlace (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) holder scId =
       (keepDonatedSchedContextInPlace st holder scId).mapTcbInPlace r
@@ -108,7 +108,7 @@ theorem keepDonatedSchedContextInPlace_popFrame (st : SystemState) (holder : SeL
 /-- The held pop's last write, on any state its earlier writes leave: the
 holder's binding codes rewritten, the popped head untouched. -/
 theorem heldPopTail_exact (S s3 : SystemState) (holder : SeLe4n.ThreadId) (hr : SeLe4n.ReplyId)
-    (r : Reply) (ht : TCB) (sc own : UInt64) (hF3 : popFrame s3 S)
+    (r : Reply) (ht : TCB) (sc own : UInt32) (hF3 : popFrame s3 S)
     (hS3R : s3.objects[hr.toObjId]? = some (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }))
     (hHR : holder.toObjId ≠ hr.toObjId)
     (hHo : S.objects[holder.toObjId]? = some (.tcb ht)) :
@@ -284,7 +284,7 @@ server passes its checks (`keptPopsInPlace`), the context naming the reply
 back, and the frame below
 (if any) names a caller other than `c`, whose state the reply leg rewrites.
 Every read is a code, so the test builds nothing. -/
-@[inline] def replyHeldPopsInPlace (st : SystemState) (c : SeLe4n.ThreadId) (cBinding : UInt64)
+@[inline] def replyHeldPopsInPlace (st : SystemState) (c : SeLe4n.ThreadId) (cBinding : UInt32)
     (server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) : Bool :=
   !c.isReserved && c.word != server.word && cBinding != 0 &&
   storeLeavesIndexAndTypes st c.toObjId .tcb &&

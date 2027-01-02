@@ -57,6 +57,6 @@ All translations are community-maintained. If you find errors or sections that
 need updating, please open a PR or issue.
 
 Last synchronized with English sources: the README translations at v0.38.16 (each re-aligned section by
-section with the English README); the QUICKSTART translations at v0.38.16 (rewritten from the English README's quick start and `docs/DEVELOPMENT.md`); the CONTRIBUTING translations at v0.34.0. The
+section with the English README); the QUICKSTART translations at v0.38.16 (rewritten from the English README's quick start and `docs/DEVELOPMENT.md`); the CONTRIBUTING translations at v0.38.16 (rewritten from the English CONTRIBUTING.md). The
 translations carry no version number or code figures: each README points at the English README's
 current-state table for both.

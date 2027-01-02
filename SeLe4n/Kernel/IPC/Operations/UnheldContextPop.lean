@@ -88,7 +88,7 @@ noncomputable def returnUnheldSchedContextResolved (st : SystemState) (scId : Se
 /-- The unheld pop's binding write and key hook, the pre-write key handed in
 as words.  Out of line, so each arm of the pop runs one copy. -/
 @[noinline] def returnUnheldBinding (st2 : SystemState) (scId : SeLe4n.SchedContextId)
-    (owner : SeLe4n.ThreadId) (outer : UInt64)
+    (owner : SeLe4n.ThreadId) (outer : UInt32)
     (oPresent oBudget : Bool) (oPrio : SeLe4n.Priority) (oDom : SeLe4n.DomainId) :
     Except KernelError SystemState :=
   match storeTcbBindingWords st2 owner scId.word outer with
@@ -100,8 +100,8 @@ in as words: the popped frame (`storeDonationHeadPopWords`) and the owner's
 pre-write key (`markKeyChangeRead`).  Out of line, so those words are read
 before the first write and the pre-state is not held across the writes. -/
 @[noinline] def returnUnheldWrites (st : SystemState) (scId : SeLe4n.SchedContextId)
-    (owner : SeLe4n.ThreadId) (outer : UInt64)
-    (present : Bool) (rid : SeLe4n.ReplyId) (pc : UInt64)
+    (owner : SeLe4n.ThreadId) (outer : UInt32)
+    (present : Bool) (rid : SeLe4n.ReplyId) (pc : UInt32)
     (oPresent oBudget : Bool) (oPrio : SeLe4n.Priority) (oDom : SeLe4n.DomainId) :
     Except KernelError SystemState :=
   match storeReturnedContextWords st scId owner.word pc with
@@ -116,7 +116,7 @@ before the first write and the pre-state is not held across the writes. -/
 /-- `returnUnheldSchedContext` with the outer caller as its word (`0`: none), so
 no `Option` of it is built. -/
 def returnUnheldSchedContextWord (st : SystemState) (scId : SeLe4n.SchedContextId)
-    (owner : SeLe4n.ThreadId) (outer : UInt64) :
+    (owner : SeLe4n.ThreadId) (outer : UInt32) :
     Except KernelError SystemState :=
   match st.getSchedContext? scId with
   | some sc =>
@@ -138,7 +138,7 @@ def returnUnheldSchedContextWord (st : SystemState) (scId : SeLe4n.SchedContextI
   | none => .error .objectNotFound
 
 theorem returnUnheldSchedContextWord_eq (st : SystemState) (scId : SeLe4n.SchedContextId)
-    (owner : SeLe4n.ThreadId) (outer : UInt64) :
+    (owner : SeLe4n.ThreadId) (outer : UInt32) :
     returnUnheldSchedContextWord st scId owner outer =
       returnUnheldSchedContext st scId owner (SeLe4n.ThreadId.ofLinkCode outer) := by
   unfold returnUnheldSchedContextWord returnUnheldSchedContext
@@ -255,7 +255,7 @@ theorem severUnheldSchedContext_eq_store (st : SystemState) (scId : SeLe4n.Sched
 (`storeDonationHeadPopWords`).  Out of line, so the frame is read before the
 first write and not held across it. -/
 @[noinline] def severUnheldWrites (st : SystemState) (scId : SeLe4n.SchedContextId)
-    (present : Bool) (rid : SeLe4n.ReplyId) (pc : UInt64) : Except KernelError SystemState :=
+    (present : Bool) (rid : SeLe4n.ReplyId) (pc : UInt32) : Except KernelError SystemState :=
   match h : st.getSchedContext? scId with
   | some sc =>
     match storeObjectPresent scId.toObjId (.schedContext { sc with scReplyCode := pc })
@@ -268,7 +268,7 @@ first write and not held across it. -/
 
 /-- The sever's writes written as the store they are (`storeObjectPresent_eq`). -/
 theorem severUnheldWrites_eq_store (st : SystemState) (scId : SeLe4n.SchedContextId)
-    (present : Bool) (rid : SeLe4n.ReplyId) (pc : UInt64) :
+    (present : Bool) (rid : SeLe4n.ReplyId) (pc : UInt32) :
     severUnheldWrites st scId present rid pc =
       match st.getSchedContext? scId with
       | some sc =>

@@ -892,10 +892,11 @@ private def row_addressOutOfBounds_childExtent : KernelErrorRejection :=
     runScenario   := fun _ =>
       let untypedId : ObjId := ObjId.ofNat 1150
       let cnodeId : ObjId := ObjId.ofNat 1152
-      -- The default machine is 52 bits wide and the largest kind is a 4-KiB
-      -- page, so 2^40 is the first identifier refused, even for a 64-byte
-      -- endpoint (a later retype could make it a page-sized kind).
-      let childId : ObjId := ObjId.ofNat (2 ^ 40)
+      -- On a 40-bit machine, with a 4-KiB page the largest kind, 2^28 is the
+      -- first identifier refused, even for a 64-byte endpoint (a later retype
+      -- could make it a page-sized kind).  Every 32-bit identifier ends below
+      -- 2^44, so the default 52-bit machine refuses none.
+      let childId : ObjId := ObjId.ofNat (2 ^ 28)
       let ut : UntypedObject :=
         { regionBase := SeLe4n.PAddr.ofNat 0x10000
           regionSizeWord := 4096
@@ -904,6 +905,7 @@ private def row_addressOutOfBounds_childExtent : KernelErrorRejection :=
         (Capability.of (.object untypedId) (AccessRightSet.singleton .write))
       let cn : CNode := mkEmptyCNode.insert (SeLe4n.Slot.ofNat 0) authCap
       let st : SystemState := { (default : SystemState) with
+        machine := { (default : SystemState).machine with physicalAddressWidth := 40 }
         objects := ((default : SystemState).objects.insert untypedId
           (.untyped ut)).insert cnodeId (.cnode cn) }
       runUnit (SeLe4n.Kernel.untypedRetypeObject ⟨cnodeId, SeLe4n.Slot.ofNat 0⟩ childId

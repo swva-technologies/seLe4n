@@ -66,10 +66,10 @@ theorem of_noResidents {st : SystemState} (h : ∀ d, st.machine.residentOnCore 
    fun d _ hR => absurd (hR.symm.trans (h d)) (by simp)⟩
 
 theorem default_residentCode :
-    (default : SystemState).machine.residentCode = SeLe4n.WordVec.zero _ (SeLe4n.WordVec.fits_of_le (by decide)) := rfl
+    (default : SystemState).machine.residentCode = SeLe4n.WordVec32.zero _ (SeLe4n.WordVec.fits_of_le (by decide)) := rfl
 
 theorem default_fpOwnerCode :
-    (default : SystemState).machine.fpOwnerCode = SeLe4n.WordVec.zero _ (SeLe4n.WordVec.fits_of_le (by decide)) := rfl
+    (default : SystemState).machine.fpOwnerCode = SeLe4n.WordVec32.zero _ (SeLe4n.WordVec.fits_of_le (by decide)) := rfl
 
 /-- A machine whose residency codes are the default's holds no resident. -/
 theorem of_defaultCodes {st : SystemState}
@@ -657,7 +657,7 @@ theorem syscallDispatchEntryState_preserves_yieldLinkedNotResident (ctx : Labeli
         (currentKeptOffCore_trans hK0 hCov.currentKept)
         (residentKeptOffCore_trans hRK0 hCov.residentKept)
         (currentsUnique_of_dequeuedUnique E.dequeued) hCNR).clearLedgers'⟩
-  refine yieldLinkedNotResident_of_liveOn hY
+  refine yieldLinkedNotResident_of_liveOn (fun _ _ h => h.1) hY
     ((syscallDispatchEntryState_runQueueEntryStage ctx e trapped frame bytes n st E hReady).1.live
       hInv0 hR0) (currentsRecordUnlinked.clearUserWords ?_) (linkedOnUnlinked.clearUserWords ?_)
   · show currentsRecordUnlinked (syscallDispatchCrossCoreStep ctx e trapped.syscallNum

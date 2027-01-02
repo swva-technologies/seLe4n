@@ -425,7 +425,7 @@ theorem vspaceObjectOnlyWrite.getObjectType? {st st' : SystemState}
 /-- **The retire of a final capability's object whose destroy writes no core
 writes no scheduler and no machine state**: the finalisation is nothing for
 it, and the retire keeps both. -/
-theorem retireFinalisedObject_framed_of_quiet (ec : CoreId) (target finalWord : UInt64)
+theorem retireFinalisedObject_framed_of_quiet (ec : CoreId) (target finalWord : UInt32)
     (st : SystemState) (hIrq : retireTargetsIrqNode target = false)
     (hK : finalObjectWritesCores (st.getObjectType? (⟨target⟩ : SeLe4n.ObjId)) = false) :
     SchedulerMachineFramed st (retireFinalisedObject ec target finalWord st) := by

@@ -339,7 +339,7 @@ theorem updateTcb_stashCleared_preserves_ipcInvariantFull (s : SystemState)
     ⟨_, rfl⟩
   have h1 := storeObject_stashCleared_preserves_ipcInvariantFull s s1 tid t hInv hFull hT hS
   rw [SystemState.updateTcb_eq_of_some hT]
-  refine ipcInvariantFull_of_storeAgrees (fun k => ?_) h1
+  refine ipcInvariantFull_readsOnly_storeAgrees (fun k => ?_) h1
   show (s.objects.insert tid.toObjId _)[k]? = s1.objects[k]?
   by_cases hk : k = tid.toObjId
   · subst hk
@@ -505,7 +505,7 @@ theorem finaliseReplyStep_keepsIpcInvariantFull : FinaliseReplyStep finaliseLoan
   have hLk : lookupTcb s c = some t := lookupTcb_of_objects_of_not_reserved s c t hTo hNotRes
   have h0 := cancelIpcBlocking_replyArm_preserves_ipcInvariantFull s c t ep h.2.1 hLk hB h.1
     hResolves hOwed hHolder hStack
-  have h1 := ipcInvariantFull_of_objectsAgreeOffRunLinks
+  have h1 := ipcInvariantFull_readsOnly_runLinksWritten
     (cancelIpcBlockingReclaimed_objectsAgreeOffRunLinks c t s)
     (ipcInvariantFull_of_objectsAgreeOffSchedulerLinks
       (.of_releaseLinks (cancelIpcBlockingMigrated_agree c t s)) h0)
@@ -639,7 +639,7 @@ scheduler. -/
 theorem finaliseReleaseStep_keepsIpcInvariantFull :
     FinaliseReleaseStep (fun s => ipcInvariantFull s ∧ s.objects.invExt) := by
   intro s t h
-  refine ⟨ipcInvariantFull_of_storeAgrees (fun k => ?_) h.1,
+  refine ⟨ipcInvariantFull_readsOnly_storeAgrees (fun k => ?_) h.1,
     (FinaliseFrame.releaseCores s t h.2).invExt⟩
   rw [finaliseThreadReleaseCores_objects]
 
@@ -1012,7 +1012,7 @@ bound to no thread, `finaliseSchedContextUnbind_unbound`) and the reply cancel
 (`finaliseReplyStep_keepsIpcInvariantFull`) — and the pop off an unheld
 context, which reads the binding pair as well
 (`finaliseUnheldStep_keepsFinaliseLoanBundle`). -/
-theorem finaliseFinalObject_preserves_finaliseLoanBundle (target : UInt64) (st : SystemState)
+theorem finaliseFinalObject_preserves_finaliseLoanBundle (target : UInt32) (st : SystemState)
     (h : finaliseLoanBundle st) (hL : schedContextLinkInvariant st) :
     finaliseLoanBundle (finaliseFinalObject target st) :=
   (finaliseFinalObject_closed_linked finaliseLoanBundle
@@ -1067,7 +1067,7 @@ theorem finaliseFinalObject_preserves_finaliseLoanBundle (target : UInt64) (st :
 /-- **The finalisation keeps the IPC bundle**, on a state where every lent
 context is headed by its lender and the scheduling links hold
 (`finaliseFinalObject_preserves_finaliseLoanBundle`). -/
-theorem finaliseFinalObject_preserves_ipcInvariantFull (target : UInt64) (st : SystemState)
+theorem finaliseFinalObject_preserves_ipcInvariantFull (target : UInt32) (st : SystemState)
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
     (hW : lentContextHeadsLenderFrame st) (hL : schedContextLinkInvariant st) :
     ipcInvariantFull (finaliseFinalObject target st) :=
@@ -1098,7 +1098,7 @@ theorem finalisingDeleteBundle.of_objects_scheduler_eq {s s' : SystemState}
 /-- **The finalisation keeps the bundle the delete carries**: its own bundle
 (`finaliseFinalObject_preserves_finaliseLoanBundle`) and the scheduling links
 (`finaliseFinalObject_preserves_schedContextLinkInvariant`). -/
-theorem finaliseFinalObject_preserves_finalisingDeleteBundle (target : UInt64) (st : SystemState)
+theorem finaliseFinalObject_preserves_finalisingDeleteBundle (target : UInt32) (st : SystemState)
     (h : finalisingDeleteBundle st) : finalisingDeleteBundle (finaliseFinalObject target st) :=
   ⟨finaliseFinalObject_preserves_finaliseLoanBundle target st h.1 h.2,
     finaliseFinalObject_preserves_schedContextLinkInvariant target st h.1.2.1 h.2⟩
@@ -1109,7 +1109,7 @@ the retire's (`retireFinalObject_preserves_ipcInvariantFull`,
 `retireFinalObject_keepsLentContextHeads`,
 `retireFinalObject_preserves_schedContextLinkInvariant`). -/
 theorem retireFinalisedObject_preserves_finalisingDeleteBundle (ec : Concurrency.CoreId)
-    (target finalWord : UInt64) (st : SystemState) (h : finalisingDeleteBundle st) :
+    (target finalWord : UInt32) (st : SystemState) (h : finalisingDeleteBundle st) :
     finalisingDeleteBundle (retireFinalisedObject ec target finalWord st) := by
   rcases retireFinalisedObject_cases ec target finalWord st with ⟨_, hR⟩ | ⟨_, hR⟩ <;> rw [hR]
   · -- WS-ZA ZA6.32: an interrupt node's retire writes no object and no

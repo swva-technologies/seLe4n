@@ -234,7 +234,7 @@ no core held it then: on the entry's states the links agree, and no step of the
 entry sets a yield-to code. -/
 theorem offCoreFree_of_yieldFromSince {e : CoreId} {st s : SystemState}
     (B : FinaliseCensusBase st) (hE : SystemState.RunQueueEntryStage st s)
-    {c : SeLe4n.SchedContextId} {sc : SchedContext} {k : UInt64}
+    {c : SeLe4n.SchedContextId} {sc : SchedContext} {k : UInt32}
     (hS : s.getSchedContext? c = some sc) (hC : sc.yieldFromCode = k ∧ k ≠ 0) :
     offCoreFree e st ⟨k⟩ :=
   offCoreFree_of_yieldCode B.yieldNotResident
@@ -607,7 +607,7 @@ other step writes no saved register. -/
 theorem finaliseFinalObject_savedRegsWrittenFree {e : CoreId} {st s : SystemState}
     (B : FinaliseCensusBase st)
     (hR : ReadyChain (fun _ => False) st s)
-    (hL : finalisingDeleteBundle s) (target : UInt64) :
+    (hL : finalisingDeleteBundle s) (target : UInt32) :
     savedRegsWrittenFree e st s (finaliseFinalObject target s) := by
   let P : SystemState → Prop := fun s' =>
     ReadyChain (fun _ => False) st s' ∧
@@ -843,7 +843,7 @@ theorem offCoreFree_of_notHeld {e : CoreId} {st : SystemState} {t : SeLe4n.Threa
 
 /-- **The core release**: the retire keeps every thread's saved registers but
 those of a thread it removes, which no core held. -/
-theorem retireFinalObject_savedRegs (e ec : CoreId) (target finalWord : UInt64) (st : SystemState)
+theorem retireFinalObject_savedRegs (e ec : CoreId) (target finalWord : UInt32) (st : SystemState)
     (hInv : st.objects.invExt) (t : SeLe4n.ThreadId) :
     (retireFinalObject ec target finalWord st).savedRegs t = st.savedRegs t ∨ offCoreFree e st t := by
   unfold SystemState.savedRegs
@@ -956,7 +956,7 @@ theorem delete (B : FinaliseCensusBase st) {ec : CoreId} {c : CSpaceAddr} {s s' 
       hC.1 (cspaceDeleteSlotFinalising_savedRegsWritten B hQ.2.1 hQ.1.2 hD)⟩
 
 /-- A finalisation extends the chain. -/
-theorem finalise (B : FinaliseCensusBase st) (d : UInt64) {s : SystemState}
+theorem finalise (B : FinaliseCensusBase st) (d : UInt32) {s : SystemState}
     (hQ : finaliseCensusChain e st s) : finaliseCensusChain e st (finaliseFinalObject d s) :=
   have hC := hQ.1.finalise d
   ⟨hC, finaliseFinalObject_readyChain d B.objInv B.refined hQ.2.1,

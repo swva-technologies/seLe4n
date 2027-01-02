@@ -506,7 +506,7 @@ theorem cleanupTcbReferences_tlbShootdown_eq
 first waiter can only become none from a `.waiting` state it then corrects to
 `.idle`, and an `.idle` or `.active` notification has no first waiter to
 replace (`WaitRing.removeHead` keeps an empty ring's word `0`). -/
-theorem notificationQueueWellFormed_unlink (notif : Notification) (hc : UInt64)
+theorem notificationQueueWellFormed_unlink (notif : Notification) (hc : UInt32)
     (hHead : notif.waitHeadCode = 0 → hc = 0) (hWF : notificationQueueWellFormed notif) :
     notificationQueueWellFormed
       { notif with
@@ -754,7 +754,7 @@ theorem removeFromNotificationWaitQueue_objects_off (st : SystemState)
       tcb.runLeadNextCode], (⟨w⟩ : SeLe4n.ObjId) ≠ k) :
     (removeFromNotificationWaitQueue st tid).objects[k]? = st.objects[k]? := by
   have hObj := (SystemState.getTcb?_eq_some_iff st tid tcb).mp hT
-  have hw : ∀ f : TCB → UInt64, WaitRing.tcbWordAt st.objects f tid.word = f tcb := by
+  have hw : ∀ f : TCB → UInt32, WaitRing.tcbWordAt st.objects f tid.word = f tcb := by
     intro f; unfold WaitRing.tcbWordAt; rw [show WaitRing.keyOf tid.word = tid.toObjId from rfl, hObj]
   have hne : ∀ w, (⟨w⟩ : SeLe4n.ObjId) ≠ k → k.word ≠ w :=
     fun w h e => h (by cases k; cases e; rfl)
@@ -788,7 +788,7 @@ theorem removeFromBlockingEndpoint_objects_off (st : SystemState)
       tcb.runLeadNextCode], (⟨w⟩ : SeLe4n.ObjId) ≠ k) :
     (removeFromBlockingEndpoint st tid e).objects[k]? = st.objects[k]? := by
   have hObj := (SystemState.getTcb?_eq_some_iff st tid tcb).mp hT
-  have hw : ∀ f : TCB → UInt64, WaitRing.tcbWordAt st.objects f tid.word = f tcb := by
+  have hw : ∀ f : TCB → UInt32, WaitRing.tcbWordAt st.objects f tid.word = f tcb := by
     intro f; unfold WaitRing.tcbWordAt; rw [show WaitRing.keyOf tid.word = tid.toObjId from rfl, hObj]
   have hne : ∀ w, (⟨w⟩ : SeLe4n.ObjId) ≠ k → k.word ≠ w :=
     fun w h e => h (by cases k; cases e; rfl)

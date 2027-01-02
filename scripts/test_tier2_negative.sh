@@ -477,6 +477,15 @@ run_check_with_timeout "TRACE" lake exe smp_information_flow_suite
 # kernel environment from the reachability census's `.olean`, built in Tier 1.
 run_check_with_timeout "TRACE" lake exe state_hold_gate
 
+# The narrow-literal gate (WS-UC UC8): Lean reads a numeral of a fixed-width type
+# modulo the width, silently, so a comparison written for a 64-bit word changes
+# meaning when the word narrows.  It fails on any numeral a kernel declaration
+# gives a machine word, a `Fin`, a `BitVec` or a one-field structure over one
+# (an object id) that the type cannot hold, and unless every planted witness
+# (`SeLe4n/Testing/NarrowLiteralWitnesses.lean`) is reported.  It reads the
+# kernel environment from the reachability census's `.olean`, built in Tier 1.
+run_check_with_timeout "TRACE" lake exe narrow_literal_gate
+
 # The compiled-reach gate (WS-SX SX40, D70): every compiled IR declaration of
 # the kernel image's modules is reached from the image's roots (its `@[export]`
 # and `[init]` declarations), is an `@[inline]` copy or a compiler-derived copy,

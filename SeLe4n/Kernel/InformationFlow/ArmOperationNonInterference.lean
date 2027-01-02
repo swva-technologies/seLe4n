@@ -37,34 +37,42 @@ section ArmOperationProjection
 variable {ctx : LabelingContext} {observer : IfObserver}
 
 /-- **The `.declassify` arm's operation (`declassifyObjectFromCore`) is
-invisible**: an authorised declassification writes only the audit trail, which
-no view reads. -/
+invisible at a hidden caller** (the executing core's current thread): an
+authorised declassification writes only the audit trail, which is in the view of
+an observer above every label alone (`auditTrailObservable`). -/
 theorem declassifyObjectFromCore_preserves_projection {gctx : GenericLabelingContext}
     {declPolicy : DeclassificationPolicy} {c : CoreId} {targetId : SeLe4n.ObjId}
     {st st' : SystemState}
+    (hCallerHigh : ∀ t, st.scheduler.currentOnCore c = some t →
+      objectObservable ctx observer t.toObjId = false)
     (h : declassifyObjectFromCore gctx declPolicy c targetId st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st := by
   unfold declassifyObjectFromCore at h
   split at h
   · cases h
-  · split at h
+  · next t hCur =>
+    split at h
     · cases h
     · rw [(authorizeDeclassificationOnCore_frame _ _ _ _ _ _ _ _ _ h).1]
       exact declassificationAudit_write_preserves_projection ctx observer st _
+        (auditTrailObservable_of_object (hCallerHigh t hCur))
 
-/-- **The `.auditDrain` arm's operation is invisible**: the drain writes only
-the audit trail, which no view reads, and the count it returns is written in
-the caller's return word, which the projection strips. -/
+/-- **The `.auditDrain` arm's operation is invisible at a hidden caller**: the
+drain writes the audit trail, which is in the view of an observer above every
+label alone, and the count it returns in the caller's saved registers.  A
+visible caller's drain is the two-run theorem's (`auditDrain_answersAlike`). -/
 theorem auditDrainVisiblePrefix_preserves_projection {gctx : GenericLabelingContext}
     {monitorClearance : Option SecurityDomain} {c : CoreId} {count n : Nat}
     {tid : SeLe4n.ThreadId} {st st' : SystemState} (hObjInv : st.objects.invExt)
+    (hHigh : objectObservable ctx observer tid.toObjId = false)
     (h : auditDrainVisiblePrefix gctx monitorClearance c count st = .ok (n, st')) :
     projectState ctx observer (Architecture.writeCallReturnWord st' tid n.toUInt64) =
       projectState ctx observer st := by
   obtain ⟨hSt, -, -⟩ := auditDrain_frame gctx monitorClearance c count st n st' h
   subst hSt
-  refine (writeCallReturnWord_preserves_projection ctx observer _ tid _ ?_).trans
-    (declassificationAudit_write_preserves_projection ctx observer st _)
+  refine (writeCallReturnWord_preserves_projection ctx observer _ tid _ hHigh ?_).trans
+    (declassificationAudit_write_preserves_projection ctx observer st _
+      (auditTrailObservable_of_object hHigh))
   exact hObjInv
 
 /-- **The `.schedContextConsumed` arm's operation (`schedContextConsumedOnCore`)

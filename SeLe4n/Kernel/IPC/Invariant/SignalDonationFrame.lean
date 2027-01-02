@@ -454,7 +454,7 @@ from the state the completion is handed names exactly the cores the donation
 writes. -/
 
 /-- **What the guard reads of an object**: a notification's context word. -/
-noncomputable def ntfnContextOf : Option KernelObject → Option UInt64
+noncomputable def ntfnContextOf : Option KernelObject → Option UInt32
   | some (.notification n) => some n.schedContextCode
   | _ => none
 

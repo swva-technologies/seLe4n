@@ -170,8 +170,8 @@ private def corruptThreadRingLinks
       .ok {
         st with
         objects := st.objects.insert tid.toObjId
-          (.tcb { tcb with waitPrevWord := (SeLe4n.ThreadId.linkCode prev).toUInt32,
-                           waitNextWord := (SeLe4n.ThreadId.linkCode next).toUInt32 })
+          (.tcb { tcb with waitPrevWord := (SeLe4n.ThreadId.linkCode prev),
+                           waitNextWord := (SeLe4n.ThreadId.linkCode next) })
       }
   | _ => .error .objectNotFound
 
@@ -1060,7 +1060,7 @@ private def runSlotLinkAgreementChecks : IO Unit := do
       (fun c => !c.2 && c.1 == "cdt slot links fit together as a tree")
   expectBool "control: a sparse radix-16 CNode's links fit together as a tree"
     (linkCheckFails seed) false
-  let withLink (st : SystemState) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) : SystemState :=
+  let withLink (st : SystemState) (s : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) : SystemState :=
     match st.getCNode? wideId with
     | some cn => { st with objects := st.objects.insert wideId (.cnode (cn.setLinkWords s f c w)) }
     | none => st

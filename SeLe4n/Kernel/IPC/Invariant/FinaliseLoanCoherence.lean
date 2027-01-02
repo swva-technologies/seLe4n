@@ -851,7 +851,7 @@ theorem finalRetireAdmitted_reply_unlinked {st : SystemState} {x : SeLe4n.ObjId}
   exact hQ.2
 
 /-- **The retire keeps the fact.** -/
-theorem retireFinalObject_keepsLentContextHeads (ec : Concurrency.CoreId) (target finalWord : UInt64)
+theorem retireFinalObject_keepsLentContextHeads (ec : Concurrency.CoreId) (target finalWord : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) (hW : lentContextHeadsLenderFrame st) :
     lentContextHeadsLenderFrame (retireFinalObject ec target finalWord st) := by
   rcases retireFinalObject_admitted ec target finalWord st with e | hA

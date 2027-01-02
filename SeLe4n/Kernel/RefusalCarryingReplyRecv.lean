@@ -288,7 +288,7 @@ capability of the reply fails and the reply answers it
 (`replyRecvReplyAnswers`), and `0` otherwise.  Out of line, with the state
 borrowed, so nothing is built and the state is not held. -/
 @[noinline] def replyRecvAnsweringCallerCode (ctx : @& LabelingContext) (tid : SeLe4n.ThreadId)
-    (replyWord : UInt64) (extraCaps : Nat) (st : @& SystemState) : UInt64 :=
+    (replyWord : UInt64) (extraCaps : Nat) (st : @& SystemState) : UInt32 :=
   callerExtraCapsFailK st tid extraCaps (fun _ => 0) fun _ =>
     resolveReplyRecvK st tid (SeLe4n.CPtr.ofWord replyWord)
       (fun c => replyRecvReplyAnswers ctx st tid c) (fun _ => 0) (fun _ => 0)
@@ -1070,8 +1070,7 @@ by the reply object the capability at the reply register (x6, WS-SX SX7.3)
 names (`replyRecvReplyLegEdges`).  The slot is resolved in continuation form, so
 nothing is built. -/
 @[inline] def replyRecvTaintCallerCode (st : SystemState) (tid : SeLe4n.ThreadId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (extraCaps : Nat) :
-    UInt64 :=
+    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (extraCaps : Nat) : UInt32 :=
   callerExtraCapsFailK st tid extraCaps (fun _ => 0) fun _ =>
     match callerCspaceRoot st tid with
     | none => 0
@@ -1093,7 +1092,7 @@ nothing is built. -/
 notification words `wN` and sender words `wS` join the server's, then the server's words `wT` — both captured
 before the arm, so the server's are its pre-state's — join the answered
 caller's (`replyRecvTaintStep_eq`). -/
-@[inline] def replyRecvTaintStep (signalCode sourceCode callerCode : UInt64)
+@[inline] def replyRecvTaintStep (signalCode sourceCode callerCode : UInt32)
     (tid : SeLe4n.ThreadId) (wN wS wT : TaintWords) (post : SystemState) : SystemState :=
   sendTaintStep callerCode tid wT (receiveTaintStep signalCode sourceCode tid wN wS post)
 
@@ -1101,7 +1100,7 @@ caller's (`replyRecvTaintStep_eq`). -/
 (`replyRecvEntryRefusalTaint`): where the reply answers the caller the code
 `answered` names, the receive leg's refusal step, then the reply leg's; the
 state as it is where it answers none. -/
-@[inline] def replyRecvEntryRefusalTaintStep (answered sourceCode : UInt64) (awaited : Bool)
+@[inline] def replyRecvEntryRefusalTaintStep (answered sourceCode : UInt32) (awaited : Bool)
     (tid : SeLe4n.ThreadId) (wT wS : TaintWords) (s : SystemState) : SystemState :=
   if answered = 0 then s
   else
@@ -1113,7 +1112,7 @@ state as it is where it answers none. -/
 scalars, so each refusal site of an arm calls it once, the step compiled once
 rather than at every site, and no record is built
 (`replyRecvEntryRefusalStepW_fields`). -/
-@[noinline] def replyRecvEntryRefusalStepW (answered sourceCode : UInt64) (awaited : Bool)
+@[noinline] def replyRecvEntryRefusalStepW (answered sourceCode : UInt32) (awaited : Bool)
     (tid : SeLe4n.ThreadId) (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : UInt64) (bs : Bool)
     (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : UInt64) (as : Bool) (s : SystemState) : SystemState :=
   replyRecvEntryRefusalTaintStep answered sourceCode awaited tid
@@ -1121,7 +1120,7 @@ rather than at every site, and no record is built
 
 /-- The out-of-line refusal step on a record's fields is the step on the
 records.  Unconditional. -/
-theorem replyRecvEntryRefusalStepW_fields (answered sourceCode : UInt64) (awaited : Bool)
+theorem replyRecvEntryRefusalStepW_fields (answered sourceCode : UInt32) (awaited : Bool)
     (tid : SeLe4n.ThreadId) (wT wS : TaintWords) (s : SystemState) :
     replyRecvEntryRefusalStepW answered sourceCode awaited tid
         wT.tag0 wT.tag1 wT.tag2 wT.tag3 wT.tag4 wT.tag5 wT.tag6 wT.tag7 wT.count wT.saturated

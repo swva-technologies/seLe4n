@@ -1281,7 +1281,7 @@ theorem replyRecvAnsweringOnCore_arm_callTake (arm : ReplyRecvArm) (lends : Bool
 
 theorem ReplyRecvArm.callLend_msg (lends : Bool) (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : UInt64 → UInt64) (X : SystemState) (s tid : SeLe4n.ThreadId) (scS : SeLe4n.SchedContextId)
+    (π : UInt32 → UInt32) (X : SystemState) (s tid : SeLe4n.ThreadId) (scS : SeLe4n.SchedContextId)
     (dh rh : CoreId) (hS : r ≠ s) :
     ReplyRecvArm.callLend lends (X.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) s tid scS dh rh =
       (ReplyRecvArm.callLend lends X s tid scS dh rh).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
@@ -2607,13 +2607,13 @@ theorem replyRecvTransferOnCore_arm_callFaultTakeLong (arm : ReplyRecvArm) (lend
 
 /-- Whether the server `tid` is a thread whose field `f` reads zero. -/
 @[inline] def replyRecvServerReadsZero (st : SystemState) (tid : SeLe4n.ThreadId)
-    (f : TCB → UInt64) : Bool :=
+    (f : TCB → UInt32) : Bool :=
   match st.getTcb? tid with
   | some rt => f rt == 0
   | none => false
 
 theorem replyRecvServerReadsZero_spec {st : SystemState} {tid : SeLe4n.ThreadId}
-    {f : TCB → UInt64} (h : replyRecvServerReadsZero st tid f = true) :
+    {f : TCB → UInt32} (h : replyRecvServerReadsZero st tid f = true) :
     ∃ rt, st.getTcb? tid = some rt ∧ f rt = 0 := by
   unfold replyRecvServerReadsZero at h
   cases hT : st.getTcb? tid with

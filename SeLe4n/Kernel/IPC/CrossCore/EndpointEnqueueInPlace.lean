@@ -34,14 +34,14 @@ across this call, each keeps the other field and rewrites its record in place. -
 
 /-- The endpoint an enqueue leaves: its first waiter `w` and the side that
 waits, rewritten in its cell (the side through `Endpoint.withSide`). -/
-@[inline] def enqueueEndpoint (isReceiveQ : Bool) (w : UInt64) : KernelObject → KernelObject
+@[inline] def enqueueEndpoint (isReceiveQ : Bool) (w : UInt32) : KernelObject → KernelObject
   | .endpoint e => .endpoint (Endpoint.withSide isReceiveQ { e with waitHeadCode := w })
   | o => o
 
 /-- The enqueue's writes, each in its slot: the endpoint's word and side, then
 the ring's links, given the ring's first waiter `h` read before the writes. -/
 @[inline] def storeEndpointEnqueue (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (h : UInt64) : SystemState :=
+    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (h : UInt32) : SystemState :=
   linkNtfnWaiter
     (st.modifyObject endpointId
       (enqueueEndpoint isReceiveQ (WaitRing.headAfterInsert st.objects h tid.word)))
@@ -95,7 +95,7 @@ theorem enqueueSideAdmits_send_of_recvHead_none {ep : Endpoint}
 waiter `h`, the thread is still a thread differing only in its ring links, its
 key found as before and every store check passing as before. -/
 theorem storeEndpointEnqueue_tcbFrame (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (ep : Endpoint) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (rt : TCB) (h : UInt64)
+    (ep : Endpoint) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (rt : TCB) (h : UInt32)
     (hE : st.objects[endpointId]? = some (.endpoint ep))
     (hR : st.objects[tid.toObjId]? = some (.tcb rt))
     (hG : enqueuesInPlace st endpointId tid = true) :
@@ -183,7 +183,7 @@ theorem endpointEnqueue_inPlace_eq (st : SystemState) (endpointId : SeLe4n.ObjId
 /-- **A guarded enqueue leaves a Reply's slot**: it writes the endpoint in place
 and ring links, and the Reply's key holds neither. -/
 theorem storeEndpointEnqueue_replySlotInPlace (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (ep : Endpoint) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (h : UInt64)
+    (ep : Endpoint) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (h : UInt32)
     (hE : st.objects[endpointId]? = some (.endpoint ep))
     (hG : enqueuesInPlace st endpointId tid = true)
     {rk : SeLe4n.ObjId} {r : Reply} (hRp : replySlotInPlace st rk r) :

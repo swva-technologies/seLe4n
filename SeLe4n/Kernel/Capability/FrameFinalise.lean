@@ -801,7 +801,7 @@ retired), all read before the delete by
 the delete writes: the state from before the delete is then dead when the
 delete runs, and its stores are made in place. -/
 @[noinline] noncomputable def cspaceDeleteThenFinalise (executingCore : Concurrency.CoreId)
-    (named : List SeLe4n.ObjId) (pages : List MappedPage) (target finalWord : UInt64)
+    (named : List SeLe4n.ObjId) (pages : List MappedPage) (target finalWord : UInt32)
     (addr : CSpaceAddr) : Kernel Unit :=
   fun st =>
     match cspaceDeleteSlot addr st with
@@ -2013,7 +2013,7 @@ inductive FinalisingDeleteChain (ec : Concurrency.CoreId) : SystemState → Syst
   | step {s1 s2 s3 : SystemState} (c : CSpaceAddr)
       (hD : cspaceDeleteSlotFinalising ec c s1 = .ok ((), s2))
       (hRest : FinalisingDeleteChain ec s2 s3) : FinalisingDeleteChain ec s1 s3
-  | finalise {s1 s3 : SystemState} (target : UInt64)
+  | finalise {s1 s3 : SystemState} (target : UInt32)
       (hRest : FinalisingDeleteChain ec (finaliseFinalObject target s1) s3) :
       FinalisingDeleteChain ec s1 s3
   | exchange {s1 s3 : SystemState} (a b : SlotRef) (hA : s1.slotNamesHolder a)
@@ -2025,7 +2025,7 @@ every exchange keeps.** -/
 theorem FinalisingDeleteChain.closed {ec : Concurrency.CoreId} (Q : SystemState → Prop)
     (hStep : ∀ (c : CSpaceAddr) (s s' : SystemState), Q s →
       cspaceDeleteSlotFinalising ec c s = .ok ((), s') → Q s')
-    (hFin : ∀ (target : UInt64) (s : SystemState), Q s → Q (finaliseFinalObject target s))
+    (hFin : ∀ (target : UInt32) (s : SystemState), Q s → Q (finaliseFinalObject target s))
     (hExch : ∀ (a b : SlotRef) (s : SystemState), Q s → s.slotNamesHolder a →
       s.slotNamesHolder b → Q (s.exchangeSlots a b)) :
     ∀ {st st' : SystemState}, FinalisingDeleteChain ec st st' → Q st → Q st'
@@ -2683,7 +2683,7 @@ theorem cspaceDeleteSlotZombie_closed {ec : Concurrency.CoreId} {addr : CSpaceAd
     {st st' : SystemState} (Q : SystemState → Prop)
     (hDel : ∀ (c : CSpaceAddr) (s s' : SystemState), Q s →
       cspaceDeleteSlotFinalising ec c s = .ok ((), s') → Q s')
-    (hFin : ∀ (target : UInt64) (s : SystemState), Q s → Q (finaliseFinalObject target s))
+    (hFin : ∀ (target : UInt32) (s : SystemState), Q s → Q (finaliseFinalObject target s))
     (hExch : ∀ (a b : SlotRef) (s : SystemState), Q s → s.slotNamesHolder a →
       s.slotNamesHolder b → Q (s.exchangeSlots a b))
     (hQ : Q st) (h : cspaceDeleteSlotZombie ec addr st = .ok ((), st')) : Q st' :=
@@ -2955,7 +2955,7 @@ theorem copyThreadSpacesZombie_closed {ec : Concurrency.CoreId} {st st' : System
     (Q : SystemState → Prop)
     (hDel : ∀ (c : CSpaceAddr) (s s' : SystemState), Q s →
       cspaceDeleteSlotFinalising ec c s = .ok ((), s') → Q s')
-    (hFin : ∀ (target : UInt64) (s : SystemState), Q s → Q (finaliseFinalObject target s))
+    (hFin : ∀ (target : UInt32) (s : SystemState), Q s → Q (finaliseFinalObject target s))
     (hExch : ∀ (a b : SlotRef) (s : SystemState), Q s → s.slotNamesHolder a →
       s.slotNamesHolder b → Q (s.exchangeSlots a b))
     (hSet : ∀ s s', Q s → copyThreadSpaces ec s vtid cnSrc vrSrc cnData fhSrc = .ok s' → Q s')
@@ -3083,7 +3083,7 @@ theorem cspaceRevokeCdtFinalising_closed {ec : Concurrency.CoreId} {addr : CSpac
     {st st' : SystemState} (Q : SystemState → Prop)
     (hDel : ∀ (c : CSpaceAddr) (s s' : SystemState), Q s →
       cspaceDeleteSlotFinalising ec c s = .ok ((), s') → Q s')
-    (hFin : ∀ (target : UInt64) (s : SystemState), Q s → Q (finaliseFinalObject target s))
+    (hFin : ∀ (target : UInt32) (s : SystemState), Q s → Q (finaliseFinalObject target s))
     (hExch : ∀ (a b : SlotRef) (s : SystemState), Q s → s.slotNamesHolder a →
       s.slotNamesHolder b → Q (s.exchangeSlots a b))
     (hQ : Q st) (h : cspaceRevokeCdtFinalising ec addr st = .ok ((), st')) : Q st' :=

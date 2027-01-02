@@ -308,10 +308,16 @@ MACHINERY_PINS = {
     # `asid_pools_kept` syntax and its four rules moved to `Model/State.lean`
     # (pinned below), beside `storeObject_asidPools`, so the records frames'
     # `pools` fields can default to it.
-    ("SeLe4n/Kernel/InformationFlow/Projection.lean", "syntax"): 1,
-    ("SeLe4n/Kernel/InformationFlow/Projection.lean", "macro_rules"): 4,
-    ("SeLe4n/Kernel/InformationFlow/Projection.lean", "macro"): 3,
-    ("SeLe4n/Kernel/InformationFlow/Invariant/Helpers.lean", "macro_rules"): 2,
+    # v0.38.30: the `machine_kept` / `resident_close` tactics, which close a
+    # projection proof's resident-thread component from the step's machine
+    # equality, with their `cspaceInsertSlot_preserves_machine` rule.
+    # v0.38.31: `audit_trail_kept` / `audit_trail_close`, the same for the
+    # audit trail's component, with their `projectAuditTrail_cspaceInsertSlot`
+    # rule.
+    ("SeLe4n/Kernel/InformationFlow/Projection.lean", "syntax"): 3,
+    ("SeLe4n/Kernel/InformationFlow/Projection.lean", "macro_rules"): 12,
+    ("SeLe4n/Kernel/InformationFlow/Projection.lean", "macro"): 5,
+    ("SeLe4n/Kernel/InformationFlow/Invariant/Helpers.lean", "macro_rules"): 4,
     # WS-ZA ZA5.11: the `taint_words_kept` tactic, which discharges "this
     # thread write keeps the taint words"; a tactic macro mints no declaration.
     # WS-ZA ZA6.6: the `yield_code_kept` tactic, which discharges "this thread

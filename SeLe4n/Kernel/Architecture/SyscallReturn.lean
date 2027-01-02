@@ -620,11 +620,6 @@ drops the delivered message (`TCB.withDeliveredFrame`), one `updateTcb`. -/
     (frame : SyscallReturnFrame) : SystemState :=
   st.updateTcb tid (·.withDeliveredFrame frame)
 
-theorem writeDeliveredFrameToTcb_id_when_not_tcb (st : SystemState) (tid : SeLe4n.ThreadId)
-    (frame : SyscallReturnFrame) (hNot : st.getTcb? tid = none) :
-    writeDeliveredFrameToTcb st tid frame = st :=
-  SystemState.updateTcb_eq_self_of_none hNot _
-
 theorem writeDeliveredFrameToTcb_objects_ne (st : SystemState) (tid : SeLe4n.ThreadId)
     (frame : SyscallReturnFrame) (oid : SeLe4n.ObjId) (hNe : oid ≠ tid.toObjId)
     (hObjInv : st.objects.invExt) :

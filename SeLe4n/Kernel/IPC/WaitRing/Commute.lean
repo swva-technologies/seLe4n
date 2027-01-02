@@ -28,7 +28,7 @@ variable {F : KernelObject → KernelObject} {g : TCB → TCB}
 
 /-- A ring field reads the same after the slot rewrite. -/
 theorem tcbWordAt_mapValueAt (hB : RingBlind F g) (o : ObjectStore) (k : SeLe4n.ObjId)
-    {fld : TCB → UInt64} (hf : ∀ t, fld (g t) = fld t) (x : Word) :
+    {fld : TCB → UInt32} (hf : ∀ t, fld (g t) = fld t) (x : Word) :
     tcbWordAt (o.mapValueAt k F) fld x = tcbWordAt o fld x := by
   unfold tcbWordAt
   rw [ObjectStore.getElem?_mapValueAt]
@@ -92,19 +92,19 @@ theorem writeTcb_mapValueAt (hB : RingBlind F g) (o : ObjectStore) (k : SeLe4n.O
 
 theorem setNx_mapValueAt (hB : RingBlind F g) (o : ObjectStore) (k : SeLe4n.ObjId) (x v : Word) :
     setNx (o.mapValueAt k F) x v = (setNx o x v).mapValueAt k F :=
-  writeTcb_mapValueAt hB o k x fun t => hB.setNx t v.toUInt32
+  writeTcb_mapValueAt hB o k x fun t => hB.setNx t v
 
 theorem setPv_mapValueAt (hB : RingBlind F g) (o : ObjectStore) (k : SeLe4n.ObjId) (x v : Word) :
     setPv (o.mapValueAt k F) x v = (setPv o x v).mapValueAt k F :=
-  writeTcb_mapValueAt hB o k x fun t => hB.setPv t v.toUInt32
+  writeTcb_mapValueAt hB o k x fun t => hB.setPv t v
 
 theorem setGn_mapValueAt (hB : RingBlind F g) (o : ObjectStore) (k : SeLe4n.ObjId) (x v : Word) :
     setGn (o.mapValueAt k F) x v = (setGn o x v).mapValueAt k F :=
-  writeTcb_mapValueAt hB o k x fun t => hB.setGn t v.toUInt32
+  writeTcb_mapValueAt hB o k x fun t => hB.setGn t v
 
 theorem setGp_mapValueAt (hB : RingBlind F g) (o : ObjectStore) (k : SeLe4n.ObjId) (x v : Word) :
     setGp (o.mapValueAt k F) x v = (setGp o x v).mapValueAt k F :=
-  writeTcb_mapValueAt hB o k x fun t => hB.setGp t v.toUInt32
+  writeTcb_mapValueAt hB o k x fun t => hB.setGp t v
 
 theorem clearOwnO_mapValueAt (hB : RingBlind F g) (o : ObjectStore) (k : SeLe4n.ObjId) (x : Word) :
     clearOwnO (o.mapValueAt k F) x = (clearOwnO o x).mapValueAt k F :=

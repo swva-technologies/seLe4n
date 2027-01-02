@@ -26,12 +26,12 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 
 /-- `ThreadId.ofLinkCode c` names a thread exactly when the link word is nonzero. -/
-theorem threadId_ofLinkCode_isSome (c : UInt64) :
+theorem threadId_ofLinkCode_isSome (c : UInt32) :
     (SeLe4n.ThreadId.ofLinkCode c).isSome = (c != 0) := by
   by_cases h : c = 0 <;> simp [SeLe4n.ThreadId.ofLinkCode, h]
 
 /-- `ObjId.ofLinkCode c` names an object exactly when the link word is nonzero. -/
-theorem objId_ofLinkCode_isSome (c : UInt64) :
+theorem objId_ofLinkCode_isSome (c : UInt32) :
     (SeLe4n.ObjId.ofLinkCode c).isSome = (c != 0) := by
   by_cases h : c = 0 <;> simp [SeLe4n.ObjId.ofLinkCode, h]
 

@@ -221,19 +221,19 @@ crosses the entry's effects where an optional thread would be a cell. -/
     (PerCoreFlags × Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × Option SeLe4n.ThreadId) →
     (PerCoreFlags × Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
-      Architecture.RestoreTarget × UInt64)
+      Architecture.RestoreTarget × UInt32)
   | (a, e, f, g, h) => (a, e, f, g, SeLe4n.ThreadId.linkCode h)
 
 /-- **The local successor on the caller's code** (0 for none), as the compiled
 step reads it: the caller's presence tested on its code, so the step builds no
 `Option` for the caller (`scheduleLocalSuccessorFromCode_eq`). -/
-@[inline] def scheduleLocalSuccessorFromCode (callerCode : UInt64) (post : SystemState)
+@[inline] def scheduleLocalSuccessorFromCode (callerCode : UInt32) (post : SystemState)
     (execCore : CoreId) : SystemState :=
   if callerCode != 0 && (post.scheduler.currentOnCore execCore).isNone then
     handleRescheduleOnCoreState post execCore
   else post
 
-theorem scheduleLocalSuccessorFromCode_eq (callerCode : UInt64) (post : SystemState)
+theorem scheduleLocalSuccessorFromCode_eq (callerCode : UInt32) (post : SystemState)
     (execCore : CoreId) :
     scheduleLocalSuccessorFromCode callerCode post execCore =
       CoreDispatch.scheduleLocalSuccessorFrom (SeLe4n.ThreadId.ofLinkCode callerCode)
@@ -255,7 +255,7 @@ value-returning syscall builds neither its outcome nor its frame. -/
     (UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 ×
       PerCoreFlags ×
       Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
-      Architecture.RestoreTarget × UInt64) × SystemState :=
+      Architecture.RestoreTarget × UInt32) × SystemState :=
   let callerCode := st.scheduler.currentCode.get execCore
   let pending0 := reschedulePendingSnapshot st
   let returnable := contextReturnableAtEntryOfCode (syscallNumberIsReplyRecv syscallNum) st

@@ -179,13 +179,38 @@ theorem clampTag_lt (k : UInt64) : clampTag k < 8 := by
   · assumption
   · decide
 
+/-- A target word read from a slot, checked against its constructor: a word
+naming an id (`CapTarget.WordFits`) that is not below `2 ^ 32` is refused and
+read as `0`, never truncated.  No written slot holds one (`ofSlotWords_words`).
+The word is tested first: every written slot fails that one comparison, so the
+constructor is read only for a word at or past `2 ^ 32`. -/
+@[inline] def clampTargetWord (k w : UInt64) : UInt64 :=
+  if !(w < 0x100000000) && (k == 0 || k == 1 || k == 7) then 0 else w
+
+theorem clampTargetWord_fits (k w : UInt64) : CapTarget.WordFits k (clampTargetWord k w) := by
+  intro hk
+  unfold clampTargetWord
+  have hk' : (k == 0 || k == 1 || k == 7) = true := by
+    rcases hk with h | h | h <;> simp [h]
+  by_cases hw : w < 0x100000000
+  · simp [hk', hw]
+  · simp only [hk', hw, decide_false, Bool.not_false, Bool.and_self, ↓reduceIte]; decide
+
+theorem clampTargetWord_of_fits {k w : UInt64} (h : CapTarget.WordFits k w) :
+    clampTargetWord k w = w := by
+  unfold clampTargetWord
+  by_cases hk : (k == 0 || k == 1 || k == 7) = true
+  · have : k = 0 ∨ k = 1 ∨ k = 7 := by simp at hk; rcases hk with (h | h) | h <;> simp [h]
+    simp [h this]
+  · simp [hk]
+
 /-- **The capability a slot's words hold**: none where the head is zero. -/
 @[inline] def ofSlotWords (head target badge vaddr epoch free guard : UInt64) :
     Option Capability :=
   if head = 0 then none
   else some
     { targetTag := clampTag (headTag head)
-      targetWord := target
+      targetWord := clampTargetWord (clampTag (headTag head)) target
       rights := .ofByte (headRights head)
       badgeWord := SeLe4n.Badge.ofWord badge
       badged := headBadged head
@@ -196,7 +221,8 @@ theorem clampTag_lt (k : UInt64) : clampTag k < 8 := by
       freeIndexWord := free
       cnodeGuard := guard
       cnodeGuardSize := headGuardSize head
-      targetTag_lt := clampTag_lt _ }
+      targetTag_lt := clampTag_lt _
+      targetWord_fits := clampTargetWord_fits _ _ }
 
 theorem targetTag_toNat_lt (c : Capability) : c.targetTag.toNat < 8 :=
   UInt64.lt_iff_toNat_lt.mp c.targetTag_lt
@@ -212,7 +238,7 @@ theorem ofSlotWords_words (c : Capability) :
   rw [ofSlotWords, ite_eq_right c.head_ne_zero]
   simp only [head, headTag_headWord hT, headRights_headWord hT, headGuardSize_headWord hT,
     headBadged_headWord hT, headMapped_headWord hT, headAsid_headWord hT, clampTag,
-    ite_eq_left c.targetTag_lt, AccessRightSet.ofByte_word]
+    ite_eq_left c.targetTag_lt, AccessRightSet.ofByte_word, clampTargetWord_of_fits c.targetWord_fits]
   rfl
 
 /-- An empty slot's words hold no capability. -/

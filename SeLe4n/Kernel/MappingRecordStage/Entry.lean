@@ -139,7 +139,7 @@ theorem deferResidentElsewhere_mappingStage (st : SystemState) (c : CoreId) :
 resident elsewhere, and the machine's residency record. -/
 theorem settleResidencyOnCore_mappingStage (st : SystemState) (c : CoreId) :
     MappingStage H st (CoreDispatch.settleResidencyOnCore st c) := by
-  have key : ∀ (X : SystemState) (o n : UInt64),
+  have key : ∀ (X : SystemState) (o n : UInt32),
       MappingStage H X (CoreDispatch.pokeReleasedResident X c o n) := fun X o n =>
     MappingStage.of_objects_eq (CoreDispatch.pokeReleasedResident_objects _ _ _ _)
       (by rcases CoreDispatch.pokeReleasedResident_cases X c o n with h | ⟨_, -, h⟩ <;>

@@ -62,7 +62,7 @@ end SlotsShrink
 -- ============================================================================
 
 /-- **The finalisation writes no slot and keeps the capability invariants.** -/
-theorem finaliseFinalObject_slots (target : UInt64) {st : SystemState}
+theorem finaliseFinalObject_slots (target : UInt32) {st : SystemState}
     (hB : capabilityInvariantBundle st) :
     capabilityInvariantBundle (finaliseFinalObject target st) ∧
       ∀ r, (finaliseFinalObject target st).slotCapAt r = st.slotCapAt r :=

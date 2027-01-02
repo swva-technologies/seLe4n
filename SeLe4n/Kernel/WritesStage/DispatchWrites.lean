@@ -324,7 +324,7 @@ theorem dispatchCapabilityOnly {decoded : SyscallDecodeResult} {cap : Capability
   split at hk <;> (try cases hk) <;> (revert h; cases cap.target <;> intro h) <;>
     dsimp only at h <;> (repeat' split at h) <;> (try dsimp only at h) <;> arm_leaf h
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 16000000 in
 /-- Every arm the checked dispatch runs on a resolved capability appends at most
 `armWriteBound` writes. -/
 theorem dispatchWithCapChecked {ctx : LabelingContext} {decoded : SyscallDecodeResult}

@@ -207,7 +207,7 @@ and, when it is current, the core's bank, each in its slot, so no frame
 record is passed.  A call, not inlined, so the state arrives exclusive: inlined
 into the entry, the branches that answer `post` unchanged kept it alive across
 the writes. -/
-@[noinline] def stageCallerReturnWords (callerCode : UInt64) (post : SystemState)
+@[noinline] def stageCallerReturnWords (callerCode : UInt32) (post : SystemState)
     (c : CoreId) (tag w0 w1 w2 w3 w4 w5 : UInt64) : SystemState :=
   if tag = 0 then
     if callerCode = 0 then post else
@@ -227,7 +227,7 @@ the writes. -/
       else rewindCallerToSvc post tid
   else post
 
-theorem stageCallerReturnFor_eq_words (callerCode : UInt64) (post : SystemState)
+theorem stageCallerReturnFor_eq_words (callerCode : UInt32) (post : SystemState)
     (c : CoreId) (o : SyscallOutcome) :
     stageCallerReturnFor (SeLe4n.ThreadId.ofLinkCode callerCode) post c o =
       stageCallerReturnWords callerCode post c o.words.1 o.words.2.1 o.words.2.2.1

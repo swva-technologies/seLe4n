@@ -36,7 +36,7 @@ nine low bits (`TableEntries.writeEntry`).  A table entry's words are the
 child's table descriptor and the child's object (`tableEntryObjectWord`). -/
 
 /-- The second word of a table entry: the object of the table it names. -/
-@[inline] def tableEntryObjectWord (table : SeLe4n.ObjId) : UInt64 := table.word
+@[inline] def tableEntryObjectWord (table : SeLe4n.ObjId) : UInt64 := table.word64
 
 /-- The root with entry `j` of its top level written. -/
 @[inline] def _root_.SeLe4n.Model.VSpaceRoot.withTopEntry (root : VSpaceRoot) (j : Nat)
@@ -315,8 +315,7 @@ theorem word_le_one_iff (l : UInt64) : l ≤ 1 ↔ l.toNat ≤ 1 := by
 
 /-- The table one level above `(level, index)`, on words: one walk, `0` where
 it stops short. -/
-@[inline] def parentTableWordW (st : SystemState) (rootId : SeLe4n.ObjId) (level index : UInt64) :
-    UInt64 :=
+@[inline] def parentTableWordW (st : SystemState) (rootId : SeLe4n.ObjId) (level index : UInt64) : UInt32 :=
   walkTableW st rootId (level - 1) (index >>> 9)
 
 theorem parentTableWordW_eq (st : SystemState) (rootId : SeLe4n.ObjId) {level : UInt64}
@@ -420,7 +419,11 @@ shares one copy of the index arithmetic. -/
 @[inline] def leafEpochAtW (st : SystemState) (rootId : SeLe4n.ObjId)
     (vaddr : SeLe4n.VAddr) : UInt64 :=
   let i := vaddr.word >>> 12
-  nextTableWordW st (walkTableW st rootId 3 (i >>> 9)) i
+  let table := walkTableW st rootId 3 (i >>> 9)
+  if table == 0 then 0
+  else match st.getPageTable? ⟨table⟩ with
+    | some t => t.entries.secondWordW i
+    | none => 0
 
 theorem leafEntryIndex_word (vaddr : SeLe4n.VAddr) : (vaddr.word >>> 12).toNat = leafEntryIndex vaddr := by
   rw [leafEntryIndex_eq_impl]; rfl
@@ -439,11 +442,8 @@ theorem walkTableW_leaf (st : SystemState) (rootId : SeLe4n.ObjId) (vaddr : SeLe
 @[csimp] theorem leafEpochAt_eq_word : @leafEpochAt = @leafEpochAtW := by
   funext st rootId vaddr
   unfold leafEpochAt leafEpochAtW parentSlotPresent parentSlotTable
-  simp only [walkTableW_leaf, nextTableWordW_eq, leafEntryIndex_word, nextTableWord]
-  by_cases h0 : walkTable st rootId (4 - 1) (leafEntryIndex vaddr >>> 9) = 0
-  · simp [h0]
-  · rw [ite_eq_left (by simpa using h0), ite_eq_right h0]
-    cases st.getPageTable? ⟨walkTable st rootId (4 - 1) (leafEntryIndex vaddr >>> 9)⟩ <;> rfl
+  simp only [walkTableW_leaf, TableEntries.secondWordW_eq, leafEntryIndex_word]
+  by_cases h0 : walkTable st rootId (4 - 1) (leafEntryIndex vaddr >>> 9) = 0 <;> simp [h0]
 
 /-- **A store, then an entry write**: what a frame map or unmap leaves, the
 root stored and then the page's leaf entry written.  The store never refuses,

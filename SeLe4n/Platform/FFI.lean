@@ -847,8 +847,8 @@ def retypedObjectIdWord (st : SystemState) (core : SeLe4n.Kernel.Concurrency.Cor
         match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
         | some cap =>
           match cap.target with
-          | .object id => id.word
-          | .asidPool p => p.word
+          | .object id => id.word64
+          | .asidPool p => p.word64
           | _ => retypedObjectIdRefused
         | none => retypedObjectIdRefused)
 
@@ -888,7 +888,7 @@ built in its untyped's range the read is of that range, after the entry that
 built it committed: the heap exerciser holds it to the carved kind, so a commit
 write that landed on the object would show here.  A plain word: it builds
 nothing. -/
-def objectKindWord (st : SystemState) (id : UInt64) : UInt64 :=
+def objectKindWord (st : SystemState) (id : UInt32) : UInt64 :=
   match st.getObject? ⟨id⟩ with
   | some (.tcb _) => 0
   | some (.endpoint _) => 1
@@ -909,7 +909,7 @@ readiness gate and inside the kernel-entry bracket
 (`smp_exercisers::lean_object_kind_word`, a `LEAN_READY_GATED_SEAMS` entry in
 `build.rs`). -/
 @[export lean_object_kind]
-def objectKindExport (id : UInt64) : BaseIO UInt64 :=
+def objectKindExport (id : UInt32) : BaseIO UInt64 :=
   kernelStateRef.modifyGet fun st => (objectKindWord st id, st)
 
 /-- WS-SX SX61.1: **the thread running on core `c` and the scheduling context
@@ -923,7 +923,7 @@ def runningContextWord (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId)
   | none => noRunningThreadWord
   | some t =>
     match st.getObject? t.toObjId with
-    | some (.tcb tcb) => (t.toObjId.word <<< 32) ||| tcb.scBindingScCode
+    | some (.tcb tcb) => (t.toObjId.word64 <<< 32) ||| tcb.scBindingScCode.toUInt64
     | _ => retypedObjectIdRefused
 
 /-- WS-SX SX61.1: **the scheduling context of the thread running on a core, on
@@ -3930,7 +3930,7 @@ Pipeline:
      for the syscalls `refusalSeamClass` admits.  Beside the report slot's
      clearing (7), this is the only way the committed error state differs
      from the argument-spilled one, it is
-     invisible to the caller and to every observer
+     invisible to the caller and to every observer not cleared for every label
      (`refusalLedger_write_is_caller_invisible`, `recordSyscallRefusal_frame`),
      and it preserves the bundle
      (`recordSyscallRefusal_preserves_proofLayerInvariantBundle`).
@@ -5077,7 +5077,7 @@ Equal to the specification through `syscallDispatchFromAbiWords_eq`. -/
     (SD-020..SD-023).  New code must not call it. -/
 noncomputable def suspendThreadInner (tid : UInt64) : BaseIO UInt32 := do
   let st ← getKernelState
-  let threadId := (⟨tid⟩ : SeLe4n.ThreadId)
+  let threadId := (SeLe4n.ThreadId.ofWord64? tid).getD SeLe4n.ThreadId.sentinel
   match threadId.toValid? with
   | none =>
       -- Sentinel rejected at the FFI boundary; matches the

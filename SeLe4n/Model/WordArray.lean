@@ -939,11 +939,6 @@ theorem ext {v w : WordVec n} (h : ∀ i : Fin n, v.get i = w.get i) : v = w := 
 /-- The words, each read through `f`, as a vector (a proof view). -/
 noncomputable def map {α : Type} (f : UInt64 → α) (v : WordVec n) : Vector α n := Vector.ofFn fun i => f (v.get i)
 
-@[simp] theorem get_map {α : Type} (f : UInt64 → α) (v : WordVec n) (i : Fin n) :
-    (v.map f).get i = f (v.get i) := by
-  unfold map
-  exact Vector.getElem_ofFn i.isLt
-
 theorem byteCount_toNat {n : Nat} (h : 8 * n < USize.size) :
     ((8 : UInt64) * n.toUInt64).toNat = 8 * n := by
   have := USize.size_le
@@ -1061,5 +1056,89 @@ instance : DecidableEq (WordVec n) := fun a b =>
   else isFalse (fun e => h (e ▸ rfl))
 
 end WordVec
+
+/-- **`n` 32-bit words held unboxed**: a `WordVec` whose every word fits 32
+bits, read as a `UInt32` and written from one.  A per-core thread link is a
+32-bit object id, so the vector's type says so: a read cannot see a word past
+`2 ^ 32`, and a reader needs no refusal. -/
+structure WordVec32 (n : Nat) where
+  words : WordVec n
+  fits : ∀ i : Fin n, words.get i < 0x100000000
+
+namespace WordVec32
+
+variable {n : Nat}
+
+/-- Word `i`, read in place. -/
+@[inline] def get (v : WordVec32 n) (i : Fin n) : UInt32 := (v.words.get i).toUInt32
+
+theorem get_toUInt64 (v : WordVec32 n) (i : Fin n) : (v.get i).toUInt64 = v.words.get i := by
+  have := v.fits i
+  unfold get
+  apply UInt64.toNat_inj.mp
+  rw [UInt32.toNat_toUInt64, UInt64.toNat_toUInt32]
+  exact Nat.mod_eq_of_lt (by rw [UInt64.lt_iff_toNat_lt] at this; simpa using this)
+
+/-- Write word `i` in place. -/
+@[inline] def set (v : WordVec32 n) (i : Nat) (x : UInt32) (h : i < n) : WordVec32 n :=
+  ⟨v.words.set i x.toUInt64 h, fun j => by
+    by_cases e : (⟨i, h⟩ : Fin n) = j
+    · subst e
+      rw [show v.words.set i x.toUInt64 h = v.words.set (⟨i, h⟩ : Fin n).val x.toUInt64
+          (⟨i, h⟩ : Fin n).isLt from rfl, WordVec.get_set_eq, UInt64.lt_iff_toNat_lt,
+        UInt32.toNat_toUInt64]
+      exact x.toNat_lt
+    · rw [WordVec.get_set_ne v.words ⟨i, h⟩ j _ e]; exact v.fits j⟩
+
+@[simp] theorem get_set_eq (v : WordVec32 n) (i : Fin n) (x : UInt32) :
+    (v.set i.val x i.isLt).get i = x := by
+  unfold get set; dsimp only; rw [WordVec.get_set_eq]; simp
+
+theorem get_set_ne (v : WordVec32 n) (i j : Fin n) (x : UInt32) (h : i ≠ j) :
+    (v.set i.val x i.isLt).get j = v.get j := by
+  unfold get set; dsimp only; rw [WordVec.get_set_ne _ _ _ _ h]
+
+theorem ext {v w : WordVec32 n} (h : ∀ i : Fin n, v.get i = w.get i) : v = w := by
+  cases v with | mk a ha => cases w with | mk b hb =>
+  have : a = b := WordVec.ext fun i => by
+    have e := congrArg UInt32.toUInt64 (h i)
+    rwa [get_toUInt64, get_toUInt64] at e
+  subst this; rfl
+
+/-- Writing a word back unchanged is the identity. -/
+@[simp] theorem set_get_self (v : WordVec32 n) (i : Fin n) : v.set i.val (v.get i) i.isLt = v :=
+  ext fun j => by
+    by_cases h : i = j
+    · subst h; exact get_set_eq _ _ _
+    · exact get_set_ne _ _ _ _ h
+
+/-- The words, each read through `f`, as a vector (a proof view). -/
+noncomputable def map {α : Type} (f : UInt32 → α) (v : WordVec32 n) : Vector α n :=
+  Vector.ofFn fun i => f (v.get i)
+
+@[simp] theorem get_map {α : Type} (f : UInt32 → α) (v : WordVec32 n) (i : Fin n) :
+    (v.map f).get i = f (v.get i) := by
+  unfold map
+  exact Vector.getElem_ofFn i.isLt
+
+/-- `n` zero words. -/
+def zero (n : Nat) (h : 8 * n < USize.size) : WordVec32 n :=
+  ⟨WordVec.zero n h, fun i => by rw [WordVec.get_zero]; decide⟩
+
+@[simp] theorem get_zero (m : Nat) (h : 8 * m < USize.size) (i : Fin m) : (zero m h).get i = 0 := by
+  unfold get zero; dsimp only; rw [WordVec.get_zero]; rfl
+
+/-- A fresh copy that shares nothing (`WordVec.unshare`). -/
+@[inline] def unshare (v : WordVec32 n) : WordVec32 n :=
+  ⟨v.words.unshare, by rw [WordVec.unshare_eq]; exact v.fits⟩
+
+@[simp] theorem unshare_eq (v : WordVec32 n) : v.unshare = v := by
+  cases v; simp [unshare]
+
+noncomputable instance : DecidableEq (WordVec32 n) := fun a b =>
+  if h : a.words = b.words then isTrue (by cases a; cases b; simp only at h; subst h; rfl)
+  else isFalse (fun e => h (e ▸ rfl))
+
+end WordVec32
 
 end SeLe4n

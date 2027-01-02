@@ -55,10 +55,10 @@ structure TcbRecordView where
   ipc : ThreadIpcState
   state : ThreadState
   faulted : Bool
-  waitPrev : UInt64
-  waitNext : UInt64
-  runLeadPrev : UInt64
-  runLeadNext : UInt64
+  waitPrev : UInt32
+  waitNext : UInt32
+  runLeadPrev : UInt32
+  runLeadNext : UInt32
 
 /-- A TCB's record view. -/
 noncomputable def _root_.SeLe4n.Model.TCB.recordView (t : TCB) : TcbRecordView :=
@@ -115,7 +115,7 @@ noncomputable def rootViewOf (o : Option KernelObject) : Option RootView :=
 /-- What the carried records read of one notification: its bound thread and its
 wait ring's head word, as their scalar codes (the fields notification label
 coherence reads). -/
-abbrev NtfnRecordView := UInt64 × UInt64
+abbrev NtfnRecordView := UInt32 × UInt32
 
 /-- A notification's record view. -/
 noncomputable def _root_.SeLe4n.Model.Notification.recordView (n : Notification) : NtfnRecordView :=
@@ -123,7 +123,7 @@ noncomputable def _root_.SeLe4n.Model.Notification.recordView (n : Notification)
 
 /-- What the carried records read of one endpoint: its first waiter's link word
 (the queue end the endpoint queue's labels read). -/
-abbrev EndpointRecordView := UInt64
+abbrev EndpointRecordView := UInt32
 
 /-- An endpoint's record view. -/
 noncomputable def _root_.SeLe4n.Model.Endpoint.recordView (e : Endpoint) : EndpointRecordView :=

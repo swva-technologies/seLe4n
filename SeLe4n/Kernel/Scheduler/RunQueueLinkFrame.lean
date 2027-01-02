@@ -234,6 +234,11 @@ def objectsAgreeOffRunLinks (st' st : SystemState) : Prop :=
     (st'.objects[x]?).map KernelObject.withoutRunLinks =
       (st.objects[x]?).map KernelObject.withoutRunLinks
 
+/-- WS-SX SX59: **a step that writes at most run-queue fields**, read forward:
+`post` holds `pre`'s objects up to those fields (`objectsAgreeOffRunLinks`).
+The frame of `ReadsOnly` facts about the run-queue writers. -/
+abbrev runLinksWritten (pre post : SystemState) : Prop := post.objectsAgreeOffRunLinks pre
+
 namespace objectsAgreeOffRunLinks
 
 theorem refl (st : SystemState) : objectsAgreeOffRunLinks st st := fun _ => rfl
@@ -577,7 +582,7 @@ theorem mapTcbInPlace_objectsAgreeOffRunLinks (st : SystemState) (tid : SeLe4n.T
     | some o => cases o <;> simp [KernelObject.mapTcb, hg _]
   · rfl
 
-theorem updateTcbAtCode_objectsAgreeOffRunLinks (st : SystemState) (k : UInt64)
+theorem updateTcbAtCode_objectsAgreeOffRunLinks (st : SystemState) (k : UInt32)
     {g : TCB → TCB} (hg : RunLinksOnly g) :
     objectsAgreeOffRunLinks (st.updateTcbAtCode k g) st := by
   unfold updateTcbAtCode; split
@@ -635,7 +640,7 @@ theorem runEnqueueAdmitted_objects_invExtK (st : SystemState) (c : CoreId) (t : 
   · exact runAppendLinks_objects_invExtK _ _ _ _ hK
 
 theorem runUnlinkLinks_objectsAgreeOffRunLinks (st : SystemState) (t : SeLe4n.ThreadId)
-    (pv nx : UInt64) :
+    (pv nx : UInt32) :
     objectsAgreeOffRunLinks (st.runUnlinkLinks t pv nx) st := by
   unfold runUnlinkLinks
   exact .trans (mapTcbInPlace_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
@@ -693,7 +698,7 @@ theorem mapTcbInPlace_objectsRunStep (st : SystemState) (tid : SeLe4n.ThreadId)
   · rw [hy] at hx; cases hx; exact .refl _
 
 /-- A neighbour's link rewritten by code: it is on a run queue, and stays. -/
-theorem updateTcbAtCode_objectsRunStep (st : SystemState) (k : UInt64) {g : TCB → TCB}
+theorem updateTcbAtCode_objectsRunStep (st : SystemState) (k : UInt32) {g : TCB → TCB}
     (hg : ∀ x, (g x).runCoreCode = x.runCoreCode)
     (hq : ∀ x, k ≠ 0 → st.objects[(decode k).toObjId]? = some (.tcb x) →
       x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores) :
@@ -735,7 +740,7 @@ theorem mapTcbInPlace_queued_at {st : SystemState} {tid : SeLe4n.ThreadId} {g : 
   · exact hq _ hy
 
 /-- ...and after a rewrite by code that keeps every core. -/
-theorem updateTcbAtCode_queued_at {st : SystemState} {k' : UInt64} {g : TCB → TCB}
+theorem updateTcbAtCode_queued_at {st : SystemState} {k' : UInt32} {g : TCB → TCB}
     {k : SeLe4n.ObjId}
     (hq : ∀ y, st.objects[k]? = some (.tcb y) →
       y.runCoreCode < SeLe4n.Kernel.Concurrency.numCores)
@@ -749,7 +754,7 @@ theorem updateTcbAtCode_queued_at {st : SystemState} {k' : UInt64} {g : TCB → 
 /-- WS-WQ WQ3.3: a splice is a run step — `t` joins a queue, and the two
 neighbours it is spliced between are on that queue. -/
 theorem runSpliceLinks_objectsRunStep (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
-    (p : SeLe4n.Priority) (first last : UInt64)
+    (p : SeLe4n.Priority) (first last : UInt32)
     (hT : ∀ x, st.objects[t.toObjId]? = some (.tcb x) →
       x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores ∨ x.ipcState = .ready)
     (hF : ∀ x, first ≠ 0 → st.objects[(decode first).toObjId]? = some (.tcb x) →
@@ -760,8 +765,8 @@ theorem runSpliceLinks_objectsRunStep (st : SystemState) (c : CoreId) (t : SeLe4
   unfold runSpliceLinks
   generalize hG : (fun x : TCB => { x with
     runCoreCode := c.val, runPrio := p,
-    waitPrevWord := (if first = 0 then code t else last).toUInt32,
-    waitNextWord := (if first = 0 then code t else first).toUInt32 }) = G
+    waitPrevWord := (if first = 0 then code t else last),
+    waitNextWord := (if first = 0 then code t else first) }) = G
   have hg : ∀ y, (G y).runCoreCode = y.runCoreCode ∨
       (G y).runCoreCode < SeLe4n.Kernel.Concurrency.numCores := fun y => .inr (by
     rw [← hG]; exact c.isLt)
@@ -781,7 +786,7 @@ theorem runSpliceLinks_objectsRunStep (st : SystemState) (c : CoreId) (t : SeLe4
 
 /-- WS-WQ WQ3.3: an unlink is a run step — `t` leaves its queue holding no link,
 and its two neighbours are on that queue. -/
-theorem runUnlinkLinks_objectsRunStep (st : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt64)
+theorem runUnlinkLinks_objectsRunStep (st : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt32)
     (hT : ∀ x, st.objects[t.toObjId]? = some (.tcb x) →
       x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores)
     (hP : ∀ x, pv ≠ 0 → st.objects[(decode pv).toObjId]? = some (.tcb x) →
@@ -811,7 +816,7 @@ theorem runQueueRefinedOnCore.queued_at {st : SystemState} {c : CoreId}
   rw [hC]; exact c.isLt
 
 /-- A nonzero link word names a thread other than the reserved id. -/
-theorem decode_val_ne_zero {k : UInt64} (hk : k ≠ 0) : (decode k).val ≠ 0 := fun h =>
+theorem decode_val_ne_zero {k : UInt32} (hk : k ≠ 0) : (decode k).val ≠ 0 := fun h =>
   hk (congrArg SeLe4n.ThreadId.word (LinkedQueue.eq_reserved h))
 
 /-- WS-WQ WQ3.3: an append is a run step — `t`, queued or ready, joins the back
@@ -917,7 +922,7 @@ theorem updateTcb (st : SystemState) (tid : SeLe4n.ThreadId) (f : TCB → TCB) :
   · exact .rewriteObject _ _ _ _
   · exact .refl _
 
-theorem updateTcbAtCode (st : SystemState) (k : UInt64) (g : TCB → TCB) :
+theorem updateTcbAtCode (st : SystemState) (k : UInt32) (g : TCB → TCB) :
     onlyObjectsSchedulerDiffer (st.updateTcbAtCode k g) st := by
   unfold SystemState.updateTcbAtCode; split
   · exact .refl _
@@ -966,7 +971,7 @@ theorem runEnqueueOnCore_onlyObjectsSchedulerDiffer (st : SystemState) (c : Core
   rw [(runEnqueueOnCore_onlyObjectsSchedulerDiffer st c t p).eq]
 
 theorem runUnlinkLinks_onlyObjectsSchedulerDiffer (st : SystemState) (t : SeLe4n.ThreadId)
-    (pv nx : UInt64) : onlyObjectsSchedulerDiffer (st.runUnlinkLinks t pv nx) st := by
+    (pv nx : UInt32) : onlyObjectsSchedulerDiffer (st.runUnlinkLinks t pv nx) st := by
   unfold runUnlinkLinks
   exact .trans (.mapTcbInPlace _ _ _) (.trans (.updateTcbAtCode _ _ _) (.updateTcbAtCode _ _ _))
 
@@ -1145,7 +1150,7 @@ def runDescheduleOnCoreImpl (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId
         SchedulerState.setCurrentOnCore, SchedulerState.currentOnCore, Bool.or_false,
         SeLe4n.ThreadId.linkCode_ofLinkCode, ← hc]
       have h1 : st'.scheduler.currentCode.set c.val (st'.scheduler.currentCode.get c) c.isLt =
-          st'.scheduler.currentCode := SeLe4n.WordVec.set_get_self _ _
+          st'.scheduler.currentCode := SeLe4n.WordVec32.set_get_self _ _
       have h2 : st'.scheduler.reschedulePending.set c (st'.scheduler.reschedulePending.get c) =
           st'.scheduler.reschedulePending := by
         apply PerCoreFlags.ext; intro c'
@@ -1463,7 +1468,7 @@ theorem runRequeueOnCore_runQueueOnCore_ne (st : SystemState) (c c' : CoreId) (t
   simp [runRequeueOnCore_scheduler, SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ h]
 
 theorem runUnlinkLinks_objects_invExtK (st : SystemState) (t : SeLe4n.ThreadId)
-    (pv nx : UInt64) (hK : st.objects.invExtK) :
+    (pv nx : UInt32) (hK : st.objects.invExtK) :
     (st.runUnlinkLinks t pv nx).objects.invExtK :=
   mapTcbInPlace_objects_invExtK _ _ _ (updateTcbAtCode_objects_invExtK _ _ _
     (updateTcbAtCode_objects_invExtK _ _ _ hK))
@@ -1584,7 +1589,7 @@ theorem RunQueueStage.runRequeueOnCore (st : SystemState) (c : CoreId) (t : SeLe
       ← runEnqueueAdmitted_runQueueOnCore_self, SchedulerState.setRunQueueOnCore_runQueueOnCore]
   rw [hEq]
   refine runEnqueueAdmitted_refined (runRemoveOnCore_refined hR) ?_
-    ((st.scheduler.runQueueOnCore c).ne_zero_of_contains hc) ((hR c).linkable hc).2 ?_
+    ((st.scheduler.runQueueOnCore c).ne_zero_of_contains hc) ?_
   · rw [runRemoveOnCore_getTcb?_isSome, hT]; rfl
   · intro c' hne
     rw [runRemoveOnCore_runQueueOnCore_ne st c c' t (Ne.symm hne)]

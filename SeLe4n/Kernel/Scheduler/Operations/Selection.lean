@@ -71,7 +71,7 @@ domain's priority bitmap in constant time (`RunQueueEnds.pick`), where that
 thread holds budget, and `0` otherwise.  A head without budget is not selected;
 the scheduling point takes it off the queue (`parkUnfundedHeadOnCore`), so it
 stands before the threads behind it for one entry at most. -/
-def chooseThreadEffectiveOnCoreCode (st : SystemState) (c : CoreId) : UInt64 :=
+def chooseThreadEffectiveOnCoreCode (st : SystemState) (c : CoreId) : UInt32 :=
   let dom := st.scheduler.activeDomainOnCore c
   let k := (st.scheduler.runQueueEndsOnCore c).pick dom
   if k = 0 then 0 else
@@ -95,7 +95,7 @@ theorem chooseThreadEffectiveOnCore_eq_code (st : SystemState) (c : CoreId) :
 
 /-- Core `c`'s selection names a thread the store holds, in `c`'s active domain,
 with budget. -/
-theorem chooseThreadEffectiveOnCoreCode_ne_zero {st : SystemState} {c : CoreId} {k : UInt64}
+theorem chooseThreadEffectiveOnCoreCode_ne_zero {st : SystemState} {c : CoreId} {k : UInt32}
     (hk : k ≠ 0) (h : chooseThreadEffectiveOnCoreCode st c = k) :
     k = (st.scheduler.runQueueEndsOnCore c).pick (st.scheduler.activeDomainOnCore c) ∧
     ∃ tcb, st.getTcb? ⟨k⟩ = some tcb ∧ tcb.domain = st.scheduler.activeDomainOnCore c ∧
@@ -113,7 +113,7 @@ theorem chooseThreadEffectiveOnCoreCode_ne_zero {st : SystemState} {c : CoreId} 
 
 /-- The thread at the head of core `c`'s highest ready queue in the active
 domain, as its word, where it holds no budget; `0` otherwise. -/
-def unfundedHeadCodeOnCore (st : SystemState) (c : CoreId) : UInt64 :=
+def unfundedHeadCodeOnCore (st : SystemState) (c : CoreId) : UInt32 :=
   let k := (st.scheduler.runQueueEndsOnCore c).pick (st.scheduler.activeDomainOnCore c)
   if k = 0 then 0 else
     match st.getTcb? ⟨k⟩ with
@@ -881,10 +881,10 @@ everywhere, so a wake declines it only when it is already runnable. -/
 theorem wakeDeclines_of_refined {st : SystemState} {c : CoreId} {tid : SeLe4n.ThreadId}
     (hR : st.runQueueRefined) (hT : (st.getTcb? tid).isSome)
     (hF : runnableOnSomeCore st tid = false) (hI : isIdleThreadId tid = false)
-    (ht0 : tid.val ≠ 0) (hFit : tid.word.toNat < 2 ^ 32) :
+    (ht0 : tid.val ≠ 0) :
     wakeDeclines st c tid = false := by
   refine wakeDeclines_eq_false_iff.mpr
-    ⟨hF, SystemState.runEnqueueAdmits_of_refined hR hT ?_ hI ht0 hFit⟩
+    ⟨hF, SystemState.runEnqueueAdmits_of_refined hR hT ?_ hI ht0⟩
   intro c' _
   have hC := List.any_eq_false.mp hF c' (SeLe4n.Kernel.Concurrency.mem_allCores c')
   rw [← (hR c').queuedOn]
@@ -1026,7 +1026,7 @@ theorem enqueueRunnableOnCore_runQueueRefined {st : SystemState} (c : CoreId)
       refine SystemState.runQueueRefined_of_frame (fun _ _ => rfl) rfl rfl ?_
       refine SystemState.runEnqueueAdmitted_refined
         (SystemState.rewriteObject_tcb_runQueueRefined _ hInv hT (fun _ => rfl) hR) ?_
-        (SystemState.runEnqueueAdmits_ne_zero hAdm) (SystemState.runEnqueueAdmits_fits hAdm) ?_
+        (SystemState.runEnqueueAdmits_ne_zero hAdm) ?_
       · rw [SystemState.rewriteObject_tcb_getTcb?_self _ _ _ _ hInv]; rfl
       · intro c' hne
         show (st.scheduler.runQueueOnCore c').contains tid = false

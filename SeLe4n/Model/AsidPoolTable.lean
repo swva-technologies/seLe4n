@@ -41,23 +41,27 @@ abbrev AsidPoolTable := SeLe4n.WordVec asidPoolCount
 
 /-- **The word an entry naming the root at `oid` holds**: the id itself, so
 `0`, the reserved id, means an empty entry. -/
-@[inline] def asidEntryWord (oid : SeLe4n.ObjId) : UInt64 := oid.word
+@[inline] def asidEntryWord (oid : SeLe4n.ObjId) : UInt64 := oid.word64
 
-/-- **The root an entry's word names**, `none` for the empty word `0`. -/
+/-- **The root an entry's word names**, `none` for the empty word `0` and for a
+word no id can be (`ObjId.ofWord64?`). -/
 @[inline] def asidEntryRoot? (w : UInt64) : Option SeLe4n.ObjId :=
-  if w = 0 then none else some ⟨w⟩
-
-@[simp] theorem asidEntryRoot?_word {oid : SeLe4n.ObjId} (h : oid.word ≠ 0) :
-    asidEntryRoot? (asidEntryWord oid) = some oid := by
-  simp [asidEntryRoot?, asidEntryWord, h]
+  if w = 0 then none else SeLe4n.ObjId.ofWord64? w
 
 /-- An entry's word names the root it was written with, or nothing. -/
 theorem asidEntryRoot?_eq_some_iff {w : UInt64} {oid : SeLe4n.ObjId} :
-    asidEntryRoot? w = some oid ↔ w ≠ 0 ∧ w = oid.word := by
+    asidEntryRoot? w = some oid ↔ w ≠ 0 ∧ w = oid.word64 := by
   unfold asidEntryRoot?
   split
   · simp_all
-  · next h => cases oid; simp [h]
+  · next h => rw [SeLe4n.ObjId.ofWord64?_eq_some_iff]; exact ⟨fun e => ⟨h, e⟩, fun e => e.2⟩
+
+@[simp] theorem asidEntryRoot?_word {oid : SeLe4n.ObjId} (h : oid.word ≠ 0) :
+    asidEntryRoot? (asidEntryWord oid) = some oid := by
+  rw [asidEntryRoot?_eq_some_iff]
+  refine ⟨fun e => h ?_, rfl⟩
+  apply UInt32.toNat_inj.mp
+  rw [← SeLe4n.ObjId.word64_toNat]; simp [asidEntryWord] at e; simp [e]
 
 @[simp] theorem asidEntryRoot?_zero : asidEntryRoot? 0 = none := rfl
 

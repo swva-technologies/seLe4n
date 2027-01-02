@@ -412,6 +412,16 @@ either order; each consumes only UC8.1.
   `2^32` or more and its wide-id arms go (`slotIndex` 1,
   `insertNoResizeCold` 2, `eraseCold` 1). Runs in the window the owner's
   queue opens for it.
+- **Landed `v0.38.28`.** `slotIndex`'s site left (an id's number is a 32-bit
+  word); `eraseCold`'s and one `insertNoResizeCold` site had gone before.
+  **Left:** `insertNoResizeCold`'s fresh site and the cold arms. Lean cannot
+  rule out an array longer than the platform's index word, so each compiled
+  store operation keeps a `Nat`-indexed arm for an array whose size wraps
+  `USize`. It clears with a capacity bound on `ObjectStore`, carried as a
+  field, that keeps the array shorter than the index word's range (no slot
+  past `2^32` holds an object, `HighNone`, so growth past it buys nothing).
+  Every operation then indexes by `id.word.toUSize` alone; owner UC11,
+  which already rewrites the store's growth.
 
 ### UC9 — Carve the kernel kinds into their range (D8)
 

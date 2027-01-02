@@ -1178,7 +1178,7 @@ theorem rewriteNotificationOver_runQueueStage {st : SystemState} {k : SeLe4n.Obj
 /-- WS-WQ WQ3.3: **the ring a waiter's removal leaves**: the other members, as
 the unlinking left them at every key they occupy, form a ring from the first
 waiter the removal names. -/
-theorem waitRing_removed {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
+theorem waitRing_removed {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt32}
     {q : List WaitRing.Word} (hq : waitRing st oid h q) {t : SeLe4n.ThreadId}
     (ht : t.word ∈ q) {s : SystemState}
     (hM : ∀ x ∈ q, x ≠ t.word → s.objects[WaitRing.keyOf x]? =
@@ -1219,9 +1219,9 @@ every other member's key, what the removal left there; the join walks the ring
 that remains, so it writes `t` and members of `q` alone, and a member of `q`
 waits on it, so is on no run queue. -/
 theorem linkNtfnWaiter_get_queued_of_removed {st : SystemState}
-    (hRings : waitRingsConsistent st) {oid : SeLe4n.ObjId} {h : UInt64}
+    (hRings : waitRingsConsistent st) {oid : SeLe4n.ObjId} {h : UInt32}
     {q : List WaitRing.Word} (hq : waitRing st oid h q) {t : SeLe4n.ThreadId}
-    (ht : t.word ∈ q) {hd : UInt64} (hHd : hd = WaitRing.removeHead st.objects h t.word)
+    (ht : t.word ∈ q) {hd : UInt32} (hHd : hd = WaitRing.removeHead st.objects h t.word)
     {s : SystemState}
     (hM : ∀ x ∈ q, x ≠ t.word → s.objects[WaitRing.keyOf x]? =
       (WaitRing.removeLinks st.objects h t.word)[WaitRing.keyOf x]?)
@@ -1245,8 +1245,7 @@ theorem linkNtfnWaiter_get_queued_of_removed {st : SystemState}
     rw [← tcbNtfnLinkRewrite.runCoreCode r] at this
     omega
   rw [hk]
-  exact WaitRing.insertLinks_get_of_not_mem hI hls
-    (fun x hx => hq.fits x (hsub x hx).1) (hq.fits _ ht) hy hkt hk0
+  exact WaitRing.insertLinks_get_of_not_mem hI hls hy hkt hk0
 
 /-- WS-WQ WQ3.3: what a notification waiter's removal leaves: the
 notification names the ring's first waiter once the waiter has left, and every
@@ -1349,7 +1348,7 @@ theorem removeFromBlockingEndpoint_runQueueStage (st : SystemState) (tid : SeLe4
 priority write left: the holder names the ring's first waiter once the waiter
 had left, every other member holds what the unlinking left, and the waiter is
 on no run queue. -/
-structure RejoinPremises (st0 : SystemState) (oid : SeLe4n.ObjId) (h : UInt64)
+structure RejoinPremises (st0 : SystemState) (oid : SeLe4n.ObjId) (h : UInt32)
     (q : List WaitRing.Word) (tid : SeLe4n.ThreadId) (st : SystemState) (n : SeLe4n.ObjId) :
     Prop where
   rings : waitRingsConsistent st0
@@ -1364,7 +1363,7 @@ structure RejoinPremises (st0 : SystemState) (oid : SeLe4n.ObjId) (h : UInt64)
 
 /-- WS-WQ WQ3.3: the re-join, read off its premises, writes no queued thread. -/
 theorem RejoinPremises.linkQueuedKept {st0 st : SystemState} {oid n : SeLe4n.ObjId}
-    {h : UInt64} {q : List WaitRing.Word} {tid : SeLe4n.ThreadId}
+    {h : UInt32} {q : List WaitRing.Word} {tid : SeLe4n.ThreadId}
     (P : RejoinPremises st0 oid h q tid st n) (hInv : st.objects.invExt) {o : KernelObject}
     (hN : st.objects[n]? = some o) (o' : KernelObject) (hA : st.rewriteAdmissible n o')
     (hO' : ∀ x, o' ≠ .tcb x) :
@@ -1394,7 +1393,7 @@ theorem RejoinPremises.linkQueuedKept {st0 st : SystemState} {oid n : SeLe4n.Obj
 waiter and the insertion point are members of the ring the removal left, each
 a waiter its unlinking kept waiting and off every run queue. -/
 theorem RejoinPremises.joinHeld {st0 st : SystemState} {oid n : SeLe4n.ObjId}
-    {h : UInt64} {q : List WaitRing.Word} {tid : SeLe4n.ThreadId}
+    {h : UInt32} {q : List WaitRing.Word} {tid : SeLe4n.ThreadId}
     (P : RejoinPremises st0 oid h q tid st n) {o : KernelObject}
     (hN : st.objects[n]? = some o) : WaitRing.JoinHeld st.objects o.ringHeadCode tid.word := by
   obtain ⟨l, hsub, hI, -⟩ := waitRing_removed P.ring P.member P.others
@@ -1417,7 +1416,7 @@ theorem RejoinPremises.joinHeld {st0 st : SystemState} {oid n : SeLe4n.ObjId}
 
 /-- WS-WQ: the endpoint re-queue keeps the run-queue agreement.  WQ3.3: after
 the waiter's removal, the join writes no queued thread. -/
-theorem requeueEpWaiter_runQueueStage {st0 : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
+theorem requeueEpWaiter_runQueueStage {st0 : SystemState} {oid : SeLe4n.ObjId} {h : UInt32}
     {q : List WaitRing.Word} (st : SystemState) (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId)
     (P : RejoinPremises st0 oid h q tid st e) :
     RunQueueStage st (SchedContext.PriorityManagement.requeueEpWaiter st tid e) := by
@@ -1433,7 +1432,7 @@ theorem requeueEpWaiter_runQueueStage {st0 : SystemState} {oid : SeLe4n.ObjId} {
 
 /-- WS-WQ: the re-queue keeps the run-queue agreement.  WQ3.3: after the
 waiter's removal, the join writes no queued thread. -/
-theorem requeueNtfnWaiter_runQueueStage {st0 : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
+theorem requeueNtfnWaiter_runQueueStage {st0 : SystemState} {oid : SeLe4n.ObjId} {h : UInt32}
     {q : List WaitRing.Word} (st : SystemState) (tid : SeLe4n.ThreadId) (n : SeLe4n.ObjId)
     (P : RejoinPremises st0 oid h q tid st n) :
     RunQueueStage st (SchedContext.PriorityManagement.requeueNtfnWaiter st tid n) := by
@@ -1503,7 +1502,7 @@ theorem reprioritiseEp_rejoinPremises {st : SystemState} {tid : SeLe4n.ThreadId}
     {e : SeLe4n.ObjId} (hRings : waitRingsConsistent st) (hInv : st.objects.invExt)
     (hT : st.objects[tid.toObjId]? = some (.tcb t)) (hB : t.ipcState.ringWait? = some e)
     (hNN : ∀ n, t.ipcState ≠ .blockedOnNotification n) (tcb : TCB) (p : SeLe4n.Priority) :
-    ∃ (h : UInt64) (q : List WaitRing.Word), RejoinPremises st e h q tid
+    ∃ (h : UInt32) (q : List WaitRing.Word), RejoinPremises st e h q tid
       (SchedContext.PriorityManagement.updatePrioritySource (removeFromBlockingEndpoint st tid e)
         tid tcb p) e := by
   obtain ⟨obj, hO, hF⟩ := hRings.holder hT hB
@@ -1523,7 +1522,7 @@ theorem reprioritiseNtfn_rejoinPremises {st : SystemState} {tid : SeLe4n.ThreadI
     {n : SeLe4n.ObjId} (hRings : waitRingsConsistent st) (hInv : st.objects.invExt)
     (hT : st.objects[tid.toObjId]? = some (.tcb t)) (hS : t.ipcState = .blockedOnNotification n)
     (tcb : TCB) (p : SeLe4n.Priority) :
-    ∃ (h : UInt64) (q : List WaitRing.Word), RejoinPremises st n h q tid
+    ∃ (h : UInt32) (q : List WaitRing.Word), RejoinPremises st n h q tid
       (SchedContext.PriorityManagement.updatePrioritySource (removeFromNotificationWaitQueue st tid)
         tid tcb p) n := by
   have hB : t.ipcState.ringWait? = some n := by rw [hS]; rfl
@@ -1741,7 +1740,7 @@ theorem migrateRunQueueOnAffinityChange_runQueueLinkStage (st : SystemState)
         refine ⟨SystemState.runEnqueueAdmitted_objects_invExt _ _ _ _ hS.1,
           SystemState.runEnqueueAdmitted_refined hS.2 ?_
             (RunQueue.ne_zero_of_contains _ ((hR fromCore).contains_of_runCoreCode hTcb hC))
-            ((hR fromCore).linkable ((hR fromCore).contains_of_runCoreCode hTcb hC)).2 ?_⟩
+            ?_⟩
         · rw [SystemState.runRemoveOnCore_getTcb?_isSome, hTcb]; rfl
         · intro c' hc'
           by_cases hf : c' = fromCore
@@ -2515,9 +2514,9 @@ link set with both ends clear (`setYieldLink_runQueueEntryStageOn`), the target
 off core `c`'s queue, the caller off `c`'s slot and at its band's head, the
 target at its band's head — each current on no core when enqueued, the caller
 having left its slot and the target homed on `c` — and `c`'s reschedule. -/
-theorem yieldToLink_runQueueEntryStageOn {L : SeLe4n.ObjId → Prop} (st : SystemState)
+theorem yieldToLink_runQueueEntryStageOn {L : SeLe4n.ObjId → UInt32 → Prop} (st : SystemState)
     (c : Concurrency.CoreId) (s : SeLe4n.SchedContextId) (caller t : SeLe4n.ThreadId)
-    (pC pT : SeLe4n.Priority) (hs : s.val ≠ 0) (hL : L caller.toObjId)
+    (pC pT : SeLe4n.Priority) (hs : s.val ≠ 0) (hL : L caller.toObjId s.word)
     (hCur : st.scheduler.currentOnCore c = some caller)
     (hRun : st.runnable t) (hHome : st.homedOn t c)
     (hClear : st.objects.invExt → ∃ sc x, st.getSchedContext? s = some sc ∧
@@ -2584,19 +2583,20 @@ theorem yieldToLink_runQueueEntryStageOn {L : SeLe4n.ObjId → Prop} (st : Syste
     exact hc ((d.currentHome c' t h' x hx).symm.trans (hHomeS x hx))
 
 /-- WS-ZA ZA6.29 (**the yieldTo invocation is a kernel entry that links the
-executing core's current thread alone**): the completion of the context's
+executing core's current thread to the context it names alone**): the completion of the context's
 earlier yield, the resume's placement of the bound context, then the requeue and
 the consumed time, the link (which links the caller, current on `c`), or the
 consumed time alone. -/
 theorem schedContextYieldToOnCore_runQueueEntryStage {s : SeLe4n.SchedContextId}
     {c : Concurrency.CoreId} {st st' : SystemState}
     (h : SchedContextOps.schedContextYieldToOnCore s c st = .ok st') :
-    SystemState.RunQueueEntryStageOn (SystemState.currentObjOn st c) st st' := by
+    SystemState.RunQueueEntryStageOn (SystemState.currentLinksOn st c fun _ n => n = s.word) st st' := by
   have hs0 := SchedContextOps.schedContextYieldToOnCore_ok_ne_reserved h
   obtain ⟨caller, sc0, t, -, cT0, hCur, hS, hb, hNe, -, hC, -, hY, rfl⟩ :=
     SchedContextOps.schedContextYieldToOnCore_ok h
   refine SystemState.RunQueueEntryStageOn.of_invExt fun hInv => ?_
-  have hL : SystemState.currentObjOn st c caller.toObjId := ⟨caller, hCur, rfl⟩
+  have hL : SystemState.currentLinksOn st c (fun _ n => n = s.word) caller.toObjId s.word :=
+    ⟨⟨caller, hCur, rfl⟩, rfl⟩
   have hA := SystemState.completeYieldFrom_objectsAgreeOffYield st s hInv
   obtain ⟨u, hu, hub⟩ : ∃ u, (completeYieldFrom st s).getSchedContext? s = some u ∧
       SeLe4n.ThreadId.linkIs u.boundThreadCode t = true := by
@@ -2639,7 +2639,8 @@ theorem schedContextYieldToOnCore_runQueueEntryStage {s : SeLe4n.SchedContextId}
   generalize determineTargetCore (completeYieldFrom st s) t = home at hCur2 hHome2 hY2 hF2 ⊢
   generalize (completeYieldFrom st s).releasePlace home s = st2 at hCur2 hHome2 hY2 hF2 ⊢
   have hSet : ∀ X : SystemState,
-      SystemState.RunQueueEntryStageOn (SystemState.currentObjOn st c) X (setConsumed X s caller true) :=
+      SystemState.RunQueueEntryStageOn (SystemState.currentLinksOn st c fun _ n => n = s.word) X
+        (setConsumed X s caller true) :=
     fun X => (SystemState.setConsumed_runQueueStage X s caller).entry.toOn _
   split
   · exact hSet _

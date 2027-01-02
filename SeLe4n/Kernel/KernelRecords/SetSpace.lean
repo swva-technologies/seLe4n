@@ -53,7 +53,7 @@ end RecordsFrame
 
 /-- **The retire of a final object carries the records**: it keeps the teardown's well-formedness, leaves no thread
 that was not one before, and writes no machine state. -/
-theorem retireFinalObject_kernelRecordsSound (ec : Concurrency.CoreId) (target finalWord : UInt64)
+theorem retireFinalObject_kernelRecordsSound (ec : Concurrency.CoreId) (target finalWord : UInt32)
     {s : SystemState} (h : s.kernelRecordsSound) :
     (retireFinalObject ec target finalWord s).kernelRecordsSound :=
   have hT := retireFinalObject_preserves_teardownWellFormed ec target finalWord s h.1

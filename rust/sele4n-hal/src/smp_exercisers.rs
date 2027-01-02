@@ -1663,6 +1663,10 @@ fn lean_retyped_object_id_word(untyped: u64, root: u64, offset: u64) -> u64 {
 /// and the kernel-entry bracket as [`lean_retyped_object_id_word`] is.
 #[cfg(feature = "hw_target")]
 fn lean_object_kind_word(id: u64) -> u64 {
+    // An object id is a 32-bit word (`ObjId.word`): a wider one names no object.
+    let Ok(id) = u32::try_from(id) else {
+        return RETYPED_OBJECT_ID_REFUSED;
+    };
     let core_id = crate::per_cpu::current_core_id_from_tpidr();
     if crate::lean_ready::lean_ready(core_id as usize) {
         extern "C" {
@@ -1673,12 +1677,12 @@ fn lean_object_kind_word(id: u64) -> u64 {
             /// `true` on *this* PE, which the enclosing branch has just
             /// checked.  It reads the kernel state through the Lean state
             /// holder and commits nothing.
-            fn lean_object_kind(id: u64) -> u64;
+            fn lean_object_kind(id: u32) -> u64;
         }
         let saved_daif = crate::interrupts::disable_interrupts();
         let word = crate::kernel_entry::with_kernel_entry(core_id as usize, PROBE, || {
             // SAFETY: `lean_object_kind` is the C-callable wrapper the Lean
-            // compiler emits for `FFI.objectKindExport`: a `u64` in, a `u64`
+            // compiler emits for `FFI.objectKindExport`: a `u32` in, a `u64`
             // out, reading the kernel state and writing none of it; this
             // core's Lean runtime is initialised — the `lean_ready` gate just
             // checked — and no other core runs Lean while this one holds the
@@ -26263,16 +26267,18 @@ fn print_routed(trip: &RoundTrip, core: usize, which: &str, outcome: &Dispatched
     };
     let (x7, x1) = frame_words(trip);
     let name = trip.name;
+    let instructions = LAST_DISPATCH_CYCLES.load(Ordering::Relaxed);
+    let waited = LAST_WAIT_CYCLES.load(Ordering::Relaxed);
     match outcome {
         Dispatched::Returned(regs) => crate::kprintln_fmt!(
-            "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: routed op={op} x7={x7:#x} x1={x1:#x} answered {:#x}",
+            "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: routed op={op} x7={x7:#x} x1={x1:#x} answered {:#x} instructions={instructions} waited={waited}",
             regs[1]
         ),
         Dispatched::Resumed => crate::kprintln_fmt!(
-            "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: routed op={op} x7={x7:#x} x1={x1:#x} answered resumed"
+            "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: routed op={op} x7={x7:#x} x1={x1:#x} answered resumed instructions={instructions} waited={waited}"
         ),
         _ => crate::kprintln_fmt!(
-            "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: routed op={op} x7={x7:#x} x1={x1:#x} answered blocked"
+            "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: routed op={op} x7={x7:#x} x1={x1:#x} answered blocked instructions={instructions} waited={waited}"
         ),
     }
 }
@@ -32903,6 +32909,10 @@ fn dispatch_round_trip_at(
 ) -> (Dispatched, Option<u64>, Option<u64>, Resumed) {
     let (mut outcome, before, mut after, mut resumed) = dispatch_round_trip_once(trip, pc);
     let mut calls = 1u64;
+    // A restarted retype's cost is every call's: the resets as well as the
+    // carve that finishes it (WS-PF PF1).
+    let mut instructions = LAST_DISPATCH_CYCLES.load(Ordering::Relaxed);
+    let mut waited = LAST_WAIT_CYCLES.load(Ordering::Relaxed);
     while trip.syscall == UNTYPED_RETYPE
         && matches!(outcome, Dispatched::Restarted)
         && calls < RETYPE_RESET_CALLS
@@ -32912,7 +32922,11 @@ fn dispatch_round_trip_at(
         after = if after.is_some() { last } else { None };
         resumed = restored;
         calls += 1;
+        instructions = instructions.wrapping_add(LAST_DISPATCH_CYCLES.load(Ordering::Relaxed));
+        waited = waited.wrapping_add(LAST_WAIT_CYCLES.load(Ordering::Relaxed));
     }
+    LAST_DISPATCH_CYCLES.store(instructions, Ordering::Relaxed);
+    LAST_WAIT_CYCLES.store(waited, Ordering::Relaxed);
     LAST_ROUND_TRIP_CALLS.store(calls, Ordering::Relaxed);
     if trip.syscall == TCB_SET_IPC_BUFFER && trip.cptr == ROOT_TCB_CAP {
         if let Dispatched::Returned(regs) = outcome {
@@ -32936,6 +32950,107 @@ static LAST_ROUND_TRIP_CALLS: core::sync::atomic::AtomicU64 = core::sync::atomic
 /// a region of 25 GiB, past any boot untyped of the boards the exercisers run on.
 #[cfg(feature = "hw_target")]
 const RETYPE_RESET_CALLS: u64 = 1 << 16;
+
+/// The cycles of the last `dispatch_svc` call [`dispatch_round_trip_once`]
+/// made (summed over a restarted retype's calls by [`dispatch_round_trip_at`]),
+/// read off the PE's cycle counter (`PMCCNTR_EL0`) on either side of the call,
+/// which runs with PSTATE.DAIF masked as a trapped `SVC` does, less the cycles
+/// it spent waiting on other PEs ([`CROSS_CORE_WAIT_CYCLES`]).  Under QEMU's `-icount shift=0` the counter
+/// advances one per instruction retired by any PE; the cost gate's plugin
+/// (`scripts/qemu_plugin_vcpu_instructions.c`) replaces each reading with this
+/// PE's own count, so the difference is the call's instruction count (WS-PF
+/// PF1), which the routed line prints and `scripts/check_operation_cost.py`
+/// holds to its budget on `raspi5b`.
+#[cfg(feature = "hw_target")]
+static LAST_DISPATCH_CYCLES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// The cycles the last measured round trip waited on other PEs (summed over a
+/// restarted retype's calls), left out of [`LAST_DISPATCH_CYCLES`] and printed
+/// beside it as `waited=`, so a change that makes a core wait longer still
+/// shows (WS-PF PF1).
+#[cfg(feature = "hw_target")]
+static LAST_WAIT_CYCLES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// The cycles the measured round trip spent waiting on other PEs, which
+/// [`crate::kernel_entry::cross_core_wait`] adds here at each such wait: the
+/// kernel-entry lock, a remote core leaving user mode, a remote core's save
+/// and a shootdown round's acknowledgements (WS-PF PF1).  How long each lasts
+/// depends on what the other PEs are doing, not on the operation.  Only the
+/// allocation driver's PE dispatches while it reads it, inside its masked
+/// round trip, so one cell serves.
+#[cfg(feature = "hw_target")]
+static CROSS_CORE_WAIT_CYCLES: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// The PE whose round trip is being measured, or `usize::MAX` between trips.
+#[cfg(feature = "hw_target")]
+static MEASURED_CORE: core::sync::atomic::AtomicUsize =
+    core::sync::atomic::AtomicUsize::new(usize::MAX);
+
+/// Time `wait`, the executing PE's wait on other PEs, on the cycle counter and
+/// add its cycles to [`CROSS_CORE_WAIT_CYCLES`] when that PE's round trip is
+/// being measured.
+#[cfg(feature = "hw_target")]
+pub(crate) fn time_cross_core_wait<R>(wait: impl FnOnce() -> R) -> R {
+    // Between trips nothing is measured, so no PE identity is read: a wait
+    // before this PE's identity is installed never reaches the read.
+    let measured = MEASURED_CORE.load(Ordering::Relaxed);
+    if measured == usize::MAX || crate::per_cpu::current_core_id_from_tpidr() as usize != measured {
+        return wait();
+    }
+    // A wait can run kernel work that waits in turn (the save wait serves this
+    // PE's own reschedule request, which takes the entry lock): only the
+    // outermost wait is timed, so no cycle is left out twice.
+    if WAIT_TIMING.swap(true, Ordering::Relaxed) {
+        return wait();
+    }
+    let start = dispatch_cycles();
+    let out = wait();
+    let waited = dispatch_cycles().wrapping_sub(start);
+    WAIT_TIMING.store(false, Ordering::Relaxed);
+    CROSS_CORE_WAIT_CYCLES.fetch_add(waited, Ordering::Relaxed);
+    out
+}
+
+/// Whether [`time_cross_core_wait`] is timing a wait on the measured PE.
+#[cfg(feature = "hw_target")]
+static WAIT_TIMING: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// The cycle counter, behind an `isb` so it is read in program order.  The
+/// first read on a PE turns the counter on: `PMCR_EL0.E` and `.LC` (a 64-bit
+/// counter), `PMCNTENSET_EL0.C`, and `PMCCFILTR_EL0` counting EL1 and EL0 and,
+/// with `NSH`, EL2, where the kernel runs when the PE has the Virtualization
+/// Host Extensions.
+#[cfg(feature = "hw_target")]
+fn dispatch_cycles() -> u64 {
+    let pmcr = crate::read_sysreg!("pmcr_el0");
+    if pmcr & 0x41 != 0x41 {
+        crate::write_sysreg!("pmccfiltr_el0", 1 << 27);
+        crate::write_sysreg!("pmcr_el0", pmcr | 0x41);
+        crate::write_sysreg!("pmcntenset_el0", 1 << 31);
+    }
+    crate::barriers::isb();
+    #[cfg(target_arch = "aarch64")]
+    {
+        let cycles: u64;
+        // SAFETY: an `mrs` of the cycle counter, which the lines above enabled
+        // for this level, and `hint #91`, a NOP to the architecture; neither
+        // touches memory.  Under the cost gate's QEMU plugin
+        // (`scripts/qemu_plugin_vcpu_instructions.c`) the hint is where the
+        // plugin replaces x9 with this PE's own instructions retired.
+        unsafe {
+            core::arch::asm!(
+                "mrs x9, pmccntr_el0",
+                "hint #91",
+                out("x9") cycles,
+                options(nomem, nostack, preserves_flags)
+            );
+        }
+        cycles
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    0
+}
 
 /// One call of [`dispatch_round_trip_at`]: the trip issued once, whatever it
 /// answers.
@@ -33020,7 +33135,27 @@ fn dispatch_round_trip_once(
         // The `SVC` arm's own order: the classification, then the dispatch.
         let class = crate::trap::classify_synchronous_exception(ROUND_TRIP_ESR);
         let dispatched = if class == crate::trap::sync_class::SVC {
-            crate::svc_dispatch::dispatch_svc(syscall_word)
+            CROSS_CORE_WAIT_CYCLES.store(0, Ordering::Relaxed);
+            MEASURED_CORE.store(core, Ordering::Relaxed);
+            // An `SVC` enters the kernel with PSTATE.DAIF masked, so the call
+            // runs masked as the trap would run it: a timer tick waits for the
+            // return rather than running its own kernel entry inside the
+            // measured window (WS-PF PF1).
+            let daif = crate::interrupts::disable_interrupts();
+            let start = dispatch_cycles();
+            let dispatched = crate::svc_dispatch::dispatch_svc(syscall_word);
+            let end = dispatch_cycles();
+            crate::interrupts::restore_interrupts(daif);
+            MEASURED_CORE.store(usize::MAX, Ordering::Relaxed);
+            // The kernel's cost, not the other PEs': the waits on them depend
+            // on what they were doing, so they are left out and printed apart.
+            let waited = CROSS_CORE_WAIT_CYCLES.load(Ordering::Relaxed);
+            LAST_WAIT_CYCLES.store(waited, Ordering::Relaxed);
+            LAST_DISPATCH_CYCLES.store(
+                end.wrapping_sub(start).wrapping_sub(waited),
+                Ordering::Relaxed,
+            );
+            dispatched
         } else {
             Err(crate::svc_dispatch::DispatchError::UnknownSyscall)
         };

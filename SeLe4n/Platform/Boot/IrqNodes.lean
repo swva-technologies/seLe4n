@@ -71,7 +71,7 @@ theorem irqNodeEntries_pairwise {n : Nat} (hn : n ≤ InterruptLineSet.capacity)
     (irqNodeEntries n).Pairwise (fun a b => a.id ≠ b.id) := by
   unfold irqNodeEntries
   rw [List.pairwise_map]
-  have hc : InterruptLineSet.capacity < 2 ^ 32 := by decide
+  have hc : InterruptLineSet.capacity < 2 ^ 31 := by decide
   refine List.Pairwise.imp_of_mem ?_ List.nodup_range
   intro a b ha hb hNe hEq
   rw [List.mem_range] at ha hb
@@ -85,7 +85,8 @@ theorem irqNodeId_of_isIrqNodeObjId {n : Nat} {k : SeLe4n.ObjId}
   refine ⟨by omega, ?_⟩
   have he : irqNodeIdBase + (k.val - irqNodeIdBase) = k.val := by
     unfold SeLe4n.ObjId.toNat at h; omega
-  simp only [irqNodeId, SeLe4n.ObjId.toNat, he, SeLe4n.ObjId.ofNat_val]
+  simp only [irqNodeId, SeLe4n.ObjId.toNat, he, show k.val < 2 ^ 32 from k.word.toNat_lt, ↓reduceIte,
+    SeLe4n.ObjId.ofNat_val]
 
 /-- **What the install stores**: every node of the first `n` lines, and the
 state's own object everywhere else. -/
@@ -97,9 +98,9 @@ theorem installIrqNodes_objects {n : Nat} (hn : n ≤ InterruptLineSet.capacity)
   split
   · next h =>
     obtain ⟨hl, hk⟩ := irqNodeId_of_isIrqNodeObjId h
-    rw [← hk]
-    exact foldObjects_objects_of_mem _ _ (irqNodeEntries_pairwise hn) (irqNodeEntry _)
+    have hm := foldObjects_objects_of_mem _ ist (irqNodeEntries_pairwise hn) (irqNodeEntry _)
       (mem_irqNodeEntries.mpr ⟨_, hl, rfl⟩)
+    simpa only [irqNodeEntry, hk] using hm
   · next h =>
     refine foldObjects_objects_ne _ _ _ fun e he hEq => ?_
     obtain ⟨l, hl, rfl⟩ := mem_irqNodeEntries.mp he
@@ -454,11 +455,16 @@ theorem idleThreadId_toObjId_ne_irqNodeId (c : SeLe4n.Kernel.Concurrency.CoreId)
     (hl : l < InterruptLineSet.capacity) :
     (SeLe4n.Kernel.idleThreadId c).toObjId ≠ irqNodeId l := by
   intro h
-  have hcap : InterruptLineSet.capacity < 2 ^ 32 := by decide
+  have hcap : InterruptLineSet.capacity < 2 ^ 31 := by decide
   have h1 : (SeLe4n.Kernel.idleThreadId c).val = (irqNodeId l).val := congrArg SeLe4n.ObjId.val h
   rw [SeLe4n.Kernel.idleThreadId_val] at h1
-  simp only [irqNodeId, SeLe4n.ObjId.ofNat, SeLe4n.ObjId.val, UInt64.toNat_ofNat',
-    SeLe4n.Kernel.idleThreadIdBase, irqNodeIdBase, Nat.mod_eq_of_lt (by omega : 28678 + l < 2 ^ 64)] at h1
+  have hlt : 28678 + l < 2 ^ 32 := by omega
+  have hN : (irqNodeId l).val = irqNodeIdBase + l := by
+    unfold irqNodeId; split
+    · exact SeLe4n.ObjId.val_ofNat (by unfold irqNodeIdBase; omega)
+    · exfalso; unfold irqNodeIdBase at *; omega
+  rw [hN] at h1
+  simp only [SeLe4n.Kernel.idleThreadIdBase, irqNodeIdBase] at h1
   have hl' : l < 320 := hl
   generalize c.val = k at h1
   omega
@@ -468,15 +474,19 @@ theorem idleSchedContextId_toObjId_ne_irqNodeId (c : SeLe4n.Kernel.Concurrency.C
     (hl : l < InterruptLineSet.capacity) :
     (SeLe4n.Kernel.idleSchedContextId c).toObjId ≠ irqNodeId l := by
   intro h
-  have hcap : InterruptLineSet.capacity < 2 ^ 32 := by decide
+  have hcap : InterruptLineSet.capacity < 2 ^ 31 := by decide
   have h1 : (SeLe4n.Kernel.idleSchedContextId c).val = (irqNodeId l).val :=
     congrArg SeLe4n.ObjId.val h
   rw [SeLe4n.Kernel.idleSchedContextId_val] at h1
-  simp only [irqNodeId, SeLe4n.ObjId.ofNat, SeLe4n.ObjId.val, UInt64.toNat_ofNat',
-    SeLe4n.Kernel.idleThreadIdBase, irqNodeIdBase, Nat.mod_eq_of_lt (by omega : 28678 + l < 2 ^ 64)] at h1
+  have hN : (irqNodeId l).val = irqNodeIdBase + l := by
+    unfold irqNodeId; split
+    · exact SeLe4n.ObjId.val_ofNat (by unfold irqNodeIdBase; omega)
+    · exfalso; unfold irqNodeIdBase at *; omega
+  rw [hN] at h1
+  simp only [SeLe4n.Kernel.idleThreadIdBase, irqNodeIdBase] at h1
   have hl' : l < 320 := hl
-  have hN := SeLe4n.Kernel.Concurrency.numCores_le_max
-  unfold SeLe4n.Kernel.Concurrency.maxCoreCount at hN
+  have hM := SeLe4n.Kernel.Concurrency.numCores_le_max
+  unfold SeLe4n.Kernel.Concurrency.maxCoreCount at hM
   generalize c.val = k at h1
   omega
 

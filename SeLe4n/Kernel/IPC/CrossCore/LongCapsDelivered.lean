@@ -61,7 +61,7 @@ theorem KeepsWordReads.mapValueAt {B s : SystemState} (h : KeepsWordReads B s) (
   · rfl
 
 theorem KeepsWordReads.setSlotLinkWords {B s : SystemState} (h : KeepsWordReads B s)
-    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) :
     KeepsWordReads B (s.setSlotLinkWords o sl f c w) := by
   rw [setSlotLinkWords_eq_modifyObject _ _ _ _ _ _,
     SystemState.modifyObject_eq_mapValueAt _ _ _]
@@ -345,7 +345,7 @@ theorem sendRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
   rw [hT]
   simp only [mapStepState]
   have hD : ∀ M : IpcMessage,
-      TCB.withMessageSlots id (fun _ => some M) (fun _ : UInt64 => 0) =
+      TCB.withMessageSlots id (fun _ => some M) (fun _ : UInt32 => 0) =
         holdMessage M ∘ TCB.withMessageSlots id (fun _ => none) (fun _ => 0) := fun _ => rfl
   rw [clearWokenReceiverStashPure_mapTcbInPlace _ _ _ (fun _ => rfl),
     hD, ← SystemState.mapTcbInPlace_mapTcbInPlace,

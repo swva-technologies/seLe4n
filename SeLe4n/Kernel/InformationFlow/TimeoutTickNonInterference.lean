@@ -414,11 +414,24 @@ theorem timeoutTickDelivered?_lowEquivalent {st st2 : SystemState} {c : CoreId}
     (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c _ hI0
   rw [hC] at hL1 hI1 hS1
   dsimp only at hL1 hI1 hS1
+  -- The woken handler, the receive queue's head, carries the endpoint's label,
+  -- which the gate made the thread's: hidden with the thread.
+  have hWoken : ∀ t, ((timeoutChargeState st c scId).getEndpoint? tgt.endpoint).bind
+      (·.recvHead) = some t → objectObservable ctx observer t.toObjId = false := by
+    intro t ht
+    obtain ⟨ep, hEp, hHead⟩ := Option.bind_eq_some_iff.mp ht
+    have hEnds := hQ0 tgt.endpoint _ ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp)
+    simp only [endpointQueueEntryLabelsAgree] at hEnds
+    exact hValid.coherenceImpliesObjectHigh observer t (threadHigh_of_labelEq ((hEnds t (by
+      simp only [Endpoint.recvHead] at hHead
+      split at hHead <;> first | exact hHead | cases hHead)).trans
+        (endpointFlowGate_implies_eq ctx _ _ _ hGate).symm) hTH.1)
   generalize ((timeoutChargeState st c scId).getEndpoint? tgt.endpoint).bind (·.recvHead) = w?
+    at hWoken
   have hI2 := (stageWokenDelivery_keyFrame st' w? summary.capInfo hI1).2.2
   have hL2 : lowEquivalent_smp ctx observer (Architecture.stageWokenDelivery st' w? summary.capInfo)
       st' := lowEquivalent_smp_of_schedulerViews
-    (stageWokenDelivery_preserves_projection ctx observer st' w? _ hI1)
+    (stageWokenDelivery_preserves_projection ctx observer st' w? _ hWoken hI1)
     (.of_eq (Architecture.stageWokenDelivery_scheduler_eq _ _ _)
       (Architecture.stageWokenDelivery_machine_eq _ _ _))
   have hL3 := lowEquivalent_smp_of_schedulerViews (ctx := ctx) (observer := observer)
@@ -479,7 +492,7 @@ theorem timerTickTimeoutOnCore_lowEquivalent (st : SystemState) (c : CoreId)
   have hSP : schedulingPointHidden ctx observer (timerTickOnCorePrepared st2 c) c :=
     ⟨hI3, hR3, hD3.2.2.2.2, fun t ht => hC2 t (by
       unfold timerTickOnCorePrepared at ht
-      rwa [processReplenishmentsDueOnCore_currentOnCore_eq] at ht), h.idle⟩
+      rwa [processReplenishmentsDueOnCore_currentOnCore_eq] at ht), h.idle, h.coherent⟩
   have hL3 : lowEquivalent_smp ctx observer (timerTickOnCorePrepared st2 c) st :=
     lowEquivalent_smp_trans hD3.1 hL2
   unfold CoreDispatch.scheduleLocalSuccessorFrom

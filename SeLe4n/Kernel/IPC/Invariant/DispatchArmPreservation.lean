@@ -108,7 +108,7 @@ theorem clearReschedulePendingOnCore_preserves_ipcInvariantFull (st : SystemStat
 theorem parkUnfundedHeadOnCore_preserves_ipcInvariantFull (st : SystemState)
     (c : CoreId) (h : ipcInvariantFull st) :
     ipcInvariantFull (parkUnfundedHeadOnCore st c) :=
-  ipcInvariantFull_of_objectsAgreeOffRunLinks
+  ipcInvariantFull_readsOnly_runLinksWritten
     (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks st c) h
 
 -- ============================================================================
@@ -650,7 +650,7 @@ theorem insertObjects_notificationQueue_preserves_ipcInvariantFull
 
 /-- WS-WQ: a notification a waiter rejoins holds no pending badge, so its
 rejoined form is well formed whatever its first waiter. -/
-theorem notificationQueueWellFormed_rejoined (n : Notification) (h' : UInt64)
+theorem notificationQueueWellFormed_rejoined (n : Notification) (h' : UInt32)
     (hP : n.hasPendingBadge = false) :
     notificationQueueWellFormed (SchedContext.PriorityManagement.notificationRejoined n h') := by
   unfold notificationQueueWellFormed SchedContext.PriorityManagement.notificationRejoined
@@ -787,7 +787,7 @@ theorem migrateRunQueueBucketOnCore_preserves_ipcInvariantFull (st : SystemState
       st tid p c) := by
   have hA := SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_objectsAgreeOffRunLinks
     st tid p c
-  exact ipcInvariantFull_of_objectsAgreeOffRunLinks hA hInv
+  exact ipcInvariantFull_readsOnly_runLinksWritten hA hInv
 
 -- ============================================================================
 -- §7  Affinity arm (`.tcbSetAffinity`)
@@ -818,7 +818,7 @@ theorem migrateRunQueueOnAffinityChange_preserves_ipcInvariantFull (st : SystemS
     (hInv : ipcInvariantFull st) :
     ipcInvariantFull (migrateRunQueueOnAffinityChange st tid fromCore toCore) := by
   have hA := migrateRunQueueOnAffinityChange_objectsAgreeOffRunLinks st tid fromCore toCore
-  exact ipcInvariantFull_of_objectsAgreeOffRunLinks hA hInv
+  exact ipcInvariantFull_readsOnly_runLinksWritten hA hInv
 
 /-- `.tcbSetAffinity`: the affinity write is a one-TCB rewrite of a field no
 conjunct reads; the replenishment and run-queue migrations that follow the
@@ -832,7 +832,7 @@ theorem setThreadCpuAffinityWithMigration_preserves_ipcInvariantFull
     ipcInvariantFull st' := by
   obtain ⟨tcb, stSet, hT, -, -, -, hSet, rfl, -⟩ := setThreadCpuAffinityWithMigration_ok_shape hStep
   -- WS-ZA ZA6.3: the vacate writes the scheduler alone.
-  have hInvV := ipcInvariantFull_of_objectsAgreeOffRunLinks
+  have hInvV := ipcInvariantFull_readsOnly_runLinksWritten
     (vacateForAffinityChange_objectsAgreeOffRunLinks st tid
       (determineTargetCore st tid) (affinity.getD bootCoreId)) hInv
   have hObjInvV : (vacateForAffinityChange st tid (determineTargetCore st tid)
@@ -853,7 +853,7 @@ theorem setThreadCpuAffinityWithMigration_preserves_ipcInvariantFull
   have hInvSet := insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull _ tid
     tcb { tcb with cpuAffinity := affinity } hObjInvV hInvV hPreRaw
     rfl rfl rfl rfl rfl rfl
-  apply ipcInvariantFull_of_objectsAgreeOffRunLinks
+  apply ipcInvariantFull_readsOnly_runLinksWritten
     (requeueVacatedOnNewHome_objectsAgreeOffRunLinks _ _ _ _)
   cases hScid : tcb.schedContextBinding.scId? with
   | some scId =>
@@ -1640,7 +1640,7 @@ theorem ipcInvariantFull_of_runRequeueOnCore (st : SystemState) (c : CoreId)
     (hInv : ipcInvariantFull st) :
     ipcInvariantFull (st.runRequeueOnCore c tid p) := by
   have hA := SystemState.runRequeueOnCore_objectsAgreeOffRunLinks st c tid p
-  exact ipcInvariantFull_of_objectsAgreeOffRunLinks hA hInv
+  exact ipcInvariantFull_readsOnly_runLinksWritten hA hInv
 
 /-- `.schedContextConfigure`: the SC rewrite keeps `boundThread`, and the
 bound arm's candidacy mark and resume tail write scheduler links alone. -/
@@ -2173,8 +2173,8 @@ theorem switchToThreadOnCore_preserves_ipcInvariantFull (st : SystemState)
       have hP := preemptCurrentOnCore_preserves_ipcInvariantFull st c tid hObjInv hInv
       have hA : ((preemptCurrentOnCore st c tid).runRemoveOnCore c tid).objectsAgreeOffRunLinks
           (preemptCurrentOnCore st c tid) := SystemState.runRemoveOnCore_objectsAgreeOffRunLinks _ _ _
-      exact ipcInvariantFull_of_objectsAgreeOffRunLinks
-        (s1 := preemptCurrentOnCore st c tid)
+      exact ipcInvariantFull_readsOnly_runLinksWritten
+        (pre := preemptCurrentOnCore st c tid)
         (.trans (.of_objects_eq (restoreIncomingContextOnCoreUnlessCurrent_objects _ _ _)) hA) hP
     · contradiction
   · contradiction
@@ -3555,7 +3555,7 @@ out an object nothing the bundle reads names (`eraseWrite_preserves_ipcInvariant
 `erasedTargetDetached_of_admitted`), and the recorded retire after it
 touches only the memory kinds (`finalRetireWrite.memoryKindOrAbsent`). -/
 theorem retireFinalObject_preserves_ipcInvariantFull (ec : Concurrency.CoreId)
-    (target finalWord : UInt64) (st : SystemState) (hObjInv : st.objects.invExt)
+    (target finalWord : UInt32) (st : SystemState) (hObjInv : st.objects.invExt)
     (hInv : ipcInvariantFull st) :
     ipcInvariantFull (retireFinalObject ec target finalWord st) ∧
       (retireFinalObject ec target finalWord st).objects.invExt := by
@@ -3946,7 +3946,7 @@ theorem enqueueRunnableOnCore_preserves_ipcInvariantFull
       -- agree off run-queue fields.
       have hA := enqueueRunnableOnCore_objectsAgreeOffRunLinks_of_ready st c tid tcb hLk
         (hReady tcb hLk) hObjInv
-      exact ipcInvariantFull_of_objectsAgreeOffRunLinks hA hInv
+      exact ipcInvariantFull_readsOnly_runLinksWritten hA hInv
 
 private theorem resumeReadyMidState_getTcb_ready
     (st : SystemState) (tid : SeLe4n.ThreadId)
@@ -4295,7 +4295,7 @@ theorem removeRunnableOnCore_preserves_ipcInvariantFull
     (st : SystemState) (tid : SeLe4n.ThreadId) (c : CoreId)
     (hInv : ipcInvariantFull st) :
     ipcInvariantFull (removeRunnableOnCore st tid c) :=
-  ipcInvariantFull_of_objectsAgreeOffRunLinks
+  ipcInvariantFull_readsOnly_runLinksWritten
     (removeRunnableOnCore_objectsAgreeOffRunLinks st tid c) hInv
 
 /-- Under the quiescent field shape the pending-state clear rewrites every
@@ -4612,7 +4612,7 @@ theorem setYieldLink_preserves_ipcInvariantFull (st : SystemState) (s : SeLe4n.S
 theorem ipcInvariantFull_runEnqueueHeadOnCore (st : SystemState) (c : CoreId)
     (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) (h : ipcInvariantFull st) :
     ipcInvariantFull (st.runEnqueueHeadOnCore c t p) :=
-  ipcInvariantFull_of_objectsAgreeOffRunLinks
+  ipcInvariantFull_readsOnly_runLinksWritten
     (SystemState.runEnqueueHeadOnCore_objectsAgreeOffRunLinks st c t p) h
 
 /-- The context's end of the cancel keeps the bundle. -/
@@ -4681,7 +4681,7 @@ theorem schedContextYieldToOnCore_preserves_ipcInvariantFull {s : SeLe4n.SchedCo
             · exact hI2
             · exact markReschedulePendingOnCore_preserves_ipcInvariantFull _ _
                 (ipcInvariantFull_runEnqueueHeadOnCore _ _ _ _
-                  (ipcInvariantFull_of_objectsAgreeOffRunLinks
+                  (ipcInvariantFull_readsOnly_runLinksWritten
                     (SystemState.runRemoveOnCore_objectsAgreeOffRunLinks _ _ _) hI2))
           · refine handleRescheduleSgiOnCore_preserves_ipcInvariantFull _ c _
               (SchedContextOps.yieldToLinkPrefix_objects_invExt _ _ _ _ _ _ _ hO2) ?_
@@ -4689,9 +4689,9 @@ theorem schedContextYieldToOnCore_preserves_ipcInvariantFull {s : SeLe4n.SchedCo
             unfold SchedContextOps.yieldToLinkPrefix
             exact ipcInvariantFull_runEnqueueHeadOnCore _ _ _ _
               (ipcInvariantFull_runEnqueueHeadOnCore _ _ _ _
-                (ipcInvariantFull_of_objectsAgreeOffRunLinks
+                (ipcInvariantFull_readsOnly_runLinksWritten
                   (SystemState.runDescheduleOnCore_objectsAgreeOffRunLinks _ _ _)
-                  (ipcInvariantFull_of_objectsAgreeOffRunLinks
+                  (ipcInvariantFull_readsOnly_runLinksWritten
                     (SystemState.runRemoveOnCore_objectsAgreeOffRunLinks _ _ _)
                     (setYieldLink_preserves_ipcInvariantFull _ _ _ hO2 hI2))))
         · exact hC _ hO2 hI2

@@ -804,7 +804,7 @@ noncomputable def replyRecvAfterReplyRunW (ctx : LabelingContext)
 of each continuation. -/
 theorem replyRecvReplyStepK_comp {β γ : Type} (f : β → γ) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (st : SystemState) (write : SystemState → SystemState)
-    (kErr : KernelError → β) (kOk : UInt64 → SystemState → β) :
+    (kErr : KernelError → β) (kOk : UInt32 → SystemState → β) :
     f (replyRecvReplyStepK c rid st write kErr kOk) =
       replyRecvReplyStepK c rid st write (fun e => f (kErr e)) (fun x s => f (kOk x s)) := by
   unfold replyRecvReplyStepK
@@ -1134,7 +1134,7 @@ register file and CSpace root handed in, so the caller's TCB is not held. -/
     (rh : Bool) (rn : SeLe4n.ObjId) (rg : UInt64) (rz : UInt8) (long : Bool) (len label :
         Nat) (rid : SeLe4n.ReplyId)
     (c : SeLe4n.ThreadId) (grant : Bool) (entryOk : Bool)
-    (scCode : UInt64) (home : CoreId) (st : SystemState) : SystemState :=
+    (scCode : UInt32) (home : CoreId) (st : SystemState) : SystemState :=
   let capAddr := SeLe4n.CPtr.ofWord capWord
   let replyAddr := replyRecvReplyAddr rf
   let code := replyRecvAfterReplyLegCode st tid c rid grant

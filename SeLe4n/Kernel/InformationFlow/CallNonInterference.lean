@@ -355,7 +355,29 @@ theorem endpointCallCrossCoreDispatchChecked_staged_preserves_projection
       rw [h] at this
       exact this
     · cases h
-  exact (stageWokenDelivery_preserves_projection ctx observer st' _ _ hInv').trans
+  have hGate : ctx.threadLabelOf caller = ctx.endpointLabelOf epId := by
+    unfold endpointCallCrossCoreDispatchChecked at h
+    split at h
+    · rename_i hGate
+      exact (twoWayLabelGate_iff_eq _ _).mp (endpointFlowGate_implies_twoWay ctx epId _ _ hGate)
+    · cases h
+  -- The woken receiver, the receive queue's head, carries the endpoint's label,
+  -- which the two-way gate made the caller's: hidden with the caller.
+  have hRecv : ∀ t, (st.getEndpoint? epId).bind (·.recvHead) = some t →
+      objectObservable ctx observer t.toObjId = false := by
+    intro t ht
+    cases hEp : st.getEndpoint? epId with
+    | none => rw [hEp] at ht; cases ht
+    | some ep =>
+      rw [hEp] at ht
+      have hObj := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp
+      have hEnds := hQ epId _ hObj
+      simp only [endpointQueueEntryLabelsAgree] at hEnds
+      exact hValid.coherenceImpliesObjectHigh observer t
+        (threadHigh_of_labelEq ((hEnds t (by
+          simp only [Option.bind_some, Endpoint.recvHead] at ht
+          split at ht <;> first | exact ht | cases ht)).trans hGate.symm) hCallerHigh)
+  exact (stageWokenDelivery_preserves_projection ctx observer st' _ _ hRecv hInv').trans
     (endpointCallCrossCoreDispatchChecked_preserves_projection hValid
       hCallerHigh hQ hN hRings hTransfer hObjInv hIdx hBind h)
 

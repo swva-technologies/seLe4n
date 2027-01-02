@@ -770,7 +770,7 @@ private def runBootValidationParityChecks : IO Unit := do
   -- references the slot; and the boot-safety check requires the wait links
   -- empty (no boot thread waits on a ring).
   let linkedTo (t : SeLe4n.ThreadId) : TCB :=
-    { tcbWithTid ⟨9⟩ with runLeadNextWord := t.word.toUInt32 }
+    { tcbWithTid ⟨9⟩ with runLeadNextWord := t.word }
   assertBool "NEGATIVE: a boot TCB whose run-leader link names an idle thread references the slot"
     (SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot (.tcb (linkedTo idle0Tid)) == true)
   assertBool "a run-leader link naming an ordinary thread does not reference the slot"

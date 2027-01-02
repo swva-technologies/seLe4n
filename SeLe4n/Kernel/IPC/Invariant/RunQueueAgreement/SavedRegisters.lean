@@ -232,7 +232,7 @@ theorem offCoreFree_of_yieldCode {e : CoreId} {base : SystemState} {t : SeLe4n.T
 /-- **A context's recorded yielder is linked**: on a state whose links agree, the
 thread a context names as its yielder holds a yield-to code. -/
 theorem yieldCode_of_yieldFrom {st : SystemState} {s : SeLe4n.SchedContextId}
-    {sc : SchedContext} {k : UInt64} (hA : st.yieldLinksAgree)
+    {sc : SchedContext} {k : UInt32} (hA : st.yieldLinksAgree)
     (hS : st.getSchedContext? s = some sc) (hC : sc.yieldFromCode = k ∧ k ≠ 0) :
     (objYieldCodes st.objects[(⟨k⟩ : SeLe4n.ThreadId).toObjId]?).1 ≠ 0 := by
   have h := (hA (⟨k⟩ : SeLe4n.ThreadId).toObjId s.toObjId).mpr
@@ -244,9 +244,10 @@ code (`YieldToCodesUnset`, the run-queue stage's `live` field). -/
 theorem yieldCode_of_unset {st base : SystemState} {k : SeLe4n.ObjId}
     (hU : YieldToCodesUnset st base) (hL : (objYieldCodes st.objects[k]?).1 ≠ 0) :
     (objYieldCodes base.objects[k]?).1 ≠ 0 := by
-  rcases hU k id with h | h
+  rcases hU k with h | h | h
   · exact absurd h hL
   · rw [← h]; exact hL
+  · exact h.elim
 
 /-- WS-ZA ZA6.24: **the yield completion writes the context's recorded yielder
 alone**: `setConsumed`'s consumed-time words; the link clear writes no

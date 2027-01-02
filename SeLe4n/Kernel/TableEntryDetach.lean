@@ -102,7 +102,10 @@ theorem detachStep_preserves_tableEntriesAgree {c : SystemState}
     intro l i hAB
     by_cases hlt : o.2.level < l
     · exact entryWords_beneath_zero h1
-        (fun j => by rw [walkTable_eq_words h1 h3, hZero, tableWords_zero]) hlt hAB
+        (fun j => by
+          rw [walkTable_eq_words h1 h3, hZero]
+          simp only [SeLe4n.ObjId.zero_toUInt32]
+          rw [tableWords_zero]) hlt hAB
     · have hl : l = o.2.level := by have := hAB.1; omega
       subst hl
       have hi : i = o.2.index := by simpa [atOrBeneath] using hAB

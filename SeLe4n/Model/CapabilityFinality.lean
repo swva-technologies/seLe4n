@@ -44,7 +44,7 @@ open CapDerivationTree
 `Capability.namedObject` compared with `o` by word, building no `Option`.  The
 audit-trail capability names nothing; an interrupt-handler capability names its
 line's interrupt node. -/
-@[inline] def Capability.namesObjectWord (c : Capability) (o : UInt64) : Bool :=
+@[inline] def Capability.namesObjectWord (c : Capability) (o : UInt32) : Bool :=
   match c.target with
   | .object x => x.word == o
   | .replyCap r => r.word == o
@@ -75,7 +75,7 @@ namespace SystemState
 /-- **Whether link `f` of slot `r` names a slot whose capability names the
 object word `o`**: the link's object word, zero for no link, then the slot the
 two words name, read in place. -/
-@[inline] def linkNamesObject (st : SystemState) (r : SlotRef) (f : LinkField) (o : UInt64) : Bool :=
+@[inline] def linkNamesObject (st : SystemState) (r : SlotRef) (f : LinkField) (o : UInt32) : Bool :=
   let c := st.slotLinkNodeWord r.cnode r.slot f
   c != 0 &&
     match st.slotCapAt ⟨⟨c⟩, ⟨st.slotLinkSlotWord r.cnode r.slot f⟩⟩ with
@@ -85,7 +85,7 @@ two words name, read in place. -/
 /-- **No neighbour of `r` names the object word `o`**: neither its first child,
 nor the slots its previous and next links name (a sibling, or its parent at
 either end of the sibling run). -/
-@[inline] def linksMissObject (st : SystemState) (r : SlotRef) (o : UInt64) : Bool :=
+@[inline] def linksMissObject (st : SystemState) (r : SlotRef) (o : UInt32) : Bool :=
   !st.linkNamesObject r .firstChild o && !st.linkNamesObject r .prev o &&
     !st.linkNamesObject r .next o
 
@@ -327,8 +327,7 @@ final), read before the slot is emptied.  It is the retire target
 (`Kernel.slotRetireTarget`) wherever that is not `0`; a final capability whose object
 no delete retires (an ASID pool's) has this word alone, and its object stays in
 the store without a capability (`Kernel.strandFinalObject`). -/
-@[inline] def slotFinalObject (st : SystemState) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) :
-    UInt64 :=
+@[inline] def slotFinalObject (st : SystemState) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) : UInt32 :=
   match st.slotCapAt ⟨cnode, slot⟩ with
   | some c => if c.namedWord == 0 then 0 else if st.capIsFinal cnode slot then c.namedWord else 0
   | none => 0

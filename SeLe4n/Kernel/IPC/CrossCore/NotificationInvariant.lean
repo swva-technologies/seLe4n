@@ -249,7 +249,7 @@ theorem notificationWaitOnCore_preserves_ipcInvariant
                 hObjInv1 hTcb
               have hInv3 := linkNtfnWaiter_preserves_ipcInvariant (waiter := waiter)
                 (headCode := ntfn.waitHeadCode) hObj2 rfl hInv2
-              exact ipcInvariant_of_objectsAgreeOffRunLinks
+              exact (ipcInvariant_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks)
                 (removeRunnableOnCore_objectsAgreeOffRunLinks _ waiter executingCore) hInv3
 
 -- ============================================================================

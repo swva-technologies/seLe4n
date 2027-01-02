@@ -195,7 +195,7 @@ theorem storeCNodeWith_tablesGrow {s : SystemState} (hInv : s.objects.invExt) (i
 
 /-- A link write. -/
 theorem setSlotLinkWords_tablesGrow {s : SystemState} (hInv : s.objects.invExt) (o : SeLe4n.ObjId)
-    (sl : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+    (sl : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) :
     RetypeTablesGrow s (s.setSlotLinkWords o sl f c w) 0 := by
   cases hob : s.objects[o]? with
   | none =>
@@ -212,7 +212,7 @@ theorem setSlotLinkWords_tablesGrow {s : SystemState} (hInv : s.objects.invExt) 
 
 /-- A link write after writes that kept the tables. -/
 theorem RetypeTablesGrow.link {s0 s : SystemState} {n : Nat} (h : RetypeTablesGrow s0 s n)
-    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) :
     RetypeTablesGrow s0 (s.setSlotLinkWords o sl f c w) n :=
   (h.trans (setSlotLinkWords_tablesGrow h.objInv o sl f c w)).mono (by omega)
 
@@ -626,7 +626,6 @@ structure RetypeWindowChecks (st : SystemState) (childIds : Nat → SeLe4n.ObjId
   aligned : (ut0.regionBase.toNat + a0) % carveAlignment req.objectType req.size = 0
   heap : req.windowHeapBytes count ≤ st.machine.kernelHeapFreeBytes.toNat
   room : ∀ m, m < count → (childIds m).toNat < st.objects.capacity
-  idBound : ∀ m, m < count → (childIds m).toNat < windowIdBound st.idPools U
   nonNull : ∀ m, m < count → (childIds m).word ≠ 0
 
 /-- Two offsets below the word's range from one slot are one slot only when
@@ -762,10 +761,7 @@ theorem RetypeWindowFrame.carveIdFresh {st s : SystemState} {src dst : CSpaceAdd
     (C : RetypeWindowChecks st ids U req count ut0 a0)
     (F : RetypeWindowFrame st src dst ids U req count ut0 a0 j s cap) (hj : j < count) :
     SeLe4n.Kernel.carveIdFresh s (ids j) := by
-  have hB := C.idBound j hj
-  have := windowIdBound_lt_two_pow_32 st.idPools U
-  exact ⟨F.fresh j (Nat.le_refl j) hj, (C.ids j hj).1, C.nonNull j hj,
-    by simp only [SeLe4n.ObjId.toNat, SeLe4n.ObjId.val] at hB; omega⟩
+  exact ⟨F.fresh j (Nat.le_refl j) hj, (C.ids j hj).1, C.nonNull j hj⟩
 
 /-- WS-SX SX53.1 part 5: **the carves from a frame are a chain of carves at
 fresh ids.** -/
@@ -911,7 +907,6 @@ theorem untypedRetypeWindowRefusal_none_frame {st : SystemState} {src dst : CSpa
                 fun m n hm hn hE => windowObjId_injective (by omega) (by omega) hE, hDev', hAl, hSize, hFits,
                 alignedCarveIndex_aligned _ hSize _ _, ?_,
                 fun m _ => windowObjId_room hB m,
-                fun m _ => windowObjId_lt_windowIdBound _ _ _,
                 fun m hm => (windowObjId_admissible (m := m) hB (by omega)).2.2⟩
               · have hmD : m < drawableObjIds st.idPools U := by omega
                 obtain ⟨-, h3, -⟩ := windowObjId_admissible hB hmD

@@ -74,21 +74,25 @@ noncomputable def idleThreadId (c : CoreId) : SeLe4n.ThreadId :=
 
 /-- `idleThreadId` as it runs: the core's index added to the base word, with
 no `Nat` addition. -/
-@[inline] def idleThreadIdImpl (c : CoreId) : SeLe4n.ThreadId := ⟨0x7146 + UInt64.ofNat c.val⟩
+@[inline] def idleThreadIdImpl (c : CoreId) : SeLe4n.ThreadId := ⟨0x7146 + UInt32.ofNat c.val⟩
 
 @[csimp] theorem idleThreadId_eq_impl : @idleThreadId = @idleThreadIdImpl := by
   funext c
   unfold idleThreadId idleThreadIdImpl SeLe4n.ThreadId.ofNat idleThreadIdBase
   congr 1
-  apply UInt64.toNat_inj.mp
-  have h0 : (0x7146 : UInt64).toNat = 0x7146 := rfl
-  simp only [UInt64.toNat_ofNat', UInt64.toNat_add, h0]
+  apply UInt32.toNat_inj.mp
+  have h0 : (0x7146 : UInt32).toNat = 0x7146 := rfl
+  have := c.isLt
+  have hc := SeLe4n.Kernel.Concurrency.numCores_le_max
+  unfold SeLe4n.Kernel.Concurrency.maxCoreCount at hc
+  simp only [UInt32.toNat_ofNat', UInt32.toNat_add, h0]
   omega
 
 /-- An idle thread's id fits a word: the base and the core count are small. -/
-theorem idleThreadIdNat_lt (c : CoreId) : idleThreadIdBase + c.val < 2 ^ 64 := by
+theorem idleThreadIdNat_lt (c : CoreId) : idleThreadIdBase + c.val < 2 ^ 32 := by
   have := c.isLt
-  have h := SeLe4n.Kernel.Concurrency.numCores_lt_word32
+  have h := SeLe4n.Kernel.Concurrency.numCores_le_max
+  unfold SeLe4n.Kernel.Concurrency.maxCoreCount at h
   unfold idleThreadIdBase; omega
 
 /-- An idle thread's id, as a number. -/
@@ -113,7 +117,7 @@ link word that names it. -/
   intro h
   have := congrArg SeLe4n.ThreadId.val h
   rw [idleThreadId_val] at this
-  simp only [SeLe4n.ThreadId.val_mk, UInt64.toNat_zero, idleThreadIdBase] at this
+  simp only [SeLe4n.ThreadId.val_mk, UInt32.toNat_zero, idleThreadIdBase] at this
   omega
 
 /-- **WS-SM SM4.G**: distinct cores get distinct idle-thread `ObjId`s
@@ -127,19 +131,20 @@ theorem idleThreadId_toObjId_ne {c₁ c₂ : CoreId}
     `[idleThreadIdBase + numCores, idleThreadIdBase + 2 * numCores)`, kept for
     the kernel as the idle threads' are (`isIdleObjId`). -/
 @[inline] def idleSchedContextId (c : CoreId) : SeLe4n.SchedContextId :=
-  ⟨0x7146 + SeLe4n.Kernel.Concurrency.numCores.toUInt64 + UInt64.ofNat c.val⟩
+  ⟨0x7146 + SeLe4n.Kernel.Concurrency.numCores.toUInt32 + UInt32.ofNat c.val⟩
 
 /-- An idle context's id, as a number. -/
 theorem idleSchedContextId_val (c : CoreId) :
     (idleSchedContextId c).val = idleThreadIdBase + SeLe4n.Kernel.Concurrency.numCores + c.val := by
   have hc := c.isLt
-  have h := SeLe4n.Kernel.Concurrency.numCores_lt_word32
-  have e : SeLe4n.Kernel.Concurrency.numCores.toUInt64.toNat = SeLe4n.Kernel.Concurrency.numCores :=
-    UInt64.toNat_ofNat_of_lt' (by unfold UInt64.size; omega)
-  have e2 : (UInt64.ofNat c.val).toNat = c.val :=
-    UInt64.toNat_ofNat_of_lt' (by unfold UInt64.size; omega)
+  have h := SeLe4n.Kernel.Concurrency.twoNumCores_le_max
+  unfold SeLe4n.Kernel.Concurrency.maxCoreCount at h
+  have e : SeLe4n.Kernel.Concurrency.numCores.toUInt32.toNat = SeLe4n.Kernel.Concurrency.numCores :=
+    UInt32.toNat_ofNat_of_lt' (by unfold UInt32.size; omega)
+  have e2 : (UInt32.ofNat c.val).toNat = c.val :=
+    UInt32.toNat_ofNat_of_lt' (by unfold UInt32.size; omega)
   unfold idleSchedContextId idleThreadIdBase
-  simp only [SeLe4n.SchedContextId.val_mk, UInt64.toNat_add, e, e2, UInt64.reduceToNat]
+  simp only [SeLe4n.SchedContextId.val_mk, UInt32.toNat_add, e, e2, UInt32.reduceToNat]
   omega
 
 /-- **WS-SX SX60.2**: distinct cores' idle contexts take distinct object
@@ -156,7 +161,7 @@ theorem idleSchedContextId_toObjId_injective {c₁ c₂ : CoreId}
   intro h
   have := congrArg SeLe4n.SchedContextId.val h
   rw [idleSchedContextId_val] at this
-  simp only [SeLe4n.SchedContextId.val_mk, UInt64.toNat_zero, idleThreadIdBase] at this
+  simp only [SeLe4n.SchedContextId.val_mk, UInt32.toNat_zero, idleThreadIdBase] at this
   omega
 
 /-- An idle context's word is never the reserved `0`. -/
@@ -245,32 +250,34 @@ theorem isIdleThreadId_false_of_isIdleObjId {oid : SeLe4n.ObjId} (h : isIdleObjI
   omega
 
 /-- The word one past the last idle thread's id. -/
-@[inline] def idleThreadIdEndWord (_ : Unit := ()) : UInt64 :=
-  0x7146 + SeLe4n.Kernel.Concurrency.numCores.toUInt64
+@[inline] def idleThreadIdEndWord (_ : Unit := ()) : UInt32 :=
+  0x7146 + SeLe4n.Kernel.Concurrency.numCores.toUInt32
 
 /-- **WS-SX SX60.2**: the word one past the last idle object's id (the idle
     contexts follow the idle threads). -/
-@[inline] def idleObjIdEndWord (_ : Unit := ()) : UInt64 :=
-  0x7146 + 2 * SeLe4n.Kernel.Concurrency.numCores.toUInt64
+@[inline] def idleObjIdEndWord (_ : Unit := ()) : UInt32 :=
+  0x7146 + 2 * SeLe4n.Kernel.Concurrency.numCores.toUInt32
 
 theorem idleObjIdEndWord_toNat :
     (idleObjIdEndWord ()).toNat = idleThreadIdBase + 2 * SeLe4n.Kernel.Concurrency.numCores := by
-  have h := SeLe4n.Kernel.Concurrency.numCores_lt_word32
-  have e : SeLe4n.Kernel.Concurrency.numCores.toUInt64.toNat = SeLe4n.Kernel.Concurrency.numCores :=
-    UInt64.toNat_ofNat_of_lt' (by unfold UInt64.size; omega)
+  have h := SeLe4n.Kernel.Concurrency.twoNumCores_le_max
+  unfold SeLe4n.Kernel.Concurrency.maxCoreCount at h
+  have e : SeLe4n.Kernel.Concurrency.numCores.toUInt32.toNat = SeLe4n.Kernel.Concurrency.numCores :=
+    UInt32.toNat_ofNat_of_lt' (by unfold UInt32.size; omega)
   unfold idleObjIdEndWord idleThreadIdBase
-  rw [UInt64.toNat_add, UInt64.toNat_mul, e]
-  show (0x7146 + 2 % 2 ^ 64 * _ % 2 ^ 64) % 2 ^ 64 = _
+  rw [UInt32.toNat_add, UInt32.toNat_mul, e]
+  show (0x7146 + 2 % 2 ^ 32 * _ % 2 ^ 32) % 2 ^ 32 = _
   omega
 
 theorem idleThreadIdEndWord_toNat :
     (idleThreadIdEndWord ()).toNat = idleThreadIdBase + SeLe4n.Kernel.Concurrency.numCores := by
-  have h := SeLe4n.Kernel.Concurrency.numCores_lt_word32
-  have e : SeLe4n.Kernel.Concurrency.numCores.toUInt64.toNat = SeLe4n.Kernel.Concurrency.numCores :=
-    UInt64.toNat_ofNat_of_lt' (by unfold UInt64.size; omega)
+  have h := SeLe4n.Kernel.Concurrency.numCores_le_max
+  unfold SeLe4n.Kernel.Concurrency.maxCoreCount at h
+  have e : SeLe4n.Kernel.Concurrency.numCores.toUInt32.toNat = SeLe4n.Kernel.Concurrency.numCores :=
+    UInt32.toNat_ofNat_of_lt' (by unfold UInt32.size; omega)
   unfold idleThreadIdEndWord idleThreadIdBase
-  rw [UInt64.toNat_add, e]
-  show (0x7146 + _) % 2 ^ 64 = _
+  rw [UInt32.toNat_add, e]
+  show (0x7146 + _) % 2 ^ 32 = _
   omega
 
 /-- **The idle window**: the ids reserved for idle threads whatever the core
@@ -291,8 +298,8 @@ theorem isIdleWindowThreadId_of_isIdleThreadId {tid : SeLe4n.ThreadId}
   unfold SeLe4n.Kernel.Concurrency.maxCoreCount at hN
   unfold isIdleThreadId SeLe4n.ThreadId.toNat idleThreadIdBase at h
   unfold isIdleWindowThreadId
-  simp only [Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le,
-    UInt64.lt_iff_toNat_lt, UInt64.reduceToNat] at h ⊢
+  simp only [Bool.and_eq_true, decide_eq_true_eq, UInt32.le_iff_toNat_le,
+    UInt32.lt_iff_toNat_lt, UInt32.reduceToNat] at h ⊢
   have hv : tid.val = tid.word.toNat := rfl
   rw [hv] at h
   generalize SeLe4n.Kernel.Concurrency.numCores = n at h hN
@@ -312,8 +319,8 @@ theorem isIdleObjId_false_of_window {oid : SeLe4n.ObjId}
   unfold isIdleWindowObjId isIdleWindowThreadId at h
   unfold isIdleObjId SeLe4n.ObjId.toNat SeLe4n.ObjId.val idleThreadIdBase
   rw [hN]
-  simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not, UInt64.le_iff_toNat_le,
-    UInt64.lt_iff_toNat_lt, UInt64.reduceToNat, Nat.not_le, Nat.not_lt] at h ⊢
+  simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not, UInt32.le_iff_toNat_le,
+    UInt32.lt_iff_toNat_lt, UInt32.reduceToNat, Nat.not_le, Nat.not_lt] at h ⊢
   omega
 
 /-- `isIdleThreadId` over the id's word (two word comparisons; no number is
@@ -325,7 +332,7 @@ def isIdleThreadIdImpl (tid : SeLe4n.ThreadId) : Bool :=
   funext tid
   have he := idleThreadIdEndWord_toNat
   simp only [isIdleThreadId, isIdleThreadIdImpl, SeLe4n.ThreadId.toNat, SeLe4n.ThreadId.val,
-    UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt, he]
+    UInt32.le_iff_toNat_le, UInt32.lt_iff_toNat_lt, he]
   rfl
 
 /-- `isIdleObjId` over the id's word. -/
@@ -336,7 +343,7 @@ def isIdleObjIdImpl (oid : SeLe4n.ObjId) : Bool :=
   funext oid
   have he := idleObjIdEndWord_toNat
   simp only [isIdleObjId, isIdleObjIdImpl, SeLe4n.ObjId.toNat,
-    SeLe4n.ObjId.val, UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt, he]
+    SeLe4n.ObjId.val, UInt32.le_iff_toNat_le, UInt32.lt_iff_toNat_lt, he]
   rfl
 
 /-- WS-ZA ZA6.32: **an object the kernel keeps for itself** — a per-core idle
@@ -361,7 +368,7 @@ def isReservedKernelObjIdImpl (oid : SeLe4n.ObjId) : Bool :=
     SeLe4n.Model.isIrqNodeObjId SeLe4n.Model.irqNodeIdBase
     SeLe4n.InterruptLineSet.capacity
     SeLe4n.ObjId.toNat SeLe4n.ObjId.val
-  simp only [UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt, he]
+  simp only [UInt32.le_iff_toNat_le, UInt32.lt_iff_toNat_lt, he]
   unfold idleThreadIdBase
   by_cases h1 : 0x7006 ≤ oid.word.toNat <;> by_cases h2 : oid.word.toNat < 0x7146 <;>
     by_cases h3 : oid.word.toNat < 0x7146 + 2 * SeLe4n.Kernel.Concurrency.numCores <;>
@@ -394,7 +401,7 @@ noncomputable def capTargetsReservedKernelObject (cap : SeLe4n.Model.Capability)
 /-- `capTargetsReservedKernelObject` on a target's two words, out of line: a
 caller passes no capability. -/
 @[noinline] def targetReservedW (tag word : UInt64) : Bool :=
-  (tag == 0 || tag == 7) && isReservedKernelObjId ⟨word⟩
+  (tag == 0 || tag == 7) && word < 0x100000000 && isReservedKernelObjId ⟨word.toUInt32⟩
 
 /-- `capTargetsReservedKernelObject` as compiled. -/
 @[inline] def capTargetsReservedKernelObjectImpl (cap : SeLe4n.Model.Capability) : Bool :=
@@ -405,10 +412,11 @@ caller passes no capability. -/
   funext cap
   unfold capTargetsReservedKernelObject capTargetsReservedKernelObjectImpl targetReservedW
     SeLe4n.Model.Capability.target SeLe4n.Model.CapTarget.ofTagWords
+  have hF := cap.targetWord_fits
   by_cases h0 : cap.targetTag = 0
-  · simp [h0]
+  · simp [h0, hF (Or.inl h0)]
   · by_cases h8 : cap.targetTag = 7
-    · simp [h8]
+    · simp [h8, hF (Or.inr (Or.inr h8))]
     · simp only [h0, h8, ite_false, Bool.false_and,
         (by simp [h0, h8] : (cap.targetTag == 0 || cap.targetTag == 7) = false)]
       repeat' split
@@ -422,7 +430,8 @@ caller passes no capability. -/
 theorem capTargetsReservedKernelObject_object (oid : SeLe4n.ObjId)
     (rights : SeLe4n.Model.AccessRightSet) (badge : Option SeLe4n.Badge) :
     capTargetsReservedKernelObject (SeLe4n.Model.Capability.ofParts (.object oid) rights badge) =
-      isReservedKernelObjId oid := rfl
+      isReservedKernelObjId oid := by
+  simp only [capTargetsReservedKernelObject, SeLe4n.Model.Capability.ofParts_target]
 
 /-- WS-ZA ZA6.32: **no capability reaches an interrupt node** — a capability
     naming line `line`'s node is a reserved one, which the one resolution every invoked capability passes

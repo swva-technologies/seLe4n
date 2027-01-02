@@ -623,7 +623,7 @@ theorem waitRingsConsistent.waitedOn_not_quiescent {st : SystemState}
 ring holder it leaves, and erases none a thread waits on — that one's ring has
 a first waiter, so it is not quiescent. -/
 theorem retireFinalObject_preserves_waitRingsConsistent (ec : Concurrency.CoreId)
-    (target finalWord : UInt64) {st : SystemState} (hObjInv : st.objects.invExt)
+    (target finalWord : UInt32) {st : SystemState} (hObjInv : st.objects.invExt)
     (h : waitRingsConsistent st) :
     waitRingsConsistent (retireFinalObject ec target finalWord st) := by
   have hPost : ∀ k t, (retireFinalObject ec target finalWord st).objects[k]? =
@@ -658,7 +658,7 @@ context, a context down to its head, a lower frame up to the frame above, an
 upper frame down to the one below, every member upward), so none is
 quiescent. -/
 theorem retireFinalObject_preserves_donationChainWellFormed (ec : Concurrency.CoreId)
-    (target finalWord : UInt64) {st : SystemState} (hObjInv : st.objects.invExt)
+    (target finalWord : UInt32) {st : SystemState} (hObjInv : st.objects.invExt)
     (h : donationChainWellFormed st) :
     donationChainWellFormed (retireFinalObject ec target finalWord st) := by
   have back : ∀ {o : SeLe4n.ObjId} {obj : KernelObject},
@@ -701,7 +701,7 @@ theorem retireFinalObject_preserves_donationChainWellFormed (ec : Concurrency.Co
 IPC bundle (`retireFinalObject_preserves_ipcInvariantFull`), the store's
 invariant, the run-queue links (it keeps every thread and the scheduler), the notification queues and the donation chains. -/
 theorem retireFinalObject_preserves_ipcReachable (ec : Concurrency.CoreId)
-    (target finalWord : UInt64) {st : SystemState} (h : ipcReachable st) :
+    (target finalWord : UInt32) {st : SystemState} (h : ipcReachable st) :
     ipcReachable (retireFinalObject ec target finalWord st) := by
   have hObjInv := h.objects_invExt
   obtain ⟨hI, hE⟩ := retireFinalObject_preserves_ipcInvariantFull ec target finalWord st hObjInv
@@ -873,7 +873,7 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
   have hX : st.objects[(SeLe4n.ThreadId.ofObjId x).toObjId]? = some (.tcb t) := hTx
   have isT : ∀ {tt : TCB}, st.objects[(SeLe4n.ThreadId.ofObjId x).toObjId]? = some (.tcb tt) →
       tt = t := fun e => by rw [hX] at e; cases e; rfl
-  have decL : ∀ {n : UInt64}, SeLe4n.ThreadId.linkIs n ⟨x.word⟩ = true →
+  have decL : ∀ {n : UInt32}, SeLe4n.ThreadId.linkIs n ⟨x.word⟩ = true →
       SeLe4n.ThreadId.ofLinkCode n = some (SeLe4n.ThreadId.ofObjId x) := fun e =>
     (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr e
   have notBlocked : ∀ {tt : TCB}, st.objects[(SeLe4n.ThreadId.ofObjId x).toObjId]? =
@@ -886,7 +886,7 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
     -- WS-WQ: the pair is the run queue's while the thread is queued, and a run
     -- neighbour is queued (`runQueueRefined.neighbour_queued`), which the
     -- quiescent thread is not
-    have notRunNb : ∀ {n : UInt64}, u.runCoreCode < Concurrency.numCores →
+    have notRunNb : ∀ {n : UInt32}, u.runCoreCode < Concurrency.numCores →
         (u.waitNextCode = n ∨ u.waitPrevCode = n) →
         SeLe4n.ThreadId.linkIs n ⟨x.word⟩ = false := fun {n} hlt hn =>
       Bool.eq_false_iff.mpr fun e => by
@@ -905,7 +905,7 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
         simp only at hTzc
         omega
     -- a waiter's neighbours wait with it; a thread on no queue holds no link
-    have fW : ∀ {n : UInt64}, (u.waitNextCode = n ∨ u.waitPrevCode = n) →
+    have fW : ∀ {n : UInt32}, (u.waitNextCode = n ∨ u.waitPrevCode = n) →
         SeLe4n.ThreadId.linkIs n ⟨x.word⟩ = false := fun {n} hn => Bool.eq_false_iff.mpr fun e => by
       have hnx : n = x.word := by
         simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at e
@@ -1022,7 +1022,7 @@ theorem schedContextRetirable.namedByNone {st : SystemState} (h : ipcReachable s
           have hs : s.toObjId = x := by
             have e : s.val = x.val := beq_iff_eq.mp hx
             show (⟨s.word⟩ : SeLe4n.ObjId) = x
-            cases x; congr 1; exact UInt64.toNat_inj.mp e
+            cases x; congr 1; exact UInt32.toNat_inj.mp e
           obtain ⟨sc', hS', hH⟩ := h.donationChainWellFormed.headLinkResolves
             (SeLe4n.ReplyId.ofObjId k) r s hK hn
           rw [hs, hS] at hS'; cases hS'

@@ -305,7 +305,7 @@ theorem windowObjId_ne_of_free {st : SystemState} {U x : SeLe4n.ObjId} {count j 
     intro e
     have h0 := (hPl.clear j p hp).1
     rw [e] at hR
-    simp only [SeLe4n.ObjId.sentinel, SeLe4n.ObjId.toNat, SeLe4n.ObjId.val, UInt64.toNat_zero] at hR
+    simp only [SeLe4n.ObjId.sentinel, SeLe4n.ObjId.toNat, SeLe4n.ObjId.val, UInt32.toNat_zero] at hR
     omega
   unfold windowObjId drawnObjId?
   split
