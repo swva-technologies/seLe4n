@@ -139,20 +139,19 @@ theorem windowObjId_recordPlace_fresh {st : SystemState} (hB : st.bookkeepingAgr
 -- ============================================================================
 
 /-- **`s'` holds the object table well formed, at most `n` more objects than
-`s`, and the object table no smaller; the machine's heap and address width
-are `s`'s.**  Each write of a carve keeps it with `n` its new objects. -/
+`s`, and the object table no smaller; the machine's address width is
+`s`'s.**  Each write of a carve keeps it with `n` its new objects. -/
 structure RetypeTablesGrow (s s' : SystemState) (n : Nat) : Prop where
   objInv : s'.objects.invExt
   objSize : s'.objects.size ≤ s.objects.size + n
   objCap : s.objects.capacity ≤ s'.objects.capacity
-  heap : s'.machine.kernelHeapFreeBytes = s.machine.kernelHeapFreeBytes
   width : s'.machine.physicalAddressWidth = s.machine.physicalAddressWidth
 
 theorem RetypeTablesGrow.trans {s1 s2 s3 : SystemState} {a b : Nat}
     (h1 : RetypeTablesGrow s1 s2 a) (h2 : RetypeTablesGrow s2 s3 b) :
     RetypeTablesGrow s1 s3 (a + b) :=
   ⟨h2.objInv, by have := h1.objSize; have := h2.objSize; omega,
-    Nat.le_trans h1.objCap h2.objCap, h2.heap.trans h1.heap, h2.width.trans h1.width⟩
+    Nat.le_trans h1.objCap h2.objCap, h2.width.trans h1.width⟩
 
 theorem RetypeTablesGrow.mono {s s' : SystemState} {a b : Nat} (h : RetypeTablesGrow s s' a)
     (hab : a ≤ b) : RetypeTablesGrow s s' b :=
@@ -161,7 +160,7 @@ theorem RetypeTablesGrow.mono {s s' : SystemState} {a b : Nat} (h : RetypeTables
 theorem RetypeTablesGrow.of_objects_eq {s s' : SystemState} (hInv : s.objects.invExt)
     (hO : s'.objects = s.objects) (hM : s'.machine = s.machine)
     (n : Nat) : RetypeTablesGrow s s' n :=
-  ⟨hO ▸ hInv, by rw [hO]; omega, by rw [hO]; exact Nat.le_refl _, by rw [hM], by rw [hM]⟩
+  ⟨hO ▸ hInv, by rw [hO]; omega, by rw [hO]; exact Nat.le_refl _, by rw [hM]⟩
 
 /-- A store over a key the table holds. -/
 theorem storedState_tablesGrow_present {s : SystemState} {id : SeLe4n.ObjId} {obj old : KernelObject}
@@ -171,7 +170,7 @@ theorem storedState_tablesGrow_present {s : SystemState} {id : SeLe4n.ObjId} {ob
   have hC := storeObject_capacity_le hS
   exact ⟨storeObject_preserves_objects_invExt _ _ _ _ hInv hS,
     Nat.le_trans (storeObject_size_le_of_some hS hInv hOld) (by omega), hC,
-    by rw [storeObject_machine_eq _ _ _ _ hS], by rw [storeObject_machine_eq _ _ _ _ hS]⟩
+    by rw [storeObject_machine_eq _ _ _ _ hS]⟩
 
 /-- A store at any key. -/
 theorem storedState_tablesGrow {s : SystemState} {id : SeLe4n.ObjId} {obj : KernelObject}
@@ -180,7 +179,7 @@ theorem storedState_tablesGrow {s : SystemState} {id : SeLe4n.ObjId} {obj : Kern
   have hC := storeObject_capacity_le hS
   exact ⟨storeObject_preserves_objects_invExt _ _ _ _ hInv hS,
     storeObject_objects_size_le _ _ _ _ hInv hS, hC,
-    by rw [storeObject_machine_eq _ _ _ _ hS], by rw [storeObject_machine_eq _ _ _ _ hS]⟩
+    by rw [storeObject_machine_eq _ _ _ _ hS]⟩
 
 /-- A CNode written in its slot. -/
 theorem storeCNodeWith_tablesGrow {s : SystemState} (hInv : s.objects.invExt) (id : SeLe4n.ObjId)
@@ -207,7 +206,7 @@ theorem setSlotLinkWords_tablesGrow {s : SystemState} (hInv : s.objects.invExt) 
       exact ⟨ObjectStore.invExt_insert _ _ _ hInv,
         Nat.le_trans (ObjectStore.size_insert_le_of_getElem? s.objects o _ ob hInv
           hob) (by omega),
-        ObjectStore.capacity_le_insert _ _ _, rfl, rfl⟩
+        ObjectStore.capacity_le_insert _ _ _, rfl⟩
     · rw [e]; exact RetypeTablesGrow.of_objects_eq hInv rfl rfl 0
 
 /-- A link write after writes that kept the tables. -/
@@ -240,10 +239,9 @@ theorem CarveRequest.scrub_asidPools (st : SystemState) (ut : UntypedObject) (id
 theorem CarveRequest.scrub_tablesGrow {s : SystemState} (hInv : s.objects.invExt)
     (req : CarveRequest) (ut : UntypedObject) (idx : Nat) :
     RetypeTablesGrow s (req.scrub s ut idx) 0 := by
-  refine ⟨by rw [CarveRequest.scrub_objects]; exact hInv, by rw [CarveRequest.scrub_objects]; omega,
-    by rw [CarveRequest.scrub_objects]; exact Nat.le_refl _, ?_,
-    CarveRequest.scrub_physicalAddressWidth s ut idx req⟩ <;>
-  cases req <;> simp only [CarveRequest.scrub, carveZeroFrame] <;> (try split) <;> rfl
+  exact ⟨by rw [CarveRequest.scrub_objects]; exact hInv, by rw [CarveRequest.scrub_objects]; omega,
+    by rw [CarveRequest.scrub_objects]; exact Nat.le_refl _,
+    CarveRequest.scrub_physicalAddressWidth s ut idx req⟩
 
 -- ============================================================================
 -- What a carve's writes do to the objects a window reads
@@ -593,18 +591,6 @@ theorem alignedCarveIndex_window (req : CarveRequest) (ut : UntypedObject) {a0 :
   · rw [← Nat.add_assoc, Nat.add_mod, hA, Nat.mul_mod, req.size_mod_carveAlignment]; simp
 
 -- ============================================================================
--- The heap a window's carve asks
--- ============================================================================
-
-/-- **Each carve of an admitted window asks the heap no more than the window
-did.** -/
-theorem CarveRequest.heapBytes_le_window {req : CarveRequest} {count : Nat} (hc : 0 < count) :
-    req.heapBytes ≤ req.windowHeapBytes count := by
-  have hX := Nat.le_mul_of_pos_left req.objectHeapBytes hc
-  unfold CarveRequest.heapBytes CarveRequest.windowHeapBytes
-  omega
-
--- ============================================================================
 -- From carve to carve
 -- ============================================================================
 
@@ -612,7 +598,7 @@ theorem CarveRequest.heapBytes_le_window {req : CarveRequest} {count : Nat} (hc 
 state `st` it was handed: the ids (none the untyped's own, none an interrupt
 node's, each inside the address space, no two alike), the device rule, the size, the region
 holding all `count` objects from the first one's index `a0` on its boundary,
-the kernel heap, and a slot of the object store for every id. -/
+and a slot of the object store for every id. -/
 structure RetypeWindowChecks (st : SystemState) (childIds : Nat → SeLe4n.ObjId) (U : SeLe4n.ObjId)
     (req : CarveRequest) (count : Nat) (ut0 : UntypedObject) (a0 : Nat) : Prop where
   ids : ∀ m, m < count →
@@ -624,7 +610,6 @@ structure RetypeWindowChecks (st : SystemState) (childIds : Nat → SeLe4n.ObjId
   sizePos : 0 < req.size
   fits : a0 + count * req.size ≤ ut0.regionSize
   aligned : (ut0.regionBase.toNat + a0) % carveAlignment req.objectType req.size = 0
-  heap : req.windowHeapBytes count ≤ st.machine.kernelHeapFreeBytes.toNat
   room : ∀ m, m < count → (childIds m).toNat < st.objects.capacity
   nonNull : ∀ m, m < count → (childIds m).word ≠ 0
 
@@ -676,14 +661,9 @@ theorem RetypeWindowFrame.step {st s : SystemState} {src dst : CSpaceAddr}
     rw [F.lookup]
     simp only [F.target, F.untyped, Bool.and_eq_true]
     refine ⟨?_, F.slots j (Nat.le_refl j) hj, ?_⟩
-    · unfold CarveRequest.heapAdmitted
-      simp only [Bool.and_eq_true, decide_eq_true_eq]
-      refine ⟨?_, ?_⟩
-      · rw [F.grow.heap]
-        exact Nat.le_trans (CarveRequest.heapBytes_le_window (by omega)) C.heap
-      · unfold SeLe4n.Model.ObjectStore.fits
-        have := Nat.lt_of_lt_of_le (C.room j hj) F.grow.objCap
-        simpa [SeLe4n.Model.ObjectStore.capacity, SeLe4n.ObjId.toNat] using this
+    · unfold SeLe4n.Model.ObjectStore.fits
+      have := Nat.lt_of_lt_of_le (C.room j hj) F.grow.objCap
+      simpa [SeLe4n.Model.ObjectStore.capacity, SeLe4n.ObjId.toNat] using this
     · unfold untypedStageAdmitted
       rw [carveFits_eq, retypeFreeIndexWord_toNat, Nat.one_mul]
       have hRA : retypeResetAdmitted s { cnode := src.cnode, slot := src.slot } U = true := F.reset
@@ -886,14 +866,8 @@ theorem untypedRetypeWindowRefusal_none_frame {st : SystemState} {src dst : CSpa
           | some e => rw [hId] at h; simp at h
           | none =>
             rw [hId] at h
-            dsimp only at h
-            split at h
-            · cases h
-            next hHeap =>
             have hR' : retypeResetAdmitted st src U = true := by simpa using hR
             have hWU : windowUntypedId st src = U := by simp [windowUntypedId, hL, hT]
-            have hHeap' : req.windowHeapBytes count ≤ st.machine.kernelHeapFreeBytes.toNat := by
-              simpa using hHeap
             have hDev' := Bool.eq_false_iff.mpr hDev
             have hCan' : ut.canAllocate (alignedCarveIndex req.objectType req.size ut
                 (retypeFreeIndex st src cap)) (count * req.size) = true := by simpa using hCan
@@ -905,7 +879,7 @@ theorem untypedRetypeWindowRefusal_none_frame {st : SystemState} {src dst : CSpa
               (retypeFreeIndex st src cap), hWU, ?_, ?_⟩
             · refine ⟨fun m hm => ?_,
                 fun m n hm hn hE => windowObjId_injective (by omega) (by omega) hE, hDev', hAl, hSize, hFits,
-                alignedCarveIndex_aligned _ hSize _ _, ?_,
+                alignedCarveIndex_aligned _ hSize _ _,
                 fun m _ => windowObjId_room hB m,
                 fun m hm => (windowObjId_admissible (m := m) hB (by omega)).2.2⟩
               · have hmD : m < drawableObjIds st.idPools U := by omega
@@ -913,7 +887,6 @@ theorem untypedRetypeWindowRefusal_none_frame {st : SystemState} {src dst : CSpa
                 have h5 := retypeWindowAddressRefusal_none hId m hm
                 rw [Nat.zero_add] at h5
                 exact ⟨h3, h5⟩
-              · exact hHeap'
             · refine
                 { lookup := hL, target := hT, untyped := hU,
                   reset := hR', index := by simp, slots := fun m _ hm => ?_,

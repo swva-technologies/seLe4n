@@ -810,7 +810,7 @@ for driver in drivers:
             "untyped-retype-busy-endpoint", "untyped-retype-busy-notification",
             "untyped-retype-busy-reply", "untyped-retype-chain-reply",
             "untyped-retype-chain-tcb", "untyped-retype-cnode", "untyped-retype-endpoint",
-            "untyped-retype-frame", "untyped-retype-heap-refused", "untyped-retype-into-cnode",
+            "untyped-retype-frame", "untyped-retype-into-cnode",
             "untyped-retype-notification", "untyped-retype-orphan-recv-reply",
             "untyped-retype-orphan-recv-server", "untyped-retype-orphan-server-reply",
             "untyped-retype-orphan-top", "untyped-retype-orphan-top-reply",

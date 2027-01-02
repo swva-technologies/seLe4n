@@ -96,7 +96,7 @@ each is typed `BaseIO`, so the compiler keeps its effects in program order.
   self-service, and the broadcast TLBI
 - **Inter-processor interrupts**, the timer tick and the per-core counters
 - **FP context**: capture, stage and load
-- **Memory**: the kernel heap's free bytes, RAM-map extension and
+- **Memory**: RAM-map extension and
   region-map reservation, and the remote-core stall check
 - **Halting every core**
 - **UART**: debug string output
@@ -5170,18 +5170,6 @@ noncomputable def icMaintenanceBroadcast
     Rust: `ffi_entry_word_buffer` in `sele4n-hal/src/ffi.rs`. -/
 @[extern "ffi_entry_word_buffer"]
 opaque ffiEntryWordBuffer : BaseIO ByteArray
-
-/-- **The kernel heap's free bytes**: its free pages times the page size, read
-    under the heap's lock (`lean_heap::kernel_heap_free_bytes`), as a word, so
-    nothing is allocated.  The syscall entry reads it before its atomic step
-    and hands it to the state (`SystemState.withKernelHeapFreeBytes`), where a
-    retype reads it to refuse a carve the heap could not hold.  `0` when the
-    heap cannot be taken into service, which refuses every retype: a capacity
-    nothing can read is no capacity.
-
-    Rust: `ffi_kernel_heap_free_bytes` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_kernel_heap_free_bytes"]
-opaque ffiKernelHeapFreeBytes : BaseIO UInt64
 
 /-- **WS-BP BP7.8 (batched at the `v0.36.47` audit, into the entry-word buffer
     at WS-ZA ZA5.2): the `count` user words at `base`**, read into the
