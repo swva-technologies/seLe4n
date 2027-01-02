@@ -3939,7 +3939,7 @@ run_check "INVARIANT" rg -n '^theorem replyRecvPopDonation_eq_inPlace($|[ ({:\[\
 run_check "INVARIANT" rg -n '^theorem applyReplyDonationOnCore_written($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyPopWritten.lean
 run_check "INVARIANT" rg -n '^theorem endpointReplyCrossCoreDispatch_written($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyPopDelivered.lean
 run_check "INVARIANT" rg -n '^theorem replyTransferChecked_popWritten($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyPopDelivered.lean
-run_check "INVARIANT" rg -n -U '      else if replyRecvCallTakeReplyInert st tid c grant then\n        performReplyPopDelivered st c rid layout rf len' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
+run_check "INVARIANT" rg -n -U '        else if replyRecvCallTakeReplyInert st tid c grant then\n          performReplyPopDelivered st c rid layout rf len' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 run_check "INVARIANT" rg -n '^theorem returnDonatedSchedContextInPlace_preserves_donationChainWellFormed($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyDonatedInPlace.lean
 run_check "INVARIANT" rg -n '^theorem popDonationSettled_receiveGuard($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyRecvBlockComposed.lean
 # The blocking reply-receive, composed over every reply arm: one arm code read on the pre-state
@@ -4411,7 +4411,7 @@ run_check "INVARIANT" rg -n '^theorem replyWordOr_longSendRegs($|[ ({:\[\]])' Se
 run_check "INVARIANT" rg -n '^theorem replyWordOr_longReplyRecvRegs($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/LongFaultAnswerInPlace.lean
 run_check "INVARIANT" rg -n '^theorem faultReplyTransferChecked_popWrittenLong($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/LongReplyPopDelivered.lean
 run_check "INVARIANT" rg -n '^theorem replyRecvLongFaultArmR_eq($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingReplyRecvEquations.lean
-run_check "INVARIANT" rg -n -U '                        else if ct\.faultWords\.isFault then\n                          \.ok \(\(\), performFaultReplyPopAnswerLong st c rid executingCore' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
+run_check "INVARIANT" rg -n -U '                        else if ct\.faultWords\.isFault then\n                          \.ok \(\(\), replyTimeoutTailAfter ctx executingCore c \(!ct\.lendsOnTake\)\n                            \(performFaultReplyPopAnswerLong st c rid executingCore' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 # WS-SX SX8.3: the reply to a caller recording no server whose reply object is
 # linked to nothing (the state SchedContext_Unbind of a lent context leaves once
 # the server is finalised) is answered in place on every shape: the plain reply,
@@ -4419,7 +4419,7 @@ run_check "INVARIANT" rg -n -U '                        else if ct\.faultWords\.
 # state is proven the specification's.
 run_check "INVARIANT" rg -n '^theorem endpointReplyCrossCoreDispatch_written($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyPopDelivered.lean
 run_check "INVARIANT" rg -n '^theorem faultReplyTransferChecked_popWritten($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/FaultPopDelivered.lean
-run_check "INVARIANT" rg -n -U '      if ct\.faultWords\.isFault then\n        performFaultReplyPopAnswer st c rid executingCore' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
+run_check "INVARIANT" rg -n -U '        \(if ct\.faultWords\.isFault then\n          performFaultReplyPopAnswer st c rid executingCore' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 # WS-SX SX8.3: the reply-receive answering a caller recording no server whose
 # reply object is linked to nothing, in place on every shape: the plain
 # reply-receive, the fault answer, the capability transfer, and their long
@@ -4718,7 +4718,7 @@ run_check "INVARIANT" rg -n '^                      \(TCB\.inactiveAfterCall pay
 run_check "INVARIANT" rg -n '^theorem endpointCallCrossCoreDispatch_fault_savedRegsUnwritten ' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersCallReply.lean
 run_check "INVARIANT" rg -n '^    have h1 := endpointCallCrossCoreDispatch_fault_savedRegsUnwritten$' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersDispatch.lean
 run_check "INVARIANT" rg -n '^      have hNC := \(endpointCallCrossCoreDispatchChecked_caller_not_runnable ctx epId tid _ ec st$' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/ExecutingBankDispatch.lean
-run_check "INVARIANT" rg -n '^    exact hW \(replyTransferOnCoreChecked_savedRegsWrittenFree P\.dequeued hRT hBNR hInv h\)$' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersDispatch.lean
+run_check "INVARIANT" rg -n '^    exact hW \(replyTransferOnCoreChecked_savedRegsWrittenFree P\.dequeued hRT hBNR hInv P\.refined P\.rings h\)$' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersDispatch.lean
 run_check "INVARIANT" rg -n '^      exact hW \(notificationSignalArm_savedRegsWrittenFree P hRT hBNR hSig\)$' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersDispatch.lean
 run_check "INVARIANT" rg -n '^      exact hW \(declassifySignalArm_savedRegsWrittenFree P hRT hBNR hSig\)$' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersDispatch.lean
 run_check "INVARIANT" rg -n '^      exact hW \(\(notificationWaitArm_savedRegsWrittenFree _ P hN hWt\)\.2\.donate _ _$' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersDispatch.lean
@@ -13068,7 +13068,7 @@ run_check "INVARIANT" rg -n '^noncomputable def schedLockSet_replyTransferOnCore
 # so no refused-lend chain joins it.
 run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def schedLockSet_endpointCallOnCore[^\n]*(\n([ \t][^\n]*)?)*schedFootprintOfCores\n *\(endpointCallWriteSet st endpointId executingCore\)\n *\(endpointCallDispatchReplenishCores endpointId caller payload\n *executingCore st\)" SeLe4n/Kernel/IPC/CrossCore/EndpointCallDispatch.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def schedLockSet_endpointReplyOnCore[^\n]*(\n([ \t][^\n]*)?)*schedFootprintOfCores \(endpointReplyDispatchWriteSet replier target msg executingCore st\)\n *\(endpointReplyDispatchReplenishCores replier target msg executingCore st\)" SeLe4n/Kernel/IPC/CrossCore/EndpointReplyDispatch.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def schedLockSet_replyTransferOnCore[^\n]*(\n([ \t][^\n]*)?)*schedFootprintOfCores \(replyTransferWriteSet replier callerTid mi regs msg executingCore st\)\n *\(replyTransferReplenishCores replier callerTid msg executingCore st\)" SeLe4n/Kernel/IPC/CrossCore/Fault.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def schedLockSet_replyTransferOnCore[^\n]*(\n([ \t][^\n]*)?)*schedFootprintOfCores \(replyTransferWriteSet replier callerTid mi regs msg executingCore st \+\+\n *replyTransferTailCores replier callerTid mi regs msg grant executingCore st keep\)\n *\(replyTransferReplenishCores replier callerTid msg executingCore st\)" SeLe4n/Kernel/IPC/CrossCore/Fault.lean'
 # The `.call` segment asks the donation's OWN guard at the WithCaps post-state, where
 # the dispatch asks it, and reads the two homes off the pre-state, where the dispatch
 # reads them -- so the pair and the migration's endpoints are the same expressions.
@@ -18764,7 +18764,8 @@ run_negative_check "INVARIANT" rg -n 'replyNoPendingFault' SeLe4n/Kernel/IPC/Inv
 # branch alone, which is exactly the confinement this cut removed.
 # The arm reaches the seam through the reply-transfer bundle theorem, and that
 # theorem takes the fault branch as well as the unfaulted one.
-run_check "INVARIANT" rg -n '^                    refine \(replyTransferOnCore_preserves_ipcInvariantFull tid callerTid$' SeLe4n/Kernel/IPC/Invariant/DispatchPayoff.lean
+run_check "INVARIANT" rg -n '^                    refine \(replyTransferOnCoreChecked_preserves_ipcInvariantFull ctx hInv$' SeLe4n/Kernel/IPC/Invariant/DispatchPayoff.lean
+run_check "INVARIANT" rg -n '^  obtain ⟨hI1, hO1⟩ := replyTransferOnCore_preserves_ipcInvariantFull replier callerTid mi regs msg$' SeLe4n/Kernel/IPC/Invariant/DispatchPayoff.lean
 run_check "INVARIANT" rg -n '^  · rw \[replyTransferOnCore_of_fault replier callerTid mi regs msg grant c st hF keep\] at hStep$' SeLe4n/Kernel/IPC/Invariant/DispatchPayoff.lean
 run_check "INVARIANT" rg -n '^    have hFaultInv := faultReplyOnCore_preserves_ipcInvariantFull replier callerTid mi regs c st$' SeLe4n/Kernel/IPC/Invariant/DispatchPayoff.lean
 run_check "INVARIANT" rg -n '  replyFaultStage : ' SeLe4n/Kernel/IPC/Invariant/DispatchPayoff.lean

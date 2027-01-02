@@ -2969,24 +2969,6 @@ theorem releasePlace_of_not_free {st : SystemState} {c : CoreId} {s : SeLe4n.Sch
     (hf : st.releaseFreeFor c s = false) : st.releasePlace c s = st := by
   unfold releasePlace; rw [ite_eq_right (by rw [hf]; decide)]
 
-/-- An entry of a queue with `s` dropped and re-inserted at `t` was there
-before or is `(s, t)`. -/
-theorem _root_.SeLe4n.Kernel.ReplenishQueue.mem_remove_insert {q : ReplenishQueue}
-    {s : SeLe4n.SchedContextId} {t : UInt64} {e : SeLe4n.SchedContextId × UInt64}
-    (he : e ∈ ((q.remove s).insert s t).entries) : e ∈ q.entries ∨ e = (s, t) := by
-  simp only [ReplenishQueue.insert, ReplenishQueue.remove] at he
-  rw [insertSorted_eq_split] at he
-  simp only [List.mem_append, List.mem_cons] at he
-  rcases he with he | he | he
-  · exact Or.inl (List.mem_filter.mp ((List.takeWhile_sublist _).subset he)).1
-  · exact Or.inr he
-  · exact Or.inl (List.mem_filter.mp ((List.dropWhile_sublist _).subset he)).1
-
-theorem _root_.SeLe4n.Kernel.ReplenishQueue.mem_of_mem_remove {q : ReplenishQueue}
-    {s : SeLe4n.SchedContextId} {e : SeLe4n.SchedContextId × UInt64}
-    (he : e ∈ (q.remove s).entries) : e ∈ q.entries :=
-  (List.mem_filter.mp he).1
-
 /-- An entry of a queue with `(s, t)` inserted was there before or is `(s, t)`. -/
 theorem _root_.SeLe4n.Kernel.ReplenishQueue.mem_insert_cases {q : ReplenishQueue}
     {s : SeLe4n.SchedContextId} {t : UInt64} {e : SeLe4n.SchedContextId × UInt64}
