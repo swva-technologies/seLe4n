@@ -1495,7 +1495,8 @@ def operationRequiredRight : OperationId → Option AccessRight
   -- capability's (`maskVMRights`), and a capability without read makes the
   -- mapping kernel-only and execute-never (`makeUserPagePTE`'s `cap_read`);
   -- `maskedPageMapRights` and `maskedPageMapAttr` are that mask, applied in
-  -- `vspaceMapArgsOfWords` before this kernel's W^X check.
+  -- `vspaceMapArgsOfWords`; a writable and executable request is admitted,
+  -- as seL4 admits it.
   | .vspaceMap       => none
   -- `seL4_ARM_Page_Unmap` (`decodeARMFrameInvocation`) checks no right either.
   | .vspaceUnmap     => none
@@ -4886,8 +4887,8 @@ theorem resolveVSpaceMapFrame_ok_authorised
 /-- **WS-BP BP7.1: what a frame capability authorises a mapping to do.**
 
 Two refusals, each the fact a hardware mapping of this frame would otherwise
-violate.  (W^X needs no third: the front already refuses a writable-and-
-executable request, through `vspaceMapArgsOfWords`.)  A **writable** mapping needs a frame capability carrying `.write`.
+violate.  A writable and executable mapping is admitted, as seL4 admits
+it: keeping a page write-or-execute exclusive is user space's.  A **writable** mapping needs a frame capability carrying `.write`.
 Since WS-SX SX44 the request reaching here is already masked by the invoked
 frame capability's rights, as seL4's `maskVMRights` masks it
 (`maskedPageMapRights`, applied in `vspaceMapArgsOfWords`), so the decode never
@@ -4913,23 +4914,12 @@ memory, which the kernel never writes (`HardwareTables.lean`'s module
 docstring states the encoding this makes exact).  A thread that needs RAM
 shared with a non-coherent bus master has no such master to share it with:
 the model admits none (`CoherentAgent`'s tripwire), and adding one is where
-the buffer protocol belongs.
-
-**WS-SX SX43 (D72): and the frame's sticky mode.**  A frame mapped writable is
-never mapped executable, nor one mapped executable writable, until it is
-retyped (`FrameObject.modeConflicts`): per-frame W^X, seLe4n hardening beyond seL4's
-ABI.  The refusal is seL4's rights refusal for an invocation,
-`seL4_InvalidCapability` on the invoked capability (`decodeInvocation`,
-`src/object/objecttype.c`, answering a capability whose rights do not allow the
-call), numbered as the frame capability, `vspaceMapFrameCapNumber`.  Read from
-the frame before any write, on the fresh mapping's path and on the remap's
-(`vspaceRemapRefusal`), so a refused map writes nothing. -/
+the buffer protocol belongs. -/
 noncomputable def frameMappingAdmissible (frameCap : Capability) (frame : FrameObject)
     (perms : PagePermissions) : Except KernelError Unit :=
   if perms.write && !frameCap.hasRight .write then .error .illegalAuthority
   else if perms.cacheable == frame.isDevice || (frame.isDevice && perms.execute) then
     .error .policyDenied
-  else if frame.modeConflicts perms then .error (.invalidCapability vspaceMapFrameCapNumber)
   else .ok ()
 
 /-- `frameMappingAdmissible` on whether the frame capability has the write
@@ -4939,7 +4929,6 @@ def frameMappingAdmissibleW (canWrite : Bool) (frame : FrameObject)
   if perms.write && !canWrite then .error .illegalAuthority
   else if perms.cacheable == frame.isDevice || (frame.isDevice && perms.execute) then
     .error .policyDenied
-  else if frame.modeConflicts perms then .error (.invalidCapability vspaceMapFrameCapNumber)
   else .ok ()
 
 /-- `frameMappingAdmissible` as compiled. -/
@@ -4949,20 +4938,6 @@ def frameMappingAdmissibleW (canWrite : Bool) (frame : FrameObject)
 
 @[csimp] theorem frameMappingAdmissible_eq_impl :
     @frameMappingAdmissible = @frameMappingAdmissibleImpl := rfl
-
-/-- **WS-SX SX43 (D72): an admitted mapping does not conflict with its frame's
-mode.** -/
-theorem frameMappingAdmissible_mode (frameCap : Capability) (frame : FrameObject)
-    (perms : PagePermissions) (h : frameMappingAdmissible frameCap frame perms = .ok ()) :
-    frame.modeConflicts perms = false := by
-  unfold frameMappingAdmissible at h
-  split at h
-  · cases h
-  · split at h
-    · cases h
-    · split at h
-      · cases h
-      · next hC => exact Bool.eq_false_iff.mpr hC
 
 /-- **WS-BP BP7.1**: an admitted writable mapping is backed by a writable frame
 capability. -/
@@ -5077,7 +5052,7 @@ noncomputable def vspaceMapFromFrameCap (tid : SeLe4n.ThreadId) (executingCore :
             -- PR #904 review (`v0.36.41`): the mapping takes the frame's next
             -- epoch, written beside the translation, so the record below names
             -- this mapping and no later one (`mappedPageLive`).
-            match tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) args.perms st1 with
+            match tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) st1 with
             | .error e => .error e
             | .ok (epoch, st2) =>
             -- WS-BP BP7.1 (`v0.36.7`): the mapping now belongs to the
@@ -5105,7 +5080,7 @@ theorem vspaceMapFromFrameCap_ok (tid : SeLe4n.ThreadId) (executingCore : Concur
         executingCore args.asid args.vaddr frame.base args.perms st
         = .ok ((), st1) ∧
       ∃ (epoch : UInt64) (st2 : SystemState),
-        tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) args.perms st1 = .ok (epoch, st2) ∧
+        tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) st1 = .ok (epoch, st2) ∧
         cspaceRecordFrameMapping frameSlot
           { asid := args.asid, vaddr := args.vaddr, epoch := epoch } st2 = .ok ((), st') := by
   unfold vspaceMapFromFrameCap at h
@@ -5143,7 +5118,7 @@ theorem vspaceMapFromFrameCap_ok (tid : SeLe4n.ThreadId) (executingCore : Concur
             obtain ⟨u, st1⟩ := pr; cases u
             rw [hM] at h
             simp only at h
-            cases hT : tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) args.perms st1 with
+            cases hT : tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) st1 with
             | error e => rw [hT] at h; cases h
             | ok pr =>
               obtain ⟨epoch, st2⟩ := pr
@@ -5262,7 +5237,7 @@ lookup fault and the bits left, `Architecture.mapWalkRefusal`).  After them come
 checks this kernel adds to the decode, in the fresh mapping's order: the rights
 the capability grants and the memory type (`frameMappingAdmissible`), the user
 window, the frame's memory kind, the canonical address and the physical-address
-width, and W^X.  Every check the fresh mapping makes is here except the two the
+width.  Every check the fresh mapping makes is here except the two the
 unmap clears (the capability's live record and the address already mapped), so
 a remap that passes these is refused by nothing the unmap leaves behind. -/
 @[inline] def vspaceRemapRefusal (st : SystemState) (args : VSpaceMapArgs) (frameCap : Capability)
@@ -5287,7 +5262,6 @@ a remap that passes these is refused by nothing the unmap leaves behind. -/
             if !args.vaddr.isCanonical then .error .addressOutOfBounds
             else if !(frame.base.toNat < 2 ^ st.machine.physicalAddressWidth) then
               .error .addressOutOfBounds
-            else if !args.perms.wxCompliant then .error .policyDenied
             -- WS-SX SX53.3 part 3.1 (D101): the new mapping's epoch, after
             -- every refusal seL4 makes and before the unmap writes, as the
             -- fresh map's tag checks it (`tagFrameMapping`); unreachable in
@@ -5322,7 +5296,6 @@ address or of the bound. -/
             if !args.vaddr.isCanonical then .error .addressOutOfBounds
             else if !wordBelowPow2 frame.base.word st.machine.physicalAddressWidth then
               .error .addressOutOfBounds
-            else if !args.perms.wxCompliant then .error .policyDenied
             -- WS-SX SX53.3 part 3.1 (D101): the new mapping's epoch, after
             -- every refusal seL4 makes and before the unmap writes, as the
             -- fresh map's tag checks it (`tagFrameMapping`); unreachable in
@@ -5473,10 +5446,8 @@ theorem resolvePageMapOperands_ok {tid : SeLe4n.ThreadId} {frameCPtr rootCPtr : 
             unfold vspaceMapArgsOfWords at hW
             split at hW
             · cases hW
-            · split at hW
-              · cases hW
-              · cases hW
-                exact ⟨rootCap, root, rfl, hV, rfl, rfl, r, by rw [hA, hEq]⟩
+            · cases hW
+              exact ⟨rootCap, root, rfl, hV, rfl, rfl, r, by rw [hA, hEq]⟩
 
 /-- **`seL4_ARM_Page_Map` refuses an unassigned address space** — seL4's
 `isValidNativeRoot`: a root the caller's capability names that holds no ASID
@@ -11750,7 +11721,7 @@ theorem dispatchWithCapChecked_vspaceMap_maps_frame_base
         executingCore args.asid args.vaddr frame.base args.perms st0
         = .ok ((), st1) ∧
       ∃ (epoch : UInt64) (st2 : SystemState),
-        tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) args.perms st1 = .ok (epoch, st2) ∧
+        tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) st1 = .ok (epoch, st2) ∧
         cspaceRecordFrameMapping frameSlot
           { asid := args.asid, vaddr := args.vaddr, epoch := epoch } st2 = .ok ((), st') := by
   rw [dispatchWithCapChecked_vspaceMap_delegates ctx decoded tid executingCore gate cap objId
@@ -11762,7 +11733,7 @@ theorem dispatchWithCapChecked_vspaceMap_maps_frame_base
         Architecture.vspaceMapPageCheckedWithShootdownFromStatePerCore
           executingCore args.asid args.vaddr frame.base args.perms s = .ok ((), st1) ∧
         ∃ (epoch : UInt64) (st2 : SystemState),
-          tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) args.perms st1 = .ok (epoch, st2) ∧
+          tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) st1 = .ok (epoch, st2) ∧
           cspaceRecordFrameMapping frameSlot
             { asid := args.asid, vaddr := args.vaddr, epoch := epoch } st2 = .ok ((), st') := by
     intro s hS

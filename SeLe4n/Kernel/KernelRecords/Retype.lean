@@ -57,12 +57,12 @@ theorem teardownWellFormed_storeFreshRoot {st st' : SystemState} {k : SeLe4n.Obj
   refine ⟨storeObject_preserves_objects_invExt st st' _ _ hI hS, ?_⟩
   unfold Architecture.vspaceInvariantBundle Architecture.vspaceAsidRootsUnique
     Architecture.vspaceRootNonOverlap Architecture.asidBindingsConsistent
-    Architecture.wxExclusiveInvariant Architecture.boundedAddressTranslation
+    Architecture.boundedAddressTranslation
     Architecture.vspaceCrossAsidIsolation Architecture.canonicalAddressInvariant at hB ⊢
-  obtain ⟨-, -, ⟨c3a, -, c3c⟩, c4, c5, -, c7⟩ := hB
+  obtain ⟨-, -, ⟨c3a, -, c3c⟩, c5, -, c7⟩ := hB
   refine ⟨Architecture.vspaceAsidRootsUnique_holds _,
     fun o q _ => VSpaceRoot.noVirtualOverlap_trivial q, ⟨?_, SystemState.asidLookup_invalid _, ?_⟩,
-    ?_, ?_, Architecture.vspaceCrossAsidIsolation_holds _, ?_⟩
+    ?_, Architecture.vspaceCrossAsidIsolation_holds _, ?_⟩
   · intro a o hL
     rw [hA] at hL
     obtain ⟨q, hq, hqa⟩ := c3a a o hL
@@ -72,7 +72,6 @@ theorem teardownWellFormed_storeFreshRoot {st st' : SystemState} {k : SeLe4n.Obj
     rcases hBack o q h with ⟨rfl, rfl⟩ | ⟨-, h0⟩
     · exact ⟨hEpochs, hTop⟩
     · exact c3c o q h0 hv
-  · intro o q v p pm h hm; exact c4 o q v p pm (hMapBack o q v _ h hm) hm
   · intro o q v p pm h hm; exact c5 o q v p pm (hMapBack o q v _ h hm) hm
   · intro o q v p pm h hm; exact c7 o q v p pm (hMapBack o q v _ h hm) hm
 

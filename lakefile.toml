@@ -5,7 +5,7 @@
 # under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 
 name = "seLe4n"
-version = "0.38.34"
+version = "0.38.35"
 defaultTargets = ["sele4n"]
 
 # The AArch64 primitives' bodies (`SeLe4n/Kernel/Architecture/AArch64Primitives.lean`
@@ -116,11 +116,11 @@ root = "tests.BadgeOverflowSuite"
 name = "interrupt_dispatch_suite"
 root = "tests.InterruptDispatchSuite"
 
-# W^X four-layer defense regression suite (wrapper, backend, VSpaceRoot,
-# encode; SCTLR.WXN as hardware-level 4th gate).
+# User page rights: a user page is mapped with the rights asked for, a
+# writable and executable set included, as seL4 maps it.
 [[lean_exe]]
-name = "wx_defense_suite"
-root = "tests.WxDefenseSuite"
+name = "user_page_rights_suite"
+root = "tests.UserPageRightsSuite"
 
 # Decode-path validation (bounds-checked VSpace map/unmap and
 # sched-context configure argument decoders).

@@ -238,14 +238,14 @@ theorem teardownWellFormed_of_rootViews_lookup {st st' : SystemState}
   refine ⟨hInv, ?_⟩
   unfold Architecture.vspaceInvariantBundle Architecture.vspaceAsidRootsUnique
     Architecture.vspaceRootNonOverlap Architecture.asidBindingsConsistent
-    Architecture.wxExclusiveInvariant Architecture.boundedAddressTranslation
+    Architecture.boundedAddressTranslation
     Architecture.vspaceCrossAsidIsolation Architecture.canonicalAddressInvariant at h3 ⊢
-  obtain ⟨-, c2, ⟨c3a, -, c3d⟩, c4, c5, -, c7⟩ := h3
+  obtain ⟨-, c2, ⟨c3a, -, c3d⟩, c5, -, c7⟩ := h3
   have B : ∀ {k : SeLe4n.ObjId} {r : VSpaceRoot}, st'.objects[k]? = some (KernelObject.vspaceRoot r) → ∃ q : VSpaceRoot,
       st.objects[k]? = some (KernelObject.vspaceRoot q) ∧ q.asid = r.asid ∧ q.mappings = r.mappings ∧
         q.mappingEpochs = r.mappingEpochs :=
     fun h => root_of_rootViews (fun k => (hV k).symm) h
-  refine ⟨Architecture.vspaceAsidRootsUnique_holds _, ?_, ⟨?_, SystemState.asidLookup_invalid _, ?_⟩, ?_, ?_,
+  refine ⟨Architecture.vspaceAsidRootsUnique_holds _, ?_, ⟨?_, SystemState.asidLookup_invalid _, ?_⟩, ?_,
     Architecture.vspaceCrossAsidIsolation_holds _, ?_⟩
   · intro o r h
     obtain ⟨q, hq, -, hm, -⟩ := B h
@@ -263,9 +263,6 @@ theorem teardownWellFormed_of_rootViews_lookup {st st' : SystemState}
     rw [hq] at hq'; cases hq'
     obtain ⟨hE, hT⟩ := c3d o q hq (ha ▸ hv)
     exact ⟨fun v => he ▸ hE v, fun j => ht ▸ hT j⟩
-  · intro o r v p q h hm
-    obtain ⟨x, hx, -, hmx, -⟩ := B h
-    exact c4 o x v p q hx (hmx ▸ hm)
   · intro o r v p q h hm
     obtain ⟨x, hx, -, hmx, -⟩ := B h
     exact c5 o x v p q hx (hmx ▸ hm)

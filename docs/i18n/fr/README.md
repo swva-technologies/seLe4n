@@ -154,7 +154,7 @@ points ci-dessous y renvoient.
   mappage de seL4), dont l'accord avec l'arbre est prouvé ; la suppression, la
   révocation (la boucle `cteRevoke` de seL4) et le transfert d'emplacement
   parcourent les liens
-- **VSpace** — tables de pages ARMv8 avec W^X imposé par cadre et contrôles du
+- **VSpace** — tables de pages ARMv8 avec contrôles du
   type de mémoire qui refusent un alias non mis en cache de la RAM
 
 ### Sécurité et vérification
@@ -360,7 +360,7 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Priority wait rings, donation, faults, cross-core IPC
 │   ├── Lifecycle/               Untyped retype, carve and reset, thread suspend/resume
-│   ├── Architecture/            VSpace (W^X), page tables, TLB/cache, decode, AArch64 primitives
+│   ├── Architecture/            VSpace, page tables, TLB/cache, decode, AArch64 primitives
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
@@ -397,7 +397,7 @@ par fichier, voir la carte de la base de code.
 | **Flux d'information** | Non-interférence intransitive entre les partitions d'un système configuré | Politique configurable à N domaines, frontière d'application épinglée par `enforcementBoundaryExtended_count`, un théorème de non-interférence par étape et une piste d'audit contrôlée par capacité pour chaque déclassification autorisée |
 | **Latence bornée** | Aucune borne WCRT formelle | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, prouvée sur les modules de vivacité |
 | **Magasin d'objets** | Objets à des adresses physiques, dans la mémoire de leur untyped | Un tableau indexé par identifiant d'objet : une lecture ou une écriture est une cellule ; les CNodes sont des tableaux plats d'emplacements comme dans seL4 ; threads, endpoints, notifications, replies, contextes d'ordonnancement et CNodes sont construits dans la plage de leur untyped, et les autres sortes suivent dans WS-UC |
-| **Mappage mémoire** | W^X non imposé par le noyau | W^X imposé par cadre comme invariant ; les contrôles du type de mémoire refusent un alias non mis en cache de la RAM |
+| **Mappage mémoire** | W^X non imposé par le noyau | Les contrôles du type de mémoire refusent un alias non mis en cache de la RAM |
 | **Preuves** | Isabelle/HOL, sur le C par raffinement | Lean 4, co-localisées avec les transitions exécutables ; zéro sorry/axiom (nombre dans le tableau ci-dessus) |
 | **Plateforme** | HAL au niveau C | Classe de types `PlatformBinding` avec contrats de frontière typés ; une couche matérielle en Rust dont les instructions passent en Lean (`AArch64Primitives`) |
 

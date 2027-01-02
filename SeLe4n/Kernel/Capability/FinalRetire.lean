@@ -2098,13 +2098,12 @@ theorem retireCarvedObject_preserves_teardownWellFormed (st : SystemState) (x : 
     refine ⟨hI', ?_⟩
     unfold Architecture.vspaceInvariantBundle Architecture.vspaceAsidRootsUnique
       Architecture.vspaceRootNonOverlap Architecture.asidBindingsConsistent
-      Architecture.wxExclusiveInvariant Architecture.boundedAddressTranslation
+      Architecture.boundedAddressTranslation
       Architecture.vspaceCrossAsidIsolation Architecture.canonicalAddressInvariant at hB ⊢
-    obtain ⟨-, c2, ⟨c3a, -, c3d⟩, c4, c5, -, c7⟩ := hB
+    obtain ⟨-, c2, ⟨c3a, -, c3d⟩, c5, -, c7⟩ := hB
     refine ⟨Architecture.vspaceAsidRootsUnique_holds _,
       fun o r h => c2 o r (hBack _ _ h), ⟨fun a o hT => ?_, SystemState.asidLookup_invalid _,
         fun o r h hv => c3d o r (hBack _ _ h) hv⟩,
-      fun o r v p q h => c4 o r v p q (hBack _ _ h),
       fun o r v p q h => c5 o r v p q (hBack _ _ h),
       Architecture.vspaceCrossAsidIsolation_holds _,
       fun o r v p q h => c7 o r v p q (hBack _ _ h)⟩

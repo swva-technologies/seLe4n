@@ -776,39 +776,37 @@ theorem vspaceMapPage {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr} {paddr : SeLe4
     simp only at h
     split at h
     · cases h
-    · split at h
-      · cases h
-      · cases hMp : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr paddr
-            perms with
-        | none => rw [hMp] at h; cases h
-        | some root' =>
-          rw [hMp] at h
-          simp only at h
-          obtain ⟨s1, hS, hWE⟩ := Architecture.storeThenWriteEntry_ok h
-          have hR := (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hRes).2.1
-          have hRec := recordPhysicalWrites (H := H) (st := st)
-            (ws := (Architecture.descriptorStore? st rootId vaddr
-              (Architecture.userPageDescriptorValue paddr perms)).toList)
-            fun w hw a hs => objectPage_of_descriptorStore hw a hs
-          have hI0 : (Architecture.recordPhysicalWrites st (Architecture.descriptorStore? st rootId
-              vaddr (Architecture.userPageDescriptorValue paddr perms)).toList).objects.invExt := by
-            rw [Architecture.recordPhysicalWrites_objects]; exact hInv
-          have hS1 := storeObject_pages (H := H) (obj := .vspaceRoot root') hI0 hS
-            (by rw [Architecture.recordPhysicalWrites_objects]; exact hR)
-            (fun _ => by simp only [KernelObject.slotCap]) (fun _ e => by cases e)
-            fun p hp => by
-              rcases ownsPage_mapPage (Architecture.mapPage_of_mapPageFresh hMp) hp with hp | rfl
-              · exact ⟨rootId, _, by rw [Architecture.recordPhysicalWrites_objects]; exact hR, hp⟩
-              · obtain ⟨oid, o, ho, hp⟩ := hOwn
-                exact ⟨oid, o, by rw [Architecture.recordPhysicalWrites_objects]; exact ho, hp⟩
-          exact hRec.trans (hS1.trans (writeSlotEntry
-            (storeObject_preserves_objects_invExt _ _ _ _ hI0 hS) hWE))
+    · cases hMp : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr paddr
+          perms with
+      | none => rw [hMp] at h; cases h
+      | some root' =>
+        rw [hMp] at h
+        simp only at h
+        obtain ⟨s1, hS, hWE⟩ := Architecture.storeThenWriteEntry_ok h
+        have hR := (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hRes).2.1
+        have hRec := recordPhysicalWrites (H := H) (st := st)
+          (ws := (Architecture.descriptorStore? st rootId vaddr
+            (Architecture.userPageDescriptorValue paddr perms)).toList)
+          fun w hw a hs => objectPage_of_descriptorStore hw a hs
+        have hI0 : (Architecture.recordPhysicalWrites st (Architecture.descriptorStore? st rootId
+            vaddr (Architecture.userPageDescriptorValue paddr perms)).toList).objects.invExt := by
+          rw [Architecture.recordPhysicalWrites_objects]; exact hInv
+        have hS1 := storeObject_pages (H := H) (obj := .vspaceRoot root') hI0 hS
+          (by rw [Architecture.recordPhysicalWrites_objects]; exact hR)
+          (fun _ => by simp only [KernelObject.slotCap]) (fun _ e => by cases e)
+          fun p hp => by
+            rcases ownsPage_mapPage (Architecture.mapPage_of_mapPageFresh hMp) hp with hp | rfl
+            · exact ⟨rootId, _, by rw [Architecture.recordPhysicalWrites_objects]; exact hR, hp⟩
+            · obtain ⟨oid, o, ho, hp⟩ := hOwn
+              exact ⟨oid, o, by rw [Architecture.recordPhysicalWrites_objects]; exact ho, hp⟩
+        exact hRec.trans (hS1.trans (writeSlotEntry
+          (storeObject_preserves_objects_invExt _ _ _ _ hI0 hS) hWE))
 
 /-- **The frame tag: its page step**: the root's epoch store, the leaf entry's
 second word and the frame's epoch store each keep the pages owned. -/
 theorem tagFrameMapping {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr} {frameId : SeLe4n.ObjId}
-    {perms : PagePermissions} {e : UInt64} (hInv : st.objects.invExt)
-    (h : SeLe4n.Kernel.tagFrameMapping asid vaddr frameId perms st = .ok (e, st')) :
+    {e : UInt64} (hInv : st.objects.invExt)
+    (h : SeLe4n.Kernel.tagFrameMapping asid vaddr frameId st = .ok (e, st')) :
     PageStep H st st' := by
   obtain ⟨f, rootId, root, st1, stW, -, hRo, hFo, hNe, -, h1, hW, h2, hI1, hIW, hFW⟩ :=
     tagFrameMapping_ok_objects _ _ _ hInv h

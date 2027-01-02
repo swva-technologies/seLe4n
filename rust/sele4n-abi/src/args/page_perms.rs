@@ -71,13 +71,14 @@ impl From<PagePerms> for u64 {
 }
 
 /// V1-G (M-RS-5): `BitOr` combines permission bits. The result is always
-/// well-formed (≤ 0x1F), but may violate W^X. Callers must check
-/// `is_wx_safe()` or `validate_wx()` before passing to kernel operations.
+/// well-formed (≤ 0x1F), but may violate W^X. A caller that keeps
+/// its pages W^X checks `is_wx_safe()` or `validate_wx()` before mapping.
 /// This is intentional: combining permissions is a data operation, while
 /// W^X enforcement is a policy check at the point of use (defense in depth).
 ///
-/// Note: `vspace_map()` in `sele4n-sys` already calls `validate_wx()` before
-/// issuing the syscall, and the kernel re-validates on entry.
+/// Note: neither `vspace_map()` in `sele4n-sys` nor the kernel refuses a
+/// writable-and-executable request, as seL4 refuses none; W^X is the caller's
+/// policy.
 impl core::ops::BitOr for PagePerms {
     type Output = Self;
     fn bitor(self, rhs: Self) -> Self {

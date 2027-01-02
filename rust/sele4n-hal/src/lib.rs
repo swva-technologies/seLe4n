@@ -157,8 +157,8 @@
 // - R-HAL-L11 Alignment check bit A (SCTLR.A, bit 1): not set in the
 //             bitmap because data-memory alignment checks would trigger
 //             false faults on `memcpy`-style unaligned byte sequences
-//             inside the kernel. WXN + SA + SA0 provide the security-
-//             relevant checks.
+//             inside the kernel. SA + SA0 provide the security-relevant
+//             checks.
 // - R-HAL-L12 SMP-aware DSB / DMB: current HAL uses ISH domain which
 //             is correct for single-cluster boot (AK5-I).
 //             CLOSED at AN9-I (DEF-R-HAL-L19): outer-shareable

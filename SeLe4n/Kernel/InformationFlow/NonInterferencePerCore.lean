@@ -1426,20 +1426,18 @@ theorem vspaceMapPage_confinedToCore (st st' : SystemState) (asid : SeLe4n.ASID)
     simp only [hRoot] at hStep
     split at hStep
     · simp at hStep
-    · split at hStep
-      · simp at hStep
-      · cases hMap : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr
-            paddr perms with
-        | none => simp [hMap] at hStep
-        | some root' =>
-          simp only [hMap] at hStep
-          obtain ⟨s1, hS1, hF1⟩ := Architecture.storeThenWriteEntry_field SystemState.scheduler
-            (fun _ _ => rfl) hStep
-          obtain ⟨s2, hS2, hF2⟩ := Architecture.storeThenWriteEntry_field SystemState.machine
-            (fun _ _ => rfl) hStep
-          exact observableSlotsConfinedToCore_of_scheduler_machine_eq c₀
-            (hF1.trans (storeObject_scheduler_eq (Architecture.recordPhysicalWrites st _) s1 rootId _ hS1))
-            (hF2.trans (storeObject_machine_eq (Architecture.recordPhysicalWrites st _) s2 rootId _ hS2))
+    · cases hMap : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr
+          paddr perms with
+      | none => simp [hMap] at hStep
+      | some root' =>
+        simp only [hMap] at hStep
+        obtain ⟨s1, hS1, hF1⟩ := Architecture.storeThenWriteEntry_field SystemState.scheduler
+          (fun _ _ => rfl) hStep
+        obtain ⟨s2, hS2, hF2⟩ := Architecture.storeThenWriteEntry_field SystemState.machine
+          (fun _ _ => rfl) hStep
+        exact observableSlotsConfinedToCore_of_scheduler_machine_eq c₀
+          (hF1.trans (storeObject_scheduler_eq (Architecture.recordPhysicalWrites st _) s1 rootId _ hS1))
+          (hF2.trans (storeObject_machine_eq (Architecture.recordPhysicalWrites st _) s2 rootId _ hS2))
 
 /-- SM8.B.3: `vspaceUnmapPage` writes the VSpace root and its leaf table's entry
 (WS-SX SX53.3 part 3.5.2): neither the scheduler nor the machine. -/

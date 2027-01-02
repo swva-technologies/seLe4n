@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.34` (`lakefile.toml`) |
+| **Package version** | `0.38.35` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 722,275 across 893 Lean files |
 | **Test LoC** | 86,173 across 69 Lean test suites |
@@ -447,10 +447,12 @@ no size.
     executable;
   - every other page is writable and never executable.
 
-  The map this replaced used one writable, PXN-clear descriptor for all RAM
-  while `SCTLR_EL1.WXN` is set, and WXN makes a writable page execute-never.
-  So the kernel's first instruction fetch after enabling translation would
-  have faulted; no image had yet run far enough to show it.
+  These descriptors are what keeps the kernel's pages W^X
+  (`BootTranslation.bootTableWord_safe`: every boot table word is a table
+  descriptor or a leaf EL0 never executes that is read-only or EL1
+  execute-never).  `SCTLR_EL1.WXN` is clear, as seL4 leaves it: a set WXN makes every writable page
+  execute-never, a user page included, and seL4 maps a writable and
+  executable user page as asked.
 - **The section boundaries are the linker's.**  They are assigned inside the
   sections they bound.  `link.ld` asserts that they are page aligned and that
   the read-only data begins where the text ends, so no orphan section can be
@@ -4410,8 +4412,9 @@ provides a formal model of the 4-level translation table structure:
   pointer), Page (L3 leaf entry)
 - **Attributes**: `PageAttributes` captures access permissions (RW/RO/None,
   user/kernel), shareability (Non/Inner/Outer), and the access flag
-- **W^X enforcement**: `hwDescriptor_wxCompliant_bridge` bridges hardware
-  descriptor AP/UXN/PXN bits to the abstract VSpace W^X invariant
+- **W^X bridge**: `hwDescriptor_wxCompliant_bridge` bridges hardware
+  descriptor AP/UXN/PXN bits to `PagePermissions.wxCompliant`, which the
+  kernel's own boot mappings hold (user mappings need not, as in seL4)
 - **Walk**: `pageTableWalk` uses structural recursion (no fuel) with
   `pageTableWalk_fault_on_non_table_l0` (L0 fault condition) and
   `pageTableWalkPerms_wx_bridge` (W^X compliance transfer) proofs
@@ -6954,7 +6957,7 @@ All production VSpace operations must use TLB-flushing variants to ensure
 hardware TLB consistency:
 
 - **`vspaceMapPageCheckedWithFlush`**: Production path for mapping pages.
-  Performs W^X checks, bounds validation, and targeted per-(ASID,VAddr) TLB
+  Performs bounds validation and a targeted per-(ASID,VAddr) TLB
   flush after insertion (AJ4-B). Only the modified TLB entry is invalidated;
   other cached translations are preserved for performance.
 - **`vspaceUnmapPageWithFlush`**: Production path for unmapping pages.
@@ -8663,39 +8666,20 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   delivered message register) through its cacheable identity map, so an
   uncached user alias of the same page is a mismatched-attribute alias (ARM ARM
   B2.8) that could observe the page's previous contents after the scrub.
-- **Per-frame W^X, sticky (WS-SX SX43, D72, v0.37.73)**: a frame carries a
-  mode, two flags (`FrameObject.writeMode`, `FrameObject.executeMode`):
-  unset, write or execute.  The first mapping that grants write or execute
-  sets its flag (`FrameObject.withMappingMode`, in
-  the same frame write that advances the frame's mapping epoch,
-  `tagFrameMapping`), and nothing clears it while the frame exists: a retype
-  makes a frame unset, and no unmap, table unmap, teardown or delete writes
-  a frame.  Page_Map refuses a mapping granting the right the mode excludes
-  (`FrameObject.modeConflicts`, the last check of `frameMappingAdmissible`, so read
-  before any write on the fresh map and on the remap) with seL4's rights
-  refusal for an invocation, `seL4_InvalidCapability` on the invoked frame
-  capability (`.invalidCapability 0`; `decodeInvocation`, `objecttype.c`).
-  The compiled fresh-map arm answers the frame's refusals on the call's own
-  state (`vspaceMapOrRemapFromFrameCap_of_frameRefused`), as the remap arm
-  answers its own, so the refusal holds no state and allocates nothing.
-  So a frame mapped writable, unmapped and mapped executable is refused until
-  it is retyped — seLe4n hardening beyond seL4's ABI, which masks rights and
-  refuses nothing here.  The frame lock was already a write member of
-  `lockSet_vspaceMap`, so the footprint is unchanged: at most six members (`lockSet_vspaceMap_size_le`).  The invariant is
-  carried in the proof-layer bundle's 18th component: every live mapping is
-  recorded on a capability to a frame whose mode admits the mapping's rights
-  (`SystemState.mappingRecordedAt`, `FrameObject.modeAdmits`), so it is preserved by
-  every step that keeps `liveMappingsRecorded` (Page_Map, Page_Unmap,
-  PageTable_Unmap, every teardown, retype and reset).  From it: no mode admits
-  both a writable and an executable mapping
-  (`FrameObject.modeAdmits_not_execute_of_write`); a writable and an executable
-  mapping of one page, in one address space or two, are recorded on two
-  different frames (`liveMappingsRecorded.writable_executable_distinctFrames`);
-  and on a state whose frames own distinct pages
-  (`SystemState.framesOwnDistinctPages`, a premise, not yet a bundle
-  invariant) no page is mapped writable and executable at once
-  (`liveMappingsRecorded.pageWxExclusive`).  Per-mapping W^X
-  (`wxExclusiveInvariant`) stays.
+- **User pages are mapped as seL4 maps them (page lock removed, v0.38.35)**:
+  Page_Map masks the requested rights and attributes by the frame
+  capability's (`maskVMRights`, `makeUserPagePTE`'s `cap_read`) and refuses no
+  writable and executable request.  The per-frame sticky write-or-execute mode
+  of WS-SX SX43 (D72, v0.37.73), the per-mapping refusal of WS-H11 and the
+  bundle clause `wxExclusiveInvariant` are gone, and with them the claims
+  `writable_executable_distinctFrames` and `pageWxExclusive`: they read one
+  frame's history across labels, and seL4 has neither.  Keeping a user page
+  from being writable and executable at once is user space's policy (in Odo,
+  the monitor's), and a loader that writes code calls
+  `seL4_ARM_Page_Unify_Instruction` before running it.  A mapping record names
+  the frame and its base (`SystemState.mappingRecordedAt`), and every step
+  that keeps `liveMappingsRecorded` keeps it.  The kernel's own mappings stay
+  write-or-execute exclusive at boot (W^X at EL1, above).
 - **Composition**: `vspaceMapFromFrameCap` is the arm past its address-space
   check; `dispatchWithCapChecked_vspaceMap_requires_frame_cap` and
   `dispatchWithCapChecked_vspaceMap_maps_frame_base` state the two claims.
@@ -10090,7 +10074,7 @@ seLe4n extension: it sits after the type and before the length.
 | `reply` | no MCS counterpart (MCS replies through the reply object) | lookup, type, right (extension) | `.illegalAuthority` |
 | `cspaceMint`, `cspaceCopy`, `cspaceMove`, `cspaceDelete`, `cspaceRevoke`, `mintReplyCap` | `decodeCNodeInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
 | `untypedRetype` | `decodeUntypedInvocation` | lookup, type, length (no right, as seL4; `untypedRetypeAuthority` asks only that the capability name the untyped) | none |
-| `vspaceMap`, `vspaceUnmap` | `decodeARMFrameInvocation` | lookup, type, length (no right, as seL4); Page_Map masks the requested rights and attributes by the frame capability's (`maskedPageMapRights`, `maskedPageMapAttr`: seL4's `maskVMRights` and `makeUserPagePTE`'s `cap_read`) before this kernel's W^X check | none |
+| `vspaceMap`, `vspaceUnmap` | `decodeARMFrameInvocation` | lookup, type, length (no right, as seL4); Page_Map masks the requested rights and attributes by the frame capability's (`maskedPageMapRights`, `maskedPageMapAttr`: seL4's `maskVMRights` and `makeUserPagePTE`'s `cap_read`), and admits a writable and executable request as seL4 does | none |
 | the four VSpace root flushes | `decodeARMVSpaceRootInvocation` | lookup, type, length (no right, as seL4) | none |
 | the four frame flushes, `pageGetAddress` | `decodeARMFrameInvocation` | lookup, type, length for a flush (no right, as seL4) | none |
 | `pageTableMap`, `pageTableUnmap` | `decodeARMPageTableInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |

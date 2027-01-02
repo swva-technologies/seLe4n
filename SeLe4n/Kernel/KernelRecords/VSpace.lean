@@ -91,12 +91,12 @@ theorem teardownWellFormed_assignRoot {st st₁ st' : SystemState} {k : SeLe4n.O
   refine ⟨storeObject_preserves_objects_invExt st₁ st' _ _ hI1 hS, ?_⟩
   unfold Architecture.vspaceInvariantBundle Architecture.vspaceAsidRootsUnique
     Architecture.vspaceRootNonOverlap Architecture.asidBindingsConsistent
-    Architecture.wxExclusiveInvariant Architecture.boundedAddressTranslation
+    Architecture.boundedAddressTranslation
     Architecture.vspaceCrossAsidIsolation Architecture.canonicalAddressInvariant at hB ⊢
-  obtain ⟨-, -, ⟨c3a, -, c3c⟩, c4, c5, -, c7⟩ := hB
+  obtain ⟨-, -, ⟨c3a, -, c3c⟩, c5, -, c7⟩ := hB
   refine ⟨Architecture.vspaceAsidRootsUnique_holds _,
     fun o q _ => VSpaceRoot.noVirtualOverlap_trivial q, ⟨?_, SystemState.asidLookup_invalid _, ?_⟩,
-    ?_, ?_, Architecture.vspaceCrossAsidIsolation_holds _, ?_⟩
+    ?_, Architecture.vspaceCrossAsidIsolation_holds _, ?_⟩
   · intro b o hL
     by_cases hb : b = a
     · subst hb; obtain rfl := hLkSelf _ hL; exact ⟨_, hEq, rfl⟩
@@ -110,9 +110,6 @@ theorem teardownWellFormed_assignRoot {st st₁ st' : SystemState} {k : SeLe4n.O
     rcases hBack o q h with ⟨rfl, rfl⟩ | ⟨-, h0⟩
     · exact absurd hv hValid
     · exact c3c o q h0 hv
-  · intro o q v p pm h hm
-    obtain ⟨q0, h0, hm0, -⟩ := hMapBack o q h
-    exact c4 o q0 v p pm h0 (hm0 ▸ hm)
   · intro o q v p pm h hm
     obtain ⟨q0, h0, hm0, -⟩ := hMapBack o q h
     exact c5 o q0 v p pm h0 (hm0 ▸ hm)
@@ -416,8 +413,7 @@ theorem vspaceMapPageCheckedWithShootdownFromStatePerCore {ec : Concurrency.Core
 /-- **The frame's mapping tag**: the epoch written into the root, the page's
 leaf entry written with it, then the frame's counter advanced. -/
 theorem tagFrameMapping {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr} {frameId : SeLe4n.ObjId}
-    {perms : PagePermissions}
-    {e : UInt64} {st st' : SystemState} (h : _root_.SeLe4n.Kernel.tagFrameMapping asid vaddr frameId perms st
+    {e : UInt64} {st st' : SystemState} (h : _root_.SeLe4n.Kernel.tagFrameMapping asid vaddr frameId st
       = .ok (e, st')) : RecordsStage st st' := by
   intro hK
   have hI := KernelRecords.objects_invExt hK

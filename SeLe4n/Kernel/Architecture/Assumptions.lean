@@ -399,7 +399,8 @@ permissions, shareability, access flag). `pageTableWalk` performs a structural
 recursion walk (no fuel required). `pageTableWalk_fault_on_non_table_l0` proves
 translation faults on invalid L0 entries. `pageTableWalkPerms_wx_bridge`
 composes the walk with W^X compliance transfer. `hwDescriptor_wxCompliant_bridge`
-bridges hardware descriptor W^X compliance to the abstract VSpace W^X invariant.
+bridges hardware descriptor W^X compliance to `PagePermissions.wxCompliant`,
+which the kernel's own boot mappings hold (user mappings need not, as in seL4).
 
 ### AG6-C/D: VSpace ARMv8 Instance (`VSpaceARMv8.lean`)
 

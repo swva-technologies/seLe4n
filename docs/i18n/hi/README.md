@@ -125,7 +125,7 @@ seLe4n Lean 4 में शुरू से बनाया गया एक म
 - **स्लॉटों से जुड़ा capability व्युत्पत्ति वृक्ष** — हर स्लॉट अपने जनक, पहले शिशु और
   सहोदर के लिंक (seL4 का मैपिंग डेटाबेस) रखता है, जिनकी वृक्ष से सहमति सिद्ध है; हटाना,
   निरस्तीकरण (seL4 का `cteRevoke` लूप) और स्लॉट स्थानांतरण इन लिंकों पर चलते हैं
-- **VSpace** — प्रति फ़्रेम W^X लागू करने वाली ARMv8 पेज तालिकाएँ, और मेमोरी-प्रकार
+- **VSpace** — ARMv8 पेज तालिकाएँ, और मेमोरी-प्रकार
   जाँचें जो RAM के बिना-कैश उपनाम को अस्वीकार करती हैं
 
 ### सुरक्षा और सत्यापन
@@ -313,7 +313,7 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Priority wait rings, donation, faults, cross-core IPC
 │   ├── Lifecycle/               Untyped retype, carve and reset, thread suspend/resume
-│   ├── Architecture/            VSpace (W^X), page tables, TLB/cache, decode, AArch64 primitives
+│   ├── Architecture/            VSpace, page tables, TLB/cache, decode, AArch64 primitives
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
@@ -349,7 +349,7 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **सूचना प्रवाह** | विन्यस्त प्रणाली के विभाजनों के बीच असंक्रामी अहस्तक्षेप | विन्यास-योग्य N-डोमेन नीति, `enforcementBoundaryExtended_count` से तय प्रवर्तन सीमा, प्रति-चरण अहस्तक्षेप प्रमेय, और हर अधिकृत अवर्गीकरण का capability-नियंत्रित ऑडिट रिकॉर्ड |
 | **सीमित विलंब** | कोई औपचारिक WCRT सीमा नहीं | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, लाइवनेस मॉड्यूलों पर सिद्ध |
 | **ऑब्जेक्ट स्टोर** | भौतिक पतों पर, अपने untyped की मेमोरी में ऑब्जेक्ट | ऑब्जेक्ट आईडी से अनुक्रमित सरणी: पढ़ना या लिखना एक कोशिका; CNode seL4 की तरह सपाट स्लॉट सरणियाँ; थ्रेड, एंडपॉइंट, सूचनाएँ, उत्तर, शेड्यूलिंग संदर्भ और CNode अपने untyped की सीमा में बनते हैं, बाकी प्रकार WS-UC में आते हैं |
-| **मेमोरी मैपिंग** | कर्नेल W^X लागू नहीं करता | प्रति फ़्रेम W^X अपरिवर्तनीय के रूप में लागू; मेमोरी-प्रकार जाँचें RAM के बिना-कैश उपनाम को अस्वीकार करती हैं |
+| **मेमोरी मैपिंग** | कर्नेल W^X लागू नहीं करता | मेमोरी-प्रकार जाँचें RAM के बिना-कैश उपनाम को अस्वीकार करती हैं |
 | **प्रमाण** | Isabelle/HOL, परिशोधन द्वारा C कोड पर | Lean 4, निष्पादन योग्य संक्रमणों के साथ; शून्य sorry/axiom (गिनती ऊपर की तालिका में) |
 | **प्लेटफ़ॉर्म** | C-स्तरीय HAL | टाइप किए सीमा अनुबंधों वाला `PlatformBinding` टाइपक्लास; एक Rust हार्डवेयर परत, जिसके निर्देश Lean में जा रहे हैं (`AArch64Primitives`) |
 

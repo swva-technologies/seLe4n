@@ -118,8 +118,8 @@ structure SourceRef where
 inductive Status where
   /-- seL4's behaviour, through the operation named. -/
   | implemented (op : OperationId)
-  /-- Implemented, with a deliberate seLe4n hardening the note names (W^X,
-  memory-type refusals, flow gates); recorded as seLe4n behaviour. -/
+  /-- Implemented, with a deliberate seLe4n hardening the note names
+  (memory-type refusals, flow gates); recorded as seLe4n behaviour. -/
   | hardening (op : OperationId) (note : String)
   /-- Implemented with a deviation from seL4 that the named later WS-SX row
   removes; `minLength` is then seLe4n's word count where it differs. -/
@@ -417,7 +417,7 @@ def sel4LabelRowsArch : List LabelRow := [
     (obj .frame) 3 1
     [truncatedMessage, invalidCapability, failedLookup, alignmentError, invalidArgument, deleteFirst]
     (.hardening .vspaceMap
-      "W^X and memory-type refusals (writable and executable, device executable; per-frame sticky mode: a frame mapped writable is never mapped executable, nor one mapped executable writable, until retyped)"),
+      "memory-type refusals (a device frame mapped cacheable or executable, a RAM frame mapped uncacheable); a writable and executable map is admitted, as seL4 admits it"),
   unitRow 47 "ARMPageUnmap" (src "decodeARMFrameInvocation" "arch/arm/64/kernel/vspace.c" 1721)
     (obj .frame) 0 0 [] (.implemented .vspaceUnmap),
   unitRow 48 "ARMPageClean_Data" (src "decodeARMFrameInvocation" "arch/arm/64/kernel/vspace.c" 1725)

@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! VSpace operations — map (with W^X enforcement) and unmap.
+//! VSpace operations — map and unmap.
 //!
 //! Lean: `SeLe4n/Kernel/API.lean` — `apiVspaceMap`, `apiVspaceUnmap`.
 
 use sele4n_abi::args::{CacheFlushArgs, PagePerms, PageTableMapArgs, VSpaceMapArgs};
 use sele4n_abi::{invoke_syscall, IpcBuffer, MessageInfo, SyscallRequest, SyscallResponse};
-#[cfg(test)]
-use sele4n_types::KernelError;
 use sele4n_types::{CPtr, KernelResult, OperationId, VAddr};
 
 /// Map a frame into a virtual address space — seL4's `seL4_ARM_Page_Map`.
@@ -38,8 +36,10 @@ use sele4n_types::{CPtr, KernelResult, OperationId, VAddr};
 /// whose recorded mapping is in place is seL4's remap, at the same address
 /// space and address only.
 ///
-/// Enforces W^X: the WRITE and EXECUTE permission bits cannot both be set.
-/// Returns `PolicyDenied` if the W^X constraint is violated.
+/// The rights and attributes are passed as asked, as seL4's
+/// `seL4_ARM_Page_Map` passes them: the kernel masks them by the capability's
+/// rights and refuses no writable-and-executable request.  A caller that keeps
+/// its pages write-or-execute exclusive checks `PagePerms::validate_wx` first.
 #[inline]
 pub fn vspace_map(
     frame_cap: CPtr,
@@ -48,9 +48,6 @@ pub fn vspace_map(
     perms: PagePerms,
     buf: &mut IpcBuffer,
 ) -> KernelResult<SyscallResponse> {
-    // W^X pre-check (client-side, before syscall)
-    perms.validate_wx()?;
-
     let encoded = VSpaceMapArgs::from_perms(vaddr, perms).encode();
     buf.caps_or_badges[0] = vspace_root.raw();
     invoke_syscall(SyscallRequest {
@@ -412,16 +409,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn wx_violation_rejected() {
-        let wx = PagePerms::WRITE | PagePerms::EXECUTE;
-        let mut buf = IpcBuffer::new();
-        let result = vspace_map(
-            CPtr::from(1u64),
-            CPtr::from(2u64),
-            VAddr::from(0x1000u64),
-            wx,
-            &mut buf,
-        );
-        assert_eq!(result, Err(KernelError::PolicyDenied));
+    fn write_and_execute_reach_the_kernel() {
+        let wx = PagePerms::READ | PagePerms::WRITE | PagePerms::EXECUTE | PagePerms::CACHEABLE;
+        let encoded = VSpaceMapArgs::from_perms(VAddr::from(0x1000u64), wx).encode();
+        // CanRead | CanWrite, and the attributes without ExecuteNever.
+        assert_eq!(encoded[1], 3);
+        assert_eq!(encoded[2] & 4, 0);
     }
 }

@@ -145,7 +145,7 @@ open Architecture.SyscallArgDecode in
 `vspaceMapFromFrameCap`'s order, for an address whose walk the arm has found
 complete or that lies outside the user window (the arm answers a walk that
 stops short before this): the user window, the memory kind, the address bounds
-and the frame's alignment, the ASID, W^X, the page alignment, and an address
+and the frame's alignment, the ASID, the page alignment, and an address
 already mapped; `none` where these checks pass. -/
 @[inline] def vspaceMapFreshChecksRefusalAt (st : SystemState) (args : VSpaceMapArgs)
     (frame : FrameObject) : Option KernelError :=
@@ -162,8 +162,7 @@ already mapped; `none` where these checks pass. -/
       match Architecture.resolveAsidRoot st args.asid with
       | none => some .asidNotBound
       | some (rid, _) =>
-        if !args.perms.wxCompliant then some .policyDenied
-        else if !Architecture.pageMappingAligned args.vaddr frame.base then some .alignmentError
+        if !Architecture.pageMappingAligned args.vaddr frame.base then some .alignmentError
         else if Architecture.leafDescriptorAt st rid args.vaddr != 0 then some .targetSlotOccupied
         else none
 
@@ -188,8 +187,7 @@ word, so no `Nat` is made of the address. -/
       match Architecture.resolveAsidRoot st args.asid with
       | none => some .asidNotBound
       | some (rid, _) =>
-        if !args.perms.wxCompliant then some .policyDenied
-        else if !Architecture.pageMappingAligned args.vaddr frame.base then some .alignmentError
+        if !Architecture.pageMappingAligned args.vaddr frame.base then some .alignmentError
         else if Architecture.leafDescriptorAt st rid args.vaddr != 0 then some .targetSlotOccupied
         else none
 
@@ -226,7 +224,6 @@ theorem vspaceMapFreshChecksRefusalAt_none {st : SystemState} {args : VSpaceMapA
     args.vaddr.isCanonical = true ∧
     frame.base.toNat < 2 ^ st.machine.physicalAddressWidth ∧
     frame.base.toNat % Architecture.pageBytes = 0 ∧
-    args.perms.wxCompliant = true ∧
     Architecture.pageMappingAligned args.vaddr frame.base = true ∧
     ∃ rid root, Architecture.resolveAsidRoot st args.asid = some (rid, root) ∧
       Architecture.leafDescriptorAt st rid args.vaddr = 0 := by
@@ -256,16 +253,12 @@ theorem vspaceMapFreshChecksRefusalAt_none {st : SystemState} {args : VSpaceMapA
     | some pr =>
     obtain ⟨rid, root⟩ := pr
     simp only [hR] at h
-    cases hX : args.perms.wxCompliant with
-    | false => simp [hX] at h
-    | true =>
-    simp only [hX, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
     cases hG : Architecture.pageMappingAligned args.vaddr frame.base with
     | false => simp [hG] at h
     | true =>
     simp only [hG, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
     by_cases hMp : Architecture.leafDescriptorAt st rid args.vaddr = 0
-    · exact ⟨rfl, rfl, rfl, hB, by simpa using hA, rfl, rfl, rid, root, rfl, hMp⟩
+    · exact ⟨rfl, rfl, rfl, hB, by simpa using hA, rfl, rid, root, rfl, hMp⟩
     · simp [hMp] at h
   · simp [hB] at h
 
@@ -325,23 +318,19 @@ theorem vspaceMapFromFrameCap_of_freshChecksRefusalAt {tid : SeLe4n.ThreadId}
             | some pr =>
               obtain ⟨rid, root⟩ := pr
               simp only [hR] at h ⊢
-              cases hX : args.perms.wxCompliant with
-              | false => simp only [hX, Bool.not_false, ↓reduceIte, Option.some.injEq] at h ⊢; rw [h]
+              cases hG : Architecture.pageMappingAligned args.vaddr frame.base with
+              | false =>
+                simp only [hG, Bool.not_false, ↓reduceIte, Option.some.injEq] at h ⊢; rw [h]
               | true =>
-                simp only [hX, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h ⊢
-                cases hG : Architecture.pageMappingAligned args.vaddr frame.base with
-                | false =>
-                  simp only [hG, Bool.not_false, ↓reduceIte, Option.some.injEq] at h ⊢; rw [h]
-                | true =>
-                  simp only [hG, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h ⊢
-                  by_cases hMp : Architecture.leafDescriptorAt st rid args.vaddr = 0
-                  · simp [hMp] at h
-                  · simp only [hMp, bne_iff_ne, ne_eq, not_false_eq_true, ↓reduceIte,
-                      Option.some.injEq] at h
-                    have hNone : root.mapPageFresh (Architecture.leafDescriptorAt st rid args.vaddr)
-                        args.vaddr frame.base args.perms = none := by
-                      unfold VSpaceRoot.mapPageFresh; simp [hMp]
-                    simp only [hNone, h]
+                simp only [hG, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h ⊢
+                by_cases hMp : Architecture.leafDescriptorAt st rid args.vaddr = 0
+                · simp [hMp] at h
+                · simp only [hMp, bne_iff_ne, ne_eq, not_false_eq_true, ↓reduceIte,
+                    Option.some.injEq] at h
+                  have hNone : root.mapPageFresh (Architecture.leafDescriptorAt st rid args.vaddr)
+                      args.vaddr frame.base args.perms = none := by
+                    unfold VSpaceRoot.mapPageFresh; simp [hMp]
+                  simp only [hNone, h]
         · simp only [hB, decide_false, Bool.not_false, ↓reduceIte, Option.some.injEq] at h ⊢
           rw [h]
 
@@ -369,10 +358,10 @@ theorem vspaceMapFromFrameCap_of_freshRefusalAt {tid : SeLe4n.ThreadId}
     | false =>
     simp only [hRm, Bool.not_false, ↓reduceIte, Option.some.injEq] at h
     subst h
-    obtain ⟨hW, hV, hCan, hB, hPg, hWx, hAl, rid, root, hRA, hFresh⟩ :=
+    obtain ⟨hW, hV, hCan, hB, hPg, hAl, rid, root, hRA, hFresh⟩ :=
       vspaceMapFreshChecksRefusalAt_none hC
     exact vspaceMapFromFrameCap_of_epochExhausted tid ec args st frameSlot frameCap frame rid root
-      hRes hFA hW hLive hV hCan hB hPg hWx hAl hRA hFresh hRm
+      hRes hFA hW hLive hV hCan hB hPg hAl hRA hFresh hRm
 
 open Architecture.SyscallArgDecode in
 /-- **The fresh map's reader is exact**: past the arm's earlier checks (the
@@ -395,7 +384,7 @@ theorem vspaceMapAdmittedAt_of_freshRefusalAt_none {st : SystemState} {args : VS
     cases hRm : mapEpochRoomFor frame.mapEpoch with
     | true => rfl
     | false => simp [hRm] at h
-  obtain ⟨hW, hV, hCan, hB, hPg, hWx, hAl, rid, root, hRA, hFresh⟩ :=
+  obtain ⟨hW, hV, hCan, hB, hPg, hAl, rid, root, hRA, hFresh⟩ :=
     vspaceMapFreshChecksRefusalAt_none hC
   rw [hResRoot] at hRA
   simp only [Option.some.injEq, Prod.mk.injEq] at hRA
@@ -406,7 +395,7 @@ theorem vspaceMapAdmittedAt_of_freshRefusalAt_none {st : SystemState} {args : VS
   have hGR : st.getVSpaceRoot? rootId = some r :=
     (SystemState.getVSpaceRoot?_eq_some_iff st rootId r).2 hR
   unfold vspaceMapAdmittedAt
-  simp only [hFA, hW, hLive, hV, hCan, hB, hPg, hWx, hAl, hGR, hAs, hFresh, hRm,
+  simp only [hFA, hW, hLive, hV, hCan, hB, hPg, hAl, hGR, hAs, hFresh, hRm,
     SystemState.asidHolds_of_asidLookup hLk]
   simp [hVa]
 

@@ -137,10 +137,6 @@ boot's own leaves carry, and names no capability's mapping
 `.vspaceMap` right after the translation is installed, so the address space
 resolves (a failure is `.illegalState`, never a partial tag).
 
-WS-SX SX43 (D72): the same frame write sets the frame's sticky mode from the
-mapping's rights (`FrameObject.withMappingMode`), so the frame lock the counter already
-takes covers it.
-
 WS-SX SX53.3 part 3.1 (D101): a frame whose counter would reach
 `frameMapEpochBound` (`2^64`) hands out no epoch: the map is refused with
 `resourceExhausted`, before either store, so every epoch handed out and every
@@ -157,7 +153,7 @@ page's leaf entry in place, its descriptor as the map wrote it and the epoch in
 its second word, the word seL4's PTE does not have (a seLe4n hardening beyond
 seL4): what the leaf clause reads (`VSpaceRoot.leavesAgree`). -/
 noncomputable def tagFrameMapping (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
-    (frameId : SeLe4n.ObjId) (perms : PagePermissions) : Kernel UInt64 :=
+    (frameId : SeLe4n.ObjId) : Kernel UInt64 :=
   fun st =>
     match st.getFrame? frameId, Architecture.resolveAsidRoot st asid with
     | some f, some (rootId, root) =>
@@ -169,7 +165,7 @@ noncomputable def tagFrameMapping (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
           (Architecture.leafDescriptorAt st rootId vaddr) (f.mapEpoch + 1) st with
       | .error e => .error e
       | .ok ((), st1) =>
-        match storeObject frameId (.frame { f with mapEpoch := f.mapEpoch + 1, writeMode := f.writeMode || perms.write, executeMode := f.executeMode || perms.execute }) st1 with
+        match storeObject frameId (.frame { f with mapEpoch := f.mapEpoch + 1 }) st1 with
         | .error e => .error e
         | .ok ((), st2) => .ok (f.mapEpoch + 1, st2)
     | _, _ => .error .illegalState
@@ -179,8 +175,8 @@ handed back is the frame's counter before the step, and the step is the root's
 store, the write of the page's leaf entry (its descriptor and the epoch) and the
 frame's store, in that order. -/
 theorem tagFrameMapping_ok (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
-    (frameId : SeLe4n.ObjId) {perms : PagePermissions} (st st' : SystemState) (e : UInt64)
-    (h : tagFrameMapping asid vaddr frameId perms st = .ok (e, st')) :
+    (frameId : SeLe4n.ObjId) (st st' : SystemState) (e : UInt64)
+    (h : tagFrameMapping asid vaddr frameId st = .ok (e, st')) :
     ∃ (f : FrameObject) (rootId : SeLe4n.ObjId) (root : VSpaceRoot) (st1 stW : SystemState),
       st.getFrame? frameId = some f ∧
       Architecture.resolveAsidRoot st asid = some (rootId, root) ∧
@@ -190,7 +186,7 @@ theorem tagFrameMapping_ok (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
         st = .ok ((), st1) ∧
       Architecture.writeSlotEntry rootId 4 (Architecture.leafEntryIndex vaddr)
         (Architecture.leafDescriptorAt st rootId vaddr) (f.mapEpoch + 1) st1 = .ok ((), stW) ∧
-      storeObject frameId (.frame { f with mapEpoch := f.mapEpoch + 1, writeMode := f.writeMode || perms.write, executeMode := f.executeMode || perms.execute }) stW
+      storeObject frameId (.frame { f with mapEpoch := f.mapEpoch + 1 }) stW
         = .ok ((), st') := by
   unfold tagFrameMapping at h
   simp only [Architecture.storeThenWriteLeaf] at h
@@ -217,7 +213,7 @@ theorem tagFrameMapping_ok (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
         rw [h1] at h
         simp only at h
         obtain ⟨st1, hS, hW⟩ := Architecture.storeThenWriteEntry_ok h1
-        cases h2 : storeObject frameId (.frame { f with mapEpoch := f.mapEpoch + 1, writeMode := f.writeMode || perms.write, executeMode := f.executeMode || perms.execute }) stW with
+        cases h2 : storeObject frameId (.frame { f with mapEpoch := f.mapEpoch + 1 }) stW with
         | error err => rw [h2] at h; cases h
         | ok p2 =>
           obtain ⟨u, st2⟩ := p2; cases u
@@ -230,8 +226,8 @@ theorem tagFrameMapping_ok (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
 it read could advance its counter, which `tagFrameMapping` checks before
 either store. -/
 theorem tagFrameMapping_room (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
-    (frameId : SeLe4n.ObjId) {perms : PagePermissions} (st st' : SystemState) (e : UInt64)
-    (h : tagFrameMapping asid vaddr frameId perms st = .ok (e, st')) :
+    (frameId : SeLe4n.ObjId) (st st' : SystemState) (e : UInt64)
+    (h : tagFrameMapping asid vaddr frameId st = .ok (e, st')) :
     ∃ f, st.getFrame? frameId = some f ∧ e = f.mapEpoch + 1 ∧ mapEpochRoomFor f.mapEpoch = true := by
   obtain ⟨f, _, _, _, _, hF, hR, he, -, -, -⟩ := tagFrameMapping_ok asid vaddr frameId st st' e h
   refine ⟨f, hF, he, ?_⟩
@@ -249,8 +245,8 @@ leaf entry and on the capability's record is one more than the counter before
 the step, below `frameMapEpochBound`, and so never `0`, the word the boot's own
 leaves carry. -/
 theorem tagFrameMapping_epoch_lt (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
-    (frameId : SeLe4n.ObjId) {perms : PagePermissions} (st st' : SystemState) (e : UInt64)
-    (h : tagFrameMapping asid vaddr frameId perms st = .ok (e, st')) :
+    (frameId : SeLe4n.ObjId) (st st' : SystemState) (e : UInt64)
+    (h : tagFrameMapping asid vaddr frameId st = .ok (e, st')) :
     e.toNat < frameMapEpochBound ∧ e ≠ 0 := by
   obtain ⟨f, -, rfl, hRoom⟩ := tagFrameMapping_room asid vaddr frameId st st' e h
   have hLt := (mapEpochRoomFor_iff f.mapEpoch).1 hRoom
@@ -266,8 +262,8 @@ a table entry holds them in.  This is what the refusal at `2^64` buys: past the
 bound the counter would wrap, and the record of a mapping long gone would
 match a live one. -/
 theorem tagFrameMapping_word_fresh (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
-    (frameId : SeLe4n.ObjId) {perms : PagePermissions} (st st' : SystemState) (e : UInt64)
-    (h : tagFrameMapping asid vaddr frameId perms st = .ok (e, st'))
+    (frameId : SeLe4n.ObjId) (st st' : SystemState) (e : UInt64)
+    (h : tagFrameMapping asid vaddr frameId st = .ok (e, st'))
     {e0 : Nat} (h0 : e0 < e.toNat) :
     UInt64.ofNat e0 ≠ e := by
   have hE := (tagFrameMapping_epoch_lt asid vaddr frameId st st' e h).1
@@ -280,8 +276,8 @@ theorem tagFrameMapping_word_fresh (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
 /-- The tag writes neither the scheduler nor the machine — two object stores
 and a leaf entry's write. -/
 theorem tagFrameMapping_scheduler_machine (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
-    (frameId : SeLe4n.ObjId) {perms : PagePermissions} (st st' : SystemState) (e : UInt64)
-    (h : tagFrameMapping asid vaddr frameId perms st = .ok (e, st')) :
+    (frameId : SeLe4n.ObjId) (st st' : SystemState) (e : UInt64)
+    (h : tagFrameMapping asid vaddr frameId st = .ok (e, st')) :
     st'.scheduler = st.scheduler ∧ st'.machine = st.machine := by
   obtain ⟨_, _, _, st1, stW, -, -, -, h1, hW, h2⟩ := tagFrameMapping_ok asid vaddr frameId st st' e h
   exact ⟨by rw [storeObject_scheduler_eq stW st' _ _ h2, Architecture.writeSlotEntry_scheduler hW,
@@ -294,9 +290,9 @@ and the frame are objects of the state, the root's store and the leaf entry's
 write keep the object table well formed, and the frame is still there for its
 own store (the entry write stores a page table alone). -/
 theorem tagFrameMapping_ok_objects (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
-    (frameId : SeLe4n.ObjId) {perms : PagePermissions} {st st' : SystemState} {e : UInt64}
+    (frameId : SeLe4n.ObjId) {st st' : SystemState} {e : UInt64}
     (hObjInv : st.objects.invExt)
-    (h : tagFrameMapping asid vaddr frameId perms st = .ok (e, st')) :
+    (h : tagFrameMapping asid vaddr frameId st = .ok (e, st')) :
     ∃ (f : FrameObject) (rootId : SeLe4n.ObjId) (root : VSpaceRoot) (st1 stW : SystemState),
       Architecture.resolveAsidRoot st asid = some (rootId, root) ∧
       st.objects[rootId]? = some (.vspaceRoot root) ∧
@@ -306,7 +302,7 @@ theorem tagFrameMapping_ok_objects (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
         st = .ok ((), st1) ∧
       Architecture.writeSlotEntry rootId 4 (Architecture.leafEntryIndex vaddr)
         (Architecture.leafDescriptorAt st rootId vaddr) (f.mapEpoch + 1) st1 = .ok ((), stW) ∧
-      storeObject frameId (.frame { f with mapEpoch := f.mapEpoch + 1, writeMode := f.writeMode || perms.write, executeMode := f.executeMode || perms.execute }) stW
+      storeObject frameId (.frame { f with mapEpoch := f.mapEpoch + 1 }) stW
         = .ok ((), st') ∧
       st1.objects.invExt ∧ stW.objects.invExt ∧ stW.objects[frameId]? = some (.frame f) := by
   obtain ⟨f, rootId, root, st1, stW, hF, hR, he, h1, hW, h2⟩ :=
@@ -627,9 +623,9 @@ VSpace root on both sides, or a frame on both sides, or (WS-SX SX53.3 part
 3.5.4, the leaf entry's write) a page table on both sides with its entries
 alone changed — so a CNode, a TCB and every other kind survive it exactly. -/
 theorem tagFrameMapping_ok_frame (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
-    (frameId : SeLe4n.ObjId) {perms : PagePermissions} (st st' : SystemState) (e : UInt64)
+    (frameId : SeLe4n.ObjId) (st st' : SystemState) (e : UInt64)
     (hObjInv : st.objects.invExt)
-    (h : tagFrameMapping asid vaddr frameId perms st = .ok (e, st')) :
+    (h : tagFrameMapping asid vaddr frameId st = .ok (e, st')) :
     st'.objects.invExt ∧ st'.scheduler = st.scheduler ∧ st'.machine = st.machine ∧
     ∀ oid : SeLe4n.ObjId, st'.objects[oid]? = st.objects[oid]? ∨
       ((∃ r, st.objects[oid]? = some (.vspaceRoot r)) ∧
@@ -803,24 +799,22 @@ theorem vspaceMapPage_ok_frame (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
     simp only at hStep
     split at hStep
     · cases hStep
-    · split at hStep
-      · cases hStep
-      · cases hMp : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr paddr perms with
-        | none => rw [hMp] at hStep; cases hStep
-        | some root' =>
-          rw [hMp] at hStep
-          simp only at hStep
-          obtain ⟨stS, hS, hW⟩ := Architecture.storeThenWriteEntry_ok hStep
-          obtain ⟨_, hObj, _⟩ :=
-            Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hRes
-          have hInvS := storeObject_preserves_objects_invExt (Architecture.recordPhysicalWrites st _) _ _ _ hObjInv hS
-          refine ⟨Architecture.writeSlotEntry_preserves_objects_invExt hInvS hW, ?_,
-            by rw [Architecture.writeSlotEntry_scheduler hW]; have h := storeObject_scheduler_eq _ _ _ _ hS; exact h⟩
-          refine vspaceObjectOnlyWrite.trans (fun oid => ?_) (writeSlotEntry_vspaceObjectOnlyWrite hInvS hW)
-          by_cases hK : oid = rootId
-          · subst hK
-            exact Or.inr (Or.inl ⟨⟨root, hObj⟩, ⟨root', storeObject_objects_eq (Architecture.recordPhysicalWrites st _) _ _ _ hObjInv hS⟩⟩)
-          · exact Or.inl (storeObject_objects_ne (Architecture.recordPhysicalWrites st _) _ _ _ _ hK hObjInv hS)
+    · cases hMp : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr paddr perms with
+      | none => rw [hMp] at hStep; cases hStep
+      | some root' =>
+        rw [hMp] at hStep
+        simp only at hStep
+        obtain ⟨stS, hS, hW⟩ := Architecture.storeThenWriteEntry_ok hStep
+        obtain ⟨_, hObj, _⟩ :=
+          Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hRes
+        have hInvS := storeObject_preserves_objects_invExt (Architecture.recordPhysicalWrites st _) _ _ _ hObjInv hS
+        refine ⟨Architecture.writeSlotEntry_preserves_objects_invExt hInvS hW, ?_,
+          by rw [Architecture.writeSlotEntry_scheduler hW]; have h := storeObject_scheduler_eq _ _ _ _ hS; exact h⟩
+        refine vspaceObjectOnlyWrite.trans (fun oid => ?_) (writeSlotEntry_vspaceObjectOnlyWrite hInvS hW)
+        by_cases hK : oid = rootId
+        · subst hK
+          exact Or.inr (Or.inl ⟨⟨root, hObj⟩, ⟨root', storeObject_objects_eq (Architecture.recordPhysicalWrites st _) _ _ _ hObjInv hS⟩⟩)
+        · exact Or.inl (storeObject_objects_ne (Architecture.recordPhysicalWrites st _) _ _ _ _ hK hObjInv hS)
 
 /-- **The verified map the `.vspaceMap` arm runs** changes the object store
 exactly as its page-table write does: the bounds guards write nothing, and the

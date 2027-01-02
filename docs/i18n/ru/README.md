@@ -147,7 +147,7 @@ seLe4n — микроядро, построенное с нуля на Lean 4. �
   хранит ссылки на родителя, первого потомка и соседа (база отображений seL4),
   согласие которых с деревом доказано; удаление, отзыв (цикл `cteRevoke` seL4)
   и перенос слота идут по ссылкам
-- **VSpace** — таблицы страниц ARMv8 с W^X для каждого кадра и проверками типа
+- **VSpace** — таблицы страниц ARMv8 с проверками типа
   памяти, отвергающими некэшируемый псевдоним ОЗУ
 
 ### Безопасность и верификация
@@ -347,7 +347,7 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Priority wait rings, donation, faults, cross-core IPC
 │   ├── Lifecycle/               Untyped retype, carve and reset, thread suspend/resume
-│   ├── Architecture/            VSpace (W^X), page tables, TLB/cache, decode, AArch64 primitives
+│   ├── Architecture/            VSpace, page tables, TLB/cache, decode, AArch64 primitives
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
@@ -384,7 +384,7 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **Информационные потоки** | Нетранзитивное невмешательство между разделами сконфигурированной системы | Настраиваемая политика с N доменами, граница применения, закреплённая `enforcementBoundaryExtended_count`, теорема о невмешательстве для каждого шага и управляемый capability журнал аудита для каждого разрешённого рассекречивания |
 | **Ограниченная задержка** | Нет формальной границы WCRT | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, доказано над модулями живости |
 | **Хранилище объектов** | Объекты по физическим адресам, в памяти своего untyped | Массив, индексируемый идентификатором объекта: поиск или запись — одна ячейка; CNode — плоские массивы слотов, как в seL4; потоки, endpoint, уведомления, reply, контексты планирования и CNode строятся в диапазоне своего untyped, остальные виды последуют в WS-UC |
-| **Отображение памяти** | W^X ядром не обеспечивается | W^X для каждого кадра как инвариант; проверки типа памяти отвергают некэшируемый псевдоним ОЗУ |
+| **Отображение памяти** | W^X ядром не обеспечивается | Проверки типа памяти отвергают некэшируемый псевдоним ОЗУ |
 | **Доказательства** | Isabelle/HOL, над кодом на C через уточнение | Lean 4, рядом с исполняемыми переходами; ноль sorry/axiom (количество в таблице выше) |
 | **Платформа** | HAL на уровне C | Класс типов `PlatformBinding` с типизированными контрактами границы; аппаратный слой на Rust, инструкции которого переходят на Lean (`AArch64Primitives`) |
 

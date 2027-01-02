@@ -925,14 +925,14 @@ theorem vspaceRootReferencesReservedIdleSlot_of_allInvalid {vsr : VSpaceRoot}
   | mk asid mappings tableBaseWord tableBased mappingEpochsGhost topEntries =>
     exact topEntriesNameIdleSlotBelow_of_allInvalid (t := topEntries) h 512
 
-/-- **WS-BP BP7.1**: a **frame** — a physical address, a memory kind,
-    a mapping epoch counter (PR #904 review) and a write-or-execute mode
-    (WS-SX SX43) — holds no object, thread or scheduling-context id.  By
+/-- **WS-BP BP7.1**: a **frame** — a physical address, a memory kind and
+    a mapping epoch counter (PR #904 review) — holds no object, thread or
+    scheduling-context id.  By
     inspection of the constructor's fields, pinned by arity like the VSpace
     root above. -/
 def frameReferencesReservedIdleSlot (f : FrameObject) : Bool :=
   match f with
-  | ⟨_base, _isDevice, _mapEpoch, _writeMode, _executeMode⟩ => false
+  | ⟨_base, _isDevice, _mapEpoch⟩ => false
 
 /-- **WS-BP BP7.1 (`v0.36.12`)**: a **page table** holds its physical base
     and the root it is installed in (an object id — which is why it is not `false` by
@@ -6798,11 +6798,9 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
   -- the three per-mapping conjuncts are each root's shape.
   have hVspaceBundle : Architecture.vspaceInvariantBundle
       ist.state := by
-    refine ⟨Architecture.vspaceAsidRootsUnique_holds _, ?_, hAsidTable, ?_, ?_,
+    refine ⟨Architecture.vspaceAsidRootsUnique_holds _, ?_, hAsidTable, ?_,
       Architecture.vspaceCrossAsidIsolation_holds _, ?_⟩
     · intro oid root _; exact VSpaceRoot.noVirtualOverlap_trivial root
-    · intro oid root v p perms hObj hMap
-      exact ((hBS oid _ hObj).2.2.2.2.1 root rfl) v p perms hMap |>.1
     · intro oid root v p perms hObj hMap
       exact ((hBS oid _ hObj).2.2.2.2.1 root rfl) v p perms hMap |>.2.1
     · intro oid root v p perms hObj hMap

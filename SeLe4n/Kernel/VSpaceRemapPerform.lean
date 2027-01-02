@@ -142,7 +142,7 @@ theorem vspaceRemapRefusal_ok {st : SystemState}
         args.perms st.machine.memoryMap = .ok p) ∧
       args.vaddr.isCanonical = true ∧
       frame.base.toNat < 2 ^ st.machine.physicalAddressWidth ∧
-      args.perms.wxCompliant = true ∧ mapEpochRoomFor frame.mapEpoch = true := by
+      mapEpochRoomFor frame.mapEpoch = true := by
   unfold vspaceRemapRefusal at h
   split at h
   · cases h
@@ -177,12 +177,9 @@ theorem vspaceRemapRefusal_ok {st : SystemState}
   split at h
   · cases h
   next h8 =>
-  split at h
-  · cases h
-  next h9 =>
   exact ⟨oid, root, hRes, by simpa using h1, by simpa using h2, by simpa using h3,
     by simpa using h4, hAd, by simpa using h5, ⟨p, hV⟩, by simpa using h6, by simpa using h7,
-    by simpa using h8, by simpa using h9⟩
+    by simpa using h8⟩
 
 /-- A capability whose recorded address its address space's leaf entry holds
 invalid has no live mapping. -/
@@ -227,7 +224,7 @@ theorem vspaceMapAdmittedAt_of_remap (ec : Concurrency.CoreId)
     (hU : vspaceUnmapAdmittedAt st args.asid args.vaddr rootId = true) :
     vspaceMapAdmittedAt (vspaceUnmapPerformAt ec args.asid args.vaddr rootId st) args frameCap
       frame rootId = true := by
-  obtain ⟨oid, root0, hRes0, hAl, hAs, hVa, -, hAd, hWin, ⟨p, hV⟩, hCan, hPa, hWx, hRoom⟩ :=
+  obtain ⟨oid, root0, hRes0, hAl, hAs, hVa, -, hAd, hWin, ⟨p, hV⟩, hCan, hPa, hRoom⟩ :=
     vspaceRemapRefusal_ok hRf
   unfold vspaceUnmapAdmittedAt at hU
   cases hGR : st.getVSpaceRoot? rootId with
@@ -279,7 +276,7 @@ theorem vspaceMapAdmittedAt_of_remap (ec : Concurrency.CoreId)
   simp only [Bool.and_eq_true] at hAl
   unfold vspaceMapAdmittedAt
   rw [hAd, hNotLive, hM, hV, hGR0]
-  simp [hErase, hWin, hCan, hPa, hWx,
+  simp [hErase, hWin, hCan, hPa,
     Architecture.pageMappingAligned, hAl.1, hAl.2, hA0, hNI, hH0, hRoom]
 
 /-- **An admitted remap is its writes**: the unmap in place, then the map in
@@ -363,12 +360,12 @@ theorem vspaceMapOrRemapFromFrameCap_of_admitted (tid : SeLe4n.ThreadId)
     have h := hA
     unfold vspaceMapAdmittedAt at h
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
-    exact h.1.1.1.1.1.1.1.1.1.1.2
+    exact h.1.1.1.1.1.1.1.1.1.2
   have hFA : frameMappingAdmissible frameCap frame args.perms = .ok () := by
     have h := hA
     unfold vspaceMapAdmittedAt at h
     simp only [Bool.and_eq_true] at h
-    have h1 := h.1.1.1.1.1.1.1.1.1.1.1.1
+    have h1 := h.1.1.1.1.1.1.1.1.1.1.1
     split at h1
     · next hU => exact hU
     · cases h1

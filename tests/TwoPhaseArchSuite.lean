@@ -142,24 +142,20 @@ private def tph015b_postBootHasVSpaceRoot : IO Unit := do
   | .error e =>
       throw <| IO.userError s!"tph015b: bootFromPlatformChecked failed: {e}"
 
-/-- TPH-015c: After a successful checked boot, the `wxExclusiveInvariant`
-    holds for the post-state.  This validates that the boot VSpaceRoot's
-    proven W^X compliance carries through to the runtime invariant
-    surface — the headline correctness claim of WS-RC R3. -/
+/-- TPH-015c: After a successful checked boot, the kernel's own address space
+    is the binding's, whose mappings are write-or-execute exclusive: the
+    kernel's W^X, which user pages no longer share (a user page's rights are
+    its mapping's, as in seL4). -/
 private def tph015c_postBootWxInvariantHolds : IO Unit := do
   match bootFromPlatformChecked tph015BootConfig with
   | .ok ist =>
-      -- We cannot evaluate the invariant directly (it's a Prop), but
-      -- we can witness its discharge by inspecting the boot VSpace
-      -- root's mappings and checking each is wxCompliant — exactly
-      -- what `wxExclusiveInvariant` quantifies over.
       let oid := SeLe4n.Platform.RPi5.rpi5BootVSpaceRootObjId
       -- WS-SX words row: the translation view is proof-only, so the witness
       -- is that the stored root is the binding's, whose translations are
       -- W^X-compliant by `rpi5BootVSpaceRoot_translationsSafe`.
       match ist.state.objects[oid]? with
       | some (KernelObject.vspaceRoot vsr) =>
-          expect "TPH-015c post-boot rpi5BootVSpaceRoot satisfies wxExclusiveInvariant"
+          expect "TPH-015c post-boot kernel root is the binding's write-or-execute exclusive root"
             (vsr == SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot)
       | _ =>
           throw <| IO.userError "tph015c: no boot VSpaceRoot found"

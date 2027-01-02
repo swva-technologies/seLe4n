@@ -120,7 +120,7 @@ seLe4n 是一个用 Lean 4 从零构建的微内核。每个内核转换都是�
 - **通过槽位链接的能力派生树** — 每个槽位保存其父、首子和兄弟链接（seL4 的映射
   数据库），并已证明与树一致；删除、撤销（seL4 的 `cteRevoke` 循环）和槽位转移都
   沿链接进行
-- **VSpace** — ARMv8 页表，按帧强制 W^X，并以内存类型检查拒绝 RAM 的非缓存别名
+- **VSpace** — ARMv8 页表，并以内存类型检查拒绝 RAM 的非缓存别名
 
 ### 安全与验证
 
@@ -291,7 +291,7 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Priority wait rings, donation, faults, cross-core IPC
 │   ├── Lifecycle/               Untyped retype, carve and reset, thread suspend/resume
-│   ├── Architecture/            VSpace (W^X), page tables, TLB/cache, decode, AArch64 primitives
+│   ├── Architecture/            VSpace, page tables, TLB/cache, decode, AArch64 primitives
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
@@ -326,7 +326,7 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **信息流** | 已配置系统各分区之间的非传递非干扰 | 可配置的 N 域策略、由 `enforcementBoundaryExtended_count` 固定的强制边界、每步一条非干扰定理，以及对每次授权解密的能力控制审计记录 |
 | **有界延迟** | 无形式化 WCRT 上界 | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`，在活性模块上证明 |
 | **对象存储** | 位于物理地址、在其 untyped 内存中的对象 | 按对象 ID 索引的数组：一次查找或写入只是一个单元；CNode 与 seL4 一样是扁平槽位数组；线程、端点、通知、应答、调度上下文和 CNode 构建在其 untyped 范围内，其余种类在 WS-UC 中跟进 |
-| **内存映射** | 内核不强制 W^X | 按帧强制 W^X 作为不变量；内存类型检查拒绝 RAM 的非缓存别名 |
+| **内存映射** | 内核不强制 W^X | 内存类型检查拒绝 RAM 的非缓存别名 |
 | **证明** | Isabelle/HOL，经精化覆盖 C 代码 | Lean 4，与可执行转换放在一起；零 sorry/axiom（数量见上表） |
 | **平台** | C 级 HAL | 带类型化边界契约的 `PlatformBinding` 类型类；一个 Rust 硬件层，其指令正在迁入 Lean（`AArch64Primitives`） |
 
