@@ -759,6 +759,12 @@ import SeLe4n.Kernel.QueueLabels.SchedulingFrames
 import SeLe4n.Kernel.QueueLabels.Capability
 import SeLe4n.Kernel.QueueLabels.Dispatch
 import SeLe4n.Kernel.QueueLabels.Entry
+-- The EDF trial (hierarchical CBS, step 1): an abstract one-core model of
+-- EDF over the kernel's sporadic refills, its guarantee, and its refill steps
+-- shown equal to `SchedContext/Budget.lean`'s, proofs only.  No
+-- kernel module imports it; staged so the image closure takes none of it.
+import SeLe4n.Kernel.Scheduler.EdfModel.Theorems
+import SeLe4n.Kernel.Scheduler.EdfModel.Refinement
 -- WS-SM SM6.A: the cross-core-aware syscall dispatch entry —
 -- `syscallDispatchCrossCoreEntry` (`@[export lean_syscall_dispatch_cross_core]`).
 -- Runs the verified `syscallDispatchFromAbi` atomically via `modifyGetKernelState`,
