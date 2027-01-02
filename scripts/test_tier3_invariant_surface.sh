@@ -5426,9 +5426,9 @@ run_check "INVARIANT" rg -n -U 'def pageTableAddressable [^\n]*\n  vaddr\.inUser
 run_negative_check "INVARIANT" rg -n 'vaddr\.toNat < 2 \^ 48' SeLe4n/Kernel/Architecture/PageTableInstall.lean
 run_check "INVARIANT" rg -n '^        if !args\.vaddr\.inUserWindow then \.error \.addressOutOfBounds$' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n '^theorem vspaceMapFromFrameCap_ok_inUserWindow($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n '^  else if paddr\.toNat % SeLe4n\.pageBytes != 0 \|\| vaddr\.toNat % SeLe4n\.pageBytes != 0 then none$' SeLe4n/Model/Object/Structures.lean
+run_check "INVARIANT" rg -n '^  if paddr\.toNat % SeLe4n\.pageBytes != 0 \|\| vaddr\.toNat % SeLe4n\.pageBytes != 0 then none$' SeLe4n/Model/Object/Structures.lean
 run_check "INVARIANT" rg -n '^theorem mapPage_vaddrAligned($|[ ({:\[\]])' SeLe4n/Model/Object/Structures.lean
-run_check "INVARIANT" rg -n '^        else if !pageMappingAligned vaddr paddr then \.error \.alignmentError$' SeLe4n/Kernel/Architecture/VSpace.lean
+run_check "INVARIANT" rg -n '^        if !pageMappingAligned vaddr paddr then \.error \.alignmentError$' SeLe4n/Kernel/Architecture/VSpace.lean
 run_check "INVARIANT" rg -n '^    let asid16: u64 = 1 << 36;' rust/sele4n-hal/src/mmu.rs
 run_check "INVARIANT" rg -n '^    let _ = asid_bits_of_this_pe_or_halt\(crate::cpu::fatal_halt\);$' rust/sele4n-hal/src/mmu.rs
 run_check "INVARIANT" rg -n '^asidSpace 0x10000$' tests/fixtures/boot_map.expected

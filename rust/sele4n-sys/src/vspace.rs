@@ -5,8 +5,6 @@
 
 use sele4n_abi::args::{CacheFlushArgs, PagePerms, PageTableMapArgs, VSpaceMapArgs};
 use sele4n_abi::{invoke_syscall, IpcBuffer, MessageInfo, SyscallRequest, SyscallResponse};
-#[cfg(test)]
-use sele4n_types::KernelError;
 use sele4n_types::{CPtr, KernelResult, OperationId, VAddr};
 
 /// Map a frame into a virtual address space — seL4's `seL4_ARM_Page_Map`.

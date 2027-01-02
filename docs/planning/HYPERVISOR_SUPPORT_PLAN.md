@@ -298,8 +298,8 @@ it.
   sharing the page-table object and the walk code, with its own stage-2
   descriptor encoding, its own identifiers (VMIDs from a fixed pool, no
   rollover) and its own invariants.
-- **Since `v@@VERSION@@` the frame has no write-or-execute mode** (the owner
-  removed it 2027-01-01, as seL4), so D4's native W^X, P4, F5 and SMMU rule 6
+- **Since `v@@VERSION@@` the frame has no write-or-execute mode** (removed,
+  as seL4 has none), so D4's native W^X, P4, F5 and SMMU rule 6
   below, which reuse that mode, must be redesigned before VZ4 and VZ8 start:
   user space keeps native pages W^X now.
 - **D4. W^X.** Native per-frame W^X is unchanged. A guest's second stage may

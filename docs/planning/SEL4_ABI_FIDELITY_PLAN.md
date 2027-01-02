@@ -1632,8 +1632,7 @@ A different answer changes only the rows that cite it.
   is refused until the retype: seLe4n hardening beyond seL4's ABI, kept under
   the owner's standing rule. The exact per-frame count and the scan of every
   root were set aside: both need a footprint with no static bound. SX43
-  implements it. **Withdrawn at `v@@VERSION@@`** (owner's choice
-  2027-01-01, "remove it, exactly as seL4"): the mode read one frame's
+  implements it. **Withdrawn at `v@@VERSION@@`**, as seL4 has no such mode: the mode read one frame's
   history across labels, so a read-only holder's executable map decided a
   writer's refusal. The mode, Page_Map's writable-and-executable refusal and
   `wxExclusiveInvariant` are gone; user space keeps its pages W^X.

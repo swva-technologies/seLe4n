@@ -713,11 +713,7 @@ pub extern "C" fn rust_secondary_main(context_id: u64) -> ! {
     // -----------------------------------------------------------------
     crate::mmu::init_mmu_secondary(core_id);
     crate::kprintln!("[smp] core ", core_id, ": entering per-core init");
-    crate::kprintln!(
-        "[smp] core ",
-        core_id,
-        ": MMU enabled (SA, SA0, EIS, EOS)"
-    );
+    crate::kprintln!("[smp] core ", core_id, ": MMU enabled (SA, SA0, EIS, EOS)");
     // The v0.36.2 audit: this PE's `CTR_EL0` admits the cache-maintenance
     // stride, or this PE parks and the boot core's Phase-7 wait counts it
     // short.
