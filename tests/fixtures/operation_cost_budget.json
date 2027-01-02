@@ -25,7 +25,7 @@
     {
      "operation": "ReplyRecv, reply and wait",
      "scenario": "reply-recv",
-     "ceiling": 22107,
+     "ceiling": 20135,
      "sel4": "ReplyRecv",
      "raised": "32-bit object ids (v0.38.28): 22035 -> 22107 (+72). An id held in a 64-bit word (a capability's target, an ASID pool entry, a register) is checked below 2^32 before it names an object, refused and never truncated; traced against 46c2f4672 by function, the rest of the rise is those checks and the capability slot decode's range clamp."
     },
@@ -38,19 +38,19 @@
     {
      "operation": "Send that blocks",
      "scenario": "send-blocks",
-     "ceiling": 12862,
+     "ceiling": 12729,
      "raised": "32-bit object ids (v0.38.28): 12794 -> 12862 (+68). An id held in a 64-bit word (a capability's target, an ASID pool entry, a register) is checked below 2^32 before it names an object, refused and never truncated; traced against 46c2f4672 by function, the rest of the rise is those checks and the capability slot decode's range clamp."
     },
     {
      "operation": "Signal, nobody waiting",
      "scenario": "signal",
-     "ceiling": 9949,
+     "ceiling": 9674,
      "sel4": "Signal"
     },
     {
      "operation": "Signal to a waiting thread",
      "scenario": "signal-to-waiter",
-     "ceiling": 12518,
+     "ceiling": 12123,
      "sel4": "SignalWakes"
     },
     {
@@ -80,23 +80,23 @@
     {
      "operation": "operation 0",
      "scenario": "suspend-wait-wake-root",
-     "ceiling": 17551
+     "ceiling": 13832
     },
     {
      "operation": "operation 1",
      "scenario": "grant-reply-root-receives",
-     "ceiling": 16243,
+     "ceiling": 15901,
      "raised": "32-bit object ids (v0.38.28): 16151 -> 16243 (+92). An id held in a 64-bit word (a capability's target, an ASID pool entry, a register) is checked below 2^32 before it names an object, refused and never truncated; traced against 46c2f4672 by function, the rest of the rise is those checks and the capability slot decode's range clamp."
     },
     {
      "operation": "operation 2",
      "scenario": "unheld-take-caps-partner-calls",
-     "ceiling": 21126
+     "ceiling": 17426
     },
     {
      "operation": "operation 3",
      "scenario": "caps-long-unwrap-call-take-partner-replies",
-     "ceiling": 18155
+     "ceiling": 14410
     },
     {
      "operation": "operation 4",
@@ -133,17 +133,17 @@
     {
      "operation": "operation 14",
      "scenario": "signal-long-message",
-     "ceiling": 14554
+     "ceiling": 10672
     },
     {
      "operation": "operation 15",
      "scenario": "third-root-waits",
-     "ceiling": 12860
+     "ceiling": 12707
     },
     {
      "operation": "operation 16",
      "scenario": "chain-server-reply-recv-installs-cap",
-     "ceiling": 40264,
+     "ceiling": 33354,
      "raised": "32-bit object ids (v0.38.28): 40107 -> 40264 (+157). An id held in a 64-bit word (a capability's target, an ASID pool entry, a register) is checked below 2^32 before it names an object, refused and never truncated; traced against 46c2f4672 by function, the rest of the rise is those checks and the capability slot decode's range clamp."
     },
     {
@@ -226,7 +226,7 @@
     {
      "operation": "operation 38",
      "scenario": "unheld-take-caps-sender-set-space",
-     "ceiling": 29569
+     "ceiling": 29229
     },
     {
      "operation": "operation 39",
@@ -336,7 +336,7 @@
     {
      "operation": "operation 60",
      "scenario": "tcb-read-registers-range",
-     "ceiling": 10586
+     "ceiling": 10478
     },
     {
      "operation": "operation 61",
@@ -366,7 +366,7 @@
    ],
    "median": {
     "operation": "median of every round trip",
-    "ceiling": 14228
+    "ceiling": 13812
    },
    "removed": [
     {
