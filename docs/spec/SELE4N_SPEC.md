@@ -447,8 +447,10 @@ no size.
     executable;
   - every other page is writable and never executable.
 
-  These descriptors are what keeps the kernel's pages W^X.  `SCTLR_EL1.WXN`
-  is clear, as seL4 leaves it: a set WXN makes every writable page
+  These descriptors are what keeps the kernel's pages W^X
+  (`BootTranslation.bootTableWord_safe`: every boot table word is a table
+  descriptor or a leaf EL0 never executes that is read-only or EL1
+  execute-never).  `SCTLR_EL1.WXN` is clear, as seL4 leaves it: a set WXN makes every writable page
   execute-never, a user page included, and seL4 maps a writable and
   executable user page as asked.
 - **The section boundaries are the linker's.**  They are assigned inside the
