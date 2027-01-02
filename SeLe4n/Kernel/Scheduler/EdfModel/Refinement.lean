@@ -15,9 +15,10 @@ Each refill step of the model (`Spec.lean`) is the kernel's own function of
 `SchedContext/Budget.lean`, read over `Nat` through `absCtx`, while no time or
 amount reaches the word's bound:
 
-- `Srv.charge` is `SchedContext.refillBudgetCheck` of one tick;
+- `Srv.charge` is `SchedContext.refillBudgetCheck` of one tick, which is
+  `SchedContext.chargeRefills` of a sporadic context;
 - `Srv.release` is `SchedContext.releaseReadyHead`;
-- `Srv.unblock` is `SchedContext.refillUnblockCheck`.
+- `Srv.unblock` is `SchedContext.refillUnblockCheck` of a sporadic context.
 
 The deadline and readiness are the model's own fields; the kernel has neither. -/
 
@@ -194,6 +195,18 @@ theorem absCtx_refillBudgetCheck (sc : SchedContext) (d deadline : Nat) (ready :
         have := hL l hl
         exact ⟨this.1, by simpa using this.2⟩
 
+/-- The kernel's charge of a sporadic context's refills, `chargeRefills`, is the
+model's charge. -/
+theorem absCtx_chargeRefills (sc : SchedContext) (d deadline : Nat) (ready : Bool)
+    (hrr : sc.roundRobin = false)
+    (hP : sc.periodStart.toNat + sc.period.val < 2 ^ 64) (hS : sc.periodStart.toNat + 1 < 2 ^ 64)
+    (hL : ∀ l ∈ sc.replenishments, l.eligibleAt.toNat + l.amount.val < 2 ^ 64 ∧
+      l.amount.val + 1 < 2 ^ 64) :
+    absCtx (sc.chargeRefills 1) deadline ready =
+      (absCtx sc deadline ready).charge (absConfig sc d) := by
+  rw [SchedContext.chargeRefills_of_sporadic sc 1 hrr]
+  exact absCtx_refillBudgetCheck sc d deadline ready hP hS hL
+
 /-- No release is due: the releases leave the context. -/
 theorem releaseReadyHeadN_stop (sc : SchedContext) (now : UInt64) (h : sc.releaseDue now = false) :
     ∀ n, SchedContext.releaseReadyHeadN n sc now = sc
@@ -355,11 +368,15 @@ theorem replenishments_length_le (sc : SchedContext) :
   split <;> omega
 
 /-- **The unblock is the kernel's.**  The model's unblock at `t` is
-`refillUnblockCheck`, while `t`, the head and the pending amounts fit the word. -/
+`refillUnblockCheck` of a sporadic context (budget below period; a round-robin
+context is never unblocked), while `t`, the head and the pending amounts fit
+the word. -/
 theorem absCtx_refillUnblockCheck (sc : SchedContext) (t : UInt64) (deadline : Nat) (ready : Bool)
+    (hrr : sc.roundRobin = false)
     (hfit : t.toNat + sc.budgetRemaining.val + sumAmounts (sc.replenishments.map absRefill) < 2 ^ 64) :
     absCtx (sc.refillUnblockCheck t) deadline ready = (absCtx sc deadline ready).unblock t.toNat := by
   unfold SchedContext.refillUnblockCheck Srv.unblock
+  simp only [hrr, and_true]
   have hiff : (0 < sc.budgetRemaining.word ∧ sc.periodStart ≤ t) ↔
       (absCtx sc deadline ready).moves t.toNat := by
     unfold Srv.moves
