@@ -200,11 +200,10 @@ claims restated over their subject (SX56),
 the code map's
 `called` resolution matched to Lean's (SX57, D77), the prose naming deleted
 theorems rewritten (SX58), the
-largest transport families made generic (SX59), the Running state per core
-on the scheduler's and the IPC paths (SX60, SX61), the boot's bound
-scheduling contexts (SX62), a thread with no scheduling context
-unschedulable (every running thread bound SX63, placement SX64, selection
-SX65), the compound syscalls' invoke phase (NBSendRecv and NBSendWait SX66,
+largest transport families made generic (SX59), the boot's bound
+scheduling contexts (SX60), every running thread bound (SX61), the Running
+state per core on the scheduler's and the IPC paths (SX62, SX63), a thread
+with no scheduling context unschedulable (placement SX64, selection SX65), the compound syscalls' invoke phase (NBSendRecv and NBSendWait SX66,
 ReplyRecv SX67), SetTimeoutEndpoint and SetSchedParams (SX68), timeout
 faults (SX69), the full CNode invocation set (SX70–SX72), seL4's error codes
 in the label (SX73), seL4's remaining invocations (SX74–SX80),

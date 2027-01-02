@@ -1340,7 +1340,7 @@ theorem timerTickOnCore_lowEquivalent (st : SystemState) (c : CoreId)
     exact ⟨lowEquivalent_smp_trans hL hL0, hI3, hR3, hQ,
       fun t ht => (hCurP t (hK ▸ ht)).1, h.idle, h.coherent⟩
   rcases timerTickOnCore_cases st c with ⟨_, e⟩ | ⟨_, _, _, e⟩ |
-      ⟨tid, tcb, hTcb, st3, hCur, hB, e⟩ | ⟨tid, tcb, hTcb, st3, hCur, hB, e⟩ <;> rw [e]
+      ⟨tid, tcb, hTcb, st3, hCur, _, hB, e⟩ | ⟨tid, tcb, hTcb, st3, hCur, _, hB, e⟩ <;> rw [e]
   · exact lowEquivalent_smp_trans (rescheduleIfPendingOnCore_lowEquivalent _ c hSPP) hL0
   · exact lowEquivalent_smp_trans (rescheduleIfPendingOnCore_lowEquivalent _ c hSPP) hL0
   · obtain ⟨hI3, hR3⟩ := (timerTickBudgetOnCore_runQueueWindowStage hB hCur h.placeable).1 hIP hRP

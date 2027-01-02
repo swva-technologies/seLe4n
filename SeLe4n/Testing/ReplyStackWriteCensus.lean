@@ -382,6 +382,14 @@ def chainNeutralConstructors : List (Name × String) :=
     -- `scReply` is in neither assignment list.
   , (`SeLe4n.Kernel.bindNotificationSchedLink,
       "`{ sc with notificationCode := _ }` on the context, then the notification's `schedContextCode`; `scReply` is untouched")
+  , (`SeLe4n.Kernel.bindInitialContextOnCore,
+      "WS-SX SX60.1: the boot's configure-and-bind of an initial thread's context: `configuredSchedContext` (budget, period, badge, refills, release links) then `{ sc with boundThreadCode := _ }`, and the TCB's binding codes; `scReply` is untouched")
+  , (`SeLe4n.Kernel.storeIdleContextOnCore,
+      "WS-SX SX60.2: stores core `c`'s idle context `idleContextOf c`, built from `SchedContext.empty`: `scReply` is `none`")
+  , (`SeLe4n.Kernel.storeIdleThreadOnCore,
+      "WS-SX SX60.2: `storeIdleContextOnCore`, then the idle TCB; `scReply` is `none`")
+  , (`SeLe4n.Kernel.storeIdleThreadOnCoreImpl,
+      "WS-SX SX60.2: `storeIdleThreadOnCore` with each record given its own copy (`unshare`); `scReply` is `none`")
   , (`SeLe4n.Kernel.unbindSchedContextNotification,
       "`{ c with notificationCode := 0 }` on the context, then the notification's `schedContextCode`; `scReply` is untouched") ]
 

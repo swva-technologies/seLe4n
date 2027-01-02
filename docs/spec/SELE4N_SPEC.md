@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.32` (`lakefile.toml`) |
+| **Package version** | `0.38.33` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 722,275 across 893 Lean files |
 | **Test LoC** | 86,173 across 69 Lean test suites |
@@ -4509,7 +4509,21 @@ Hardware-mode kernel state lives in two `IO.Ref` cells:
   idle slots are reserved by `PlatformConfig.wellFormed`
   (`idleSlotsReserved`), so a successful checked boot has them empty
   (`bootFromPlatformChecked_ok_idleSlotsFreshAt`) and the idle fold
-  overwrites no config object.  The per-core store the boot folds
+  overwrites no config object.  **WS-SX SX60.2**: as seL4-MCS's
+  `create_idle_thread` configures `ksIdleThreadSC`, each core's idle
+  thread runs on its own scheduling context: the store puts core `c`'s
+  idle context (`idleContextOf c`, round robin with the boot time slice
+  as budget and period, released at 0) at `idleSchedContextId c`, just
+  past the idle threads' ids inside the same reserved window
+  (`isIdleObjId` spans `2 * numCores` ids, so no capability names it and
+  no configuration places an object there,
+  `bootFromPlatformChecked_ok_idleContextSlotsFreshAt`), and binds the
+  idle TCB to it; the idle pairs name each other
+  (`schedContextBindingConsistent` in `bootStartShape`).  The tick never
+  charges a thread on its core's idle context
+  (`timerTickChargeCurrentOnCore_idle`, seL4's `chargeBudget` leaving
+  `ksIdleSC` alone), so the idle context never changes, and no thread
+  runs without a scheduling context.  The per-core store the boot folds
   **is** the kernel model's `storeIdleThreadOnCore` applied to the
   intermediate state's `state` (`Platform.Boot.storeIdleThread_state`,
   by `rfl`), with the four `IntermediateState` witnesses the
@@ -7473,7 +7487,14 @@ Every kernel object has a decidable well-formedness predicate:
     (`refill_budget_check`), `scheduleUsed` merging into the tail refill at
     capacity, so no budget is dropped (`schedule_used`), and
     `refillUnblockCheck` / `releaseReadyHead` (`refill_unblock_check`).  A
-    configure is head-only: `refillUpdate` for a context in use (configured
+    round-robin context (budget equal to period, seL4's `isRoundRobin`, period
+    0) is charged by seL4's round-robin branch instead (`roundRobinCharge`,
+    through `chargeRefills`): a partial charge moves the time from the head to
+    a tail refill at the head's release time (`commitTime`), and the charge
+    that uses the head up folds the tail back (`chargeBudget`), so the thread
+    is appended to its run queue with its whole budget and never postponed;
+    `refill_unblock_check` leaves it alone and its timeslice end raises no
+    timeout fault (`endTimeslice`).  A configure is head-only: `refillUpdate` for a context in use (configured
     before, its bound thread runnable, not round robin) and `refillNew` for any
     other (`refill_update` / `refill_new`, `configureKeepsHead`,
     `configuredSchedContext`), so the budget is held once.  A configure tests
@@ -10687,7 +10708,9 @@ budget management operations with machine-checked invariants:
 
 - **The charge**: `refillBudgetCheck` (seL4-MCS's `refill_budget_check`) takes a
   thread's usage off its context's refills and schedules the used part one
-  period on; `chargeBudget` is the form the timer tick and the yield run.
+  period on; a round-robin context's charge moves the time to its tail and
+  folds it back at the timeslice's end (`roundRobinCharge`, `chargeRefills`);
+  `chargeBudget` is the form the timer tick and the yield run.
 - **The release**: `releaseReadyHead` merges the refills whose time has come
   into the head, and `refillUnblockCheck` is seL4-MCS's `refill_unblock_check`.
 - **The configure**: `refillNew` and `refillUpdate` (seL4-MCS's `refill_new` and

@@ -1161,6 +1161,7 @@ def schedulerGuarantees : List Name := [
   ``SeLe4n.Kernel.SchedContext.releaseKey?_eq_head,
   ``SeLe4n.Kernel.SchedContext.releaseOne_notificationCode,
   ``SeLe4n.Kernel.SchedContext.releaseOne_yieldFromCode,
+  ``SeLe4n.Kernel.SchedContext.roundRobinCharge_spent,
   ``SeLe4n.Kernel.SchedContext.scheduleUsed_refillMax,
   ``SeLe4n.Kernel.SchedContext.setTailSlot_badge,
   ``SeLe4n.Kernel.SchedContext.setTailSlot_boundThreadCode,

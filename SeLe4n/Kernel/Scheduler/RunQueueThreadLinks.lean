@@ -1614,6 +1614,25 @@ theorem withObjectStored_tcb_runQueueRefined {st : SystemState} {tid : SeLe4n.Th
     rw [withObjectStored_objects, ObjectStore.getElem?_insert_ne st.objects _
       (fun h => hx (SeLe4n.ThreadId.toObjId_injective _ _ h)) hInv]
 
+/-- **WS-SX SX60.2**: storing a scheduling context at a slot whose thread
+reading claims no run-queue place keeps the queues in agreement. -/
+theorem withObjectStored_schedContext_runQueueRefined {st : SystemState} {oid : SeLe4n.ObjId}
+    {sc : SchedContext} (hInv : st.objects.invExt)
+    (hNot : ∀ c, (st.runLinkOn c ⟨oid.word⟩).queued = false)
+    (hR : st.runQueueRefined) : (st.withObjectStored oid (.schedContext sc)).runQueueRefined := by
+  refine runQueueRefined_of_frame (fun c x => ?_)
+    (by rw [withObjectStored_scheduler]) (by rw [withObjectStored_scheduler]) hR
+  by_cases hx : x.toObjId = oid
+  · have hxw : x = ⟨oid.word⟩ := by cases x; cases oid; cases hx; rfl
+    subst hxw
+    rw [runLinkOn_eq_none_of_not_queued (hNot c)]
+    have hS := withObjectStored_objects_self st oid (.schedContext sc) hInv
+    have e : (⟨oid.word⟩ : SeLe4n.ThreadId).toObjId = oid := rfl
+    unfold runLinkOn getTcb?
+    simp only [e, hS]
+  · unfold runLinkOn getTcb?
+    rw [withObjectStored_objects, ObjectStore.getElem?_insert_ne st.objects _ hx hInv]
+
 /-- A state whose queues and ends are the default ones and none of whose
 threads claims a run-queue place agrees: the unchecked boot's shape. -/
 theorem runQueueRefined_of_default_queues {st : SystemState}

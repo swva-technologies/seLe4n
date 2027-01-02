@@ -823,6 +823,9 @@ noncomputable def updateKernelState (f : SystemState → SystemState) : BaseIO U
 name. -/
 def retypedObjectIdRefused : UInt64 := 0xFFFF_FFFF_FFFF_FFFF
 
+/-- The word `runningContextWord` answers for a core that runs no thread. -/
+def noRunningThreadWord : UInt64 := 0xFFFF_FFFF_FFFF_FFFE
+
 /-- **The object a window's carve put into the slot `offset` of its
 destination**, as a word: on core `core`, the destination its current thread
 names (`resolveRetypeSlotsK` at the untyped capability `untyped`, the root
@@ -908,6 +911,35 @@ readiness gate and inside the kernel-entry bracket
 @[export lean_object_kind]
 def objectKindExport (id : UInt32) : BaseIO UInt64 :=
   kernelStateRef.modifyGet fun st => (objectKindWord st id, st)
+
+/-- WS-SX SX61.1: **the thread running on core `c` and the scheduling context
+it holds**: the thread's id in the high half and its binding's context code
+(its own or one lent to it) in the low half, `0` there where the running thread
+holds none; `noRunningThreadWord` where the core runs no thread.  seL4-MCS never runs a thread without a scheduling context, and the
+heap exerciser reads this after every step to hold each of its threads to
+that.  A plain word: it builds nothing. -/
+def runningContextWord (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) : UInt64 :=
+  match st.scheduler.currentOnCore c with
+  | none => noRunningThreadWord
+  | some t =>
+    match st.getObject? t.toObjId with
+    | some (.tcb tcb) => (t.toObjId.word64 <<< 32) ||| tcb.scBindingScCode.toUInt64
+    | _ => retypedObjectIdRefused
+
+/-- WS-SX SX61.1: **the scheduling context of the thread running on a core, on
+the booted machine** (`runningContextWord`), or `retypedObjectIdRefused` for a
+core id past the last.  Read, never written; the HAL calls it behind the
+readiness gate and inside the kernel-entry bracket
+(`smp_exercisers::lean_running_context_word`, a `LEAN_READY_GATED_SEAMS` entry
+in `build.rs`). -/
+@[export lean_running_context]
+def runningContextExport (coreId : UInt64) : BaseIO UInt64 := do
+  if h : wordLtNat coreId SeLe4n.Kernel.Concurrency.numCores = true then
+    have hc := (wordLtNat_iff _ _).mp h
+    kernelStateRef.modifyGet fun st => (runningContextWord st ⟨wordToNatSmall coreId, by
+        rw [wordToNatSmall_eq (by have := SeLe4n.Kernel.Concurrency.numCores_lt_word32; omega)]
+        exact hc⟩, st)
+  else pure retypedObjectIdRefused
 
 /-- WS-SM SM5.I: read-modify-write of the kernel state, returning a
     by-product computed alongside the new state.  `f st = (a, st')` installs `st'`

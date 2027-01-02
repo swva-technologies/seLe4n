@@ -111,6 +111,10 @@ def numCores : Nat := 4
 /-- The core count is within the kernel's limit. -/
 theorem numCores_le_max : numCores ≤ maxCoreCount := by decide
 
+/-- **WS-SX SX60.2**: the idle window holds each core's idle thread and its idle
+context. -/
+theorem twoNumCores_le_max : 2 * numCores ≤ maxCoreCount := by decide
+
 /-- The core count as a word, which a core index read from hardware is
 compared with. -/
 @[inline] def coreCountWord (_ : Unit := ()) : UInt64 := numCores.toUInt64

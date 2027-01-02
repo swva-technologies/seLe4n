@@ -134,6 +134,11 @@ def rpi5UntrustedTcbId : SeLe4n.ObjId := (.ofNat rpi5UpperDomainBase)
 def rpi5UntrustedCNodeId : SeLe4n.ObjId := (.ofNat (rpi5UpperDomainBase + 1))
 /-- The untrusted initial thread's VSpace. -/
 def rpi5UntrustedVSpaceId : SeLe4n.ObjId := (.ofNat (rpi5UpperDomainBase + 2))
+/-- **WS-SX SX60.1**: the root task's scheduling context, which the boot
+    configures with the boot time slice and binds to it. -/
+def rpi5RootTaskSchedContextId : SeLe4n.ObjId := (.ofNat rpi5RootTaskSchedContextIndex)
+/-- **WS-SX SX60.1**: the untrusted thread's scheduling context. -/
+def rpi5UntrustedSchedContextId : SeLe4n.ObjId := (.ofNat rpi5UntrustedSchedContextIndex)
 /-- **WS-SX SX53.1 (D87)**: the root task's untyped over the untrusted
     domain's part of the RAM (`upperLabelExtentsOf`), at an id of that domain's
     range, so a retype from it draws that domain's ids and carves that domain's
@@ -173,6 +178,13 @@ def rpi5ConsoleUntypedId : SeLe4n.ObjId := ⟨12⟩
 
 /-- The root task's slot of the console's device untyped. -/
 def rpi5ConsoleUntypedSlot : Nat := 19
+
+/-- **WS-SX SX60.1**: the root task's slot of its own scheduling context
+    (seL4-MCS's `seL4_CapInitThreadSC`), the first slot of the root CNode the
+    deployment leaves free, after the console's untyped.  seL4 puts it at 14,
+    which the Pi 5 deployment gives the scheduling controls (WS-SX SX81 moves
+    them, with boot info, to seL4's numbering). -/
+def rpi5RootTaskSchedContextSlot : Nat := 20
 
 /-- **The device untyped over the console's page**, whole: the PL011's
     registers and its identity block at `0xFE0`–`0xFEC` share it, and a mapping
@@ -355,7 +367,9 @@ def rpi5RootTaskCNodeSlotsKeptOfCount (n : Nat) : List (SeLe4n.Slot × Capabilit
       rpi5InitialCap rpi5UpperUntypedId [.read, .write, .retype]),
    (SeLe4n.Slot.ofNat rpi5IrqControlSlot, Capability.irqControl),
    (SeLe4n.Slot.ofNat rpi5AsidControlSlot, Capability.asidControl),
-   (SeLe4n.Slot.ofNat rpi5AsidPoolSlot, Capability.asidPoolOf rpi5BootAsidPoolId)]
+   (SeLe4n.Slot.ofNat rpi5AsidPoolSlot, Capability.asidPoolOf rpi5BootAsidPoolId),
+   (SeLe4n.Slot.ofNat rpi5RootTaskSchedContextSlot,
+      rpi5InitialCap rpi5RootTaskSchedContextId [.read, .write])]
 
 /-- **The shipped root task's CNode slots for `n` untypeds**: the debug
     build's (`rpi5RootTaskCNodeSlotsKeptOfCount`), and the console's device
@@ -407,7 +421,9 @@ def rpi5UntrustedCNode : CNode :=
     [ (SeLe4n.Slot.ofNat 1, rpi5InitialCap rpi5UntrustedTcbId [.read, .write, .grant, .grantReply])
     , (SeLe4n.Slot.ofNat 2, rpi5InitialCap rpi5UntrustedCNodeId [.read, .write, .grant, .grantReply]
       (guardSize := 60))
-    , (SeLe4n.Slot.ofNat 3, rpi5InitialCap rpi5UntrustedVSpaceId [.read, .write]) ]
+    , (SeLe4n.Slot.ofNat 3, rpi5InitialCap rpi5UntrustedVSpaceId [.read, .write])
+      -- WS-SX SX60.1: its scheduling context, in the first free slot.
+    , (SeLe4n.Slot.ofNat 4, rpi5InitialCap rpi5UntrustedSchedContextId [.read, .write]) ]
 
 private def tcbEntry (id : SeLe4n.ObjId) (tcb : TCB) : ObjectEntry :=
   { id := id
@@ -442,6 +458,15 @@ private def notificationEntry (id : SeLe4n.ObjId) : ObjectEntry :=
     hSlots := fun _ h => nomatch h
     hMappings := fun _ h => nomatch h }
 
+/-- **WS-SX SX60.1**: an unbound, unconfigured scheduling context; the boot
+    configures it for the initial thread it starts on it. -/
+private def schedContextEntry (id : SeLe4n.ObjId) : ObjectEntry :=
+  { id := id
+    obj := .schedContext
+      (SeLe4n.Kernel.SchedContext.empty (SeLe4n.SchedContextId.ofObjId id))
+    hSlots := fun _ h => nomatch h
+    hMappings := fun _ h => nomatch h }
+
 /-- **WS-BP BP3.2 / BP4.7 / BP7.10**: the initial objects on a board bound to
     `v` — the seven the deployment has on every board, then the root task's
     untypeds over that board's RAM outside the kernel's extent
@@ -466,7 +491,9 @@ def rpi5ConfiguredObjectsFor (v : BCM2712Config) : List ObjectEntry :=
   , notificationEntry rpi5InterruptNotificationId
   , tcbEntry rpi5UntrustedTcbId rpi5UntrustedThread
   , cnodeEntry rpi5UntrustedCNodeId rpi5UntrustedCNode
-  , vspaceEntry rpi5UntrustedVSpaceId rpi5UntrustedAsid 1 ] ++
+  , vspaceEntry rpi5UntrustedVSpaceId rpi5UntrustedAsid 1
+  , schedContextEntry rpi5RootTaskSchedContextId
+  , schedContextEntry rpi5UntrustedSchedContextId ] ++
   (rpi5RootTaskUntypeds v).map (fun u => untypedEntry u.1 u.2) ++
   [untypedEntry rpi5ConsoleUntypedId rpi5ConsoleUntyped]
 
@@ -483,7 +510,9 @@ def rpi5ConsoleKeptConfiguredObjectsFor (v : BCM2712Config) : List ObjectEntry :
   , notificationEntry rpi5InterruptNotificationId
   , tcbEntry rpi5UntrustedTcbId rpi5UntrustedThread
   , cnodeEntry rpi5UntrustedCNodeId rpi5UntrustedCNode
-  , vspaceEntry rpi5UntrustedVSpaceId rpi5UntrustedAsid 1 ] ++
+  , vspaceEntry rpi5UntrustedVSpaceId rpi5UntrustedAsid 1
+  , schedContextEntry rpi5RootTaskSchedContextId
+  , schedContextEntry rpi5UntrustedSchedContextId ] ++
   (rpi5RootTaskUntypeds v).map (fun u => untypedEntry u.1 u.2)
 
 /-- **WS-SX SX53.2 (D84), part 8: the deployment's boot ASID pool objects**,
@@ -675,7 +704,7 @@ private theorem untyped_of_mem (v : BCM2712Config) (e : ObjectEntry) (ut : Untyp
   refine Or.inl ?_
   rcases List.mem_append.mp he with hFixed | hUnt
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hFixed
-    rcases hFixed with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases hObj
+    rcases hFixed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases hObj
   · obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hUnt
     unfold rpi5RootTaskUntypeds at hu
     obtain ⟨i, hi', hEq⟩ := List.mem_mapIdx.mp hu
@@ -1464,7 +1493,8 @@ private theorem rpi5UntrustedTcb_mem (v : BCM2712Config) :
     untrusted thread, in that order — its labeling's lower and upper witness. -/
 theorem rpi5_initialThreads :
     PlatformBinding.initialThreads (platform := RPi5Platform) =
-      [⟨rpi5RootTaskTcbId.word⟩, ⟨rpi5UntrustedTcbId.word⟩] := rfl
+      [⟨⟨rpi5RootTaskTcbId.word⟩, ⟨rpi5RootTaskSchedContextId.word⟩⟩,
+       ⟨⟨rpi5UntrustedTcbId.word⟩, ⟨rpi5UntrustedSchedContextId.word⟩⟩] := rfl
 
 /-- **WS-BP BP7.11**: the bound configuration starts the binding's initial
     threads (it is `bindPlatformConfig`'s, by `rfl`). -/
@@ -1478,47 +1508,73 @@ private theorem rpi5_initialThreads_not_idle :
     (∀ c, (⟨rpi5UntrustedTcbId.word⟩ : SeLe4n.ThreadId) ≠ Kernel.idleThreadId c) := by
   decide
 
-/-- **WS-BP BP7.11**: the root task is startable on the idle stage. -/
-private theorem rpi5Deployment_rootTask_startable (v : BCM2712Config) (hv : v.Admissible) :
-    Kernel.initialThreadStartable (rpi5DeploymentIdleStateAt v).state
-      ⟨rpi5RootTaskTcbId.word⟩ = true := by
-  have hT := rpi5Deployment_tcb_idle v hv rpi5RootTaskTcbId
-    (rpi5InitialThread rpi5RootTaskTcbId rpi5RootTaskCNodeId rpi5RootTaskVSpaceId
-      (guardSize := 59))
-    (rpi5RootTaskTcb_mem v)
-  exact bootFromPlatformCheckedWithIdleThreads_initialThreadStartable _ _
-    (rpi5BoundPlatformConfigAt_idleBoot_allCores v hv) _ _ hT
-    rpi5_initialThreads_not_idle.1 (by decide) (by decide)
+/-- **WS-SX SX60.2**: no configured context is an idle context. -/
+private theorem rpi5_initialContexts_not_idle :
+    (∀ c, (⟨rpi5RootTaskSchedContextId.word⟩ : SeLe4n.SchedContextId) ≠ Kernel.idleSchedContextId c) ∧
+    (∀ c, (⟨rpi5UntrustedSchedContextId.word⟩ : SeLe4n.SchedContextId) ≠ Kernel.idleSchedContextId c) := by
+  decide
 
-/-- **WS-BP BP7.11**: the untrusted thread is startable on the idle stage. -/
-private theorem rpi5Deployment_untrusted_startable (v : BCM2712Config) (hv : v.Admissible) :
-    Kernel.initialThreadStartable (rpi5DeploymentIdleStateAt v).state
-      ⟨rpi5UntrustedTcbId.word⟩ = true := by
-  have hT := rpi5Deployment_tcb_idle v hv rpi5UntrustedTcbId rpi5UntrustedThread
-    (rpi5UntrustedTcb_mem v)
-  exact bootFromPlatformCheckedWithIdleThreads_initialThreadStartable _ _
-    (rpi5BoundPlatformConfigAt_idleBoot_allCores v hv) _ _ hT
-    rpi5_initialThreads_not_idle.2 (by decide) (by decide)
+/-- **WS-SX SX60.1**: a configured context is a context of the idle stage. -/
+private theorem rpi5Deployment_schedContext_idle (v : BCM2712Config) (hv : v.Admissible)
+    (id : SeLe4n.ObjId) (hMem : schedContextEntry id ∈ rpi5InitialObjectsFor v) :
+    (rpi5DeploymentIdleStateAt v).state.getSchedContext? ⟨id.word⟩ =
+      some (SeLe4n.Kernel.SchedContext.empty (SeLe4n.SchedContextId.ofObjId id)) := by
+  have h := bootFromPlatformCheckedWithIdleThreadsFor_ok_objects_of_mem _ _ _
+    (rpi5BoundPlatformConfigAt_idleBoot v hv) _ hMem
+  exact (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr h
 
-/-- **WS-BP BP7.11**: both are startable on the idle stage — configured,
-    `.Inactive`, unqueued, with the default time slice. -/
-private theorem rpi5Deployment_initialThreads_startable (v : BCM2712Config)
+/-- The root task's context is the eighth of the initial objects. -/
+private theorem rpi5RootTaskSchedContext_mem (v : BCM2712Config) :
+    schedContextEntry rpi5RootTaskSchedContextId ∈ rpi5InitialObjectsFor v :=
+  List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ (by simp)))
+
+/-- The untrusted thread's context is the ninth of the initial objects. -/
+private theorem rpi5UntrustedSchedContext_mem (v : BCM2712Config) :
+    schedContextEntry rpi5UntrustedSchedContextId ∈ rpi5InitialObjectsFor v :=
+  List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ (by simp)))
+
+/-- **WS-BP BP7.11, WS-SX SX60.1**: the root task's pair is admitted on the idle
+    stage. -/
+private theorem rpi5Deployment_rootTask_admitted (v : BCM2712Config) (hv : v.Admissible) :
+    initialThreadAdmitted (rpi5DeploymentIdleStateAt v).state
+      ⟨⟨rpi5RootTaskTcbId.word⟩, ⟨rpi5RootTaskSchedContextId.word⟩⟩ = true :=
+  bootFromPlatformCheckedWithIdleThreads_initialThreadAdmitted _ _
+    (rpi5BoundPlatformConfigAt_idleBoot_allCores v hv) _ _
+    (rpi5Deployment_tcb_idle v hv rpi5RootTaskTcbId _ (rpi5RootTaskTcb_mem v)) _
+    (rpi5Deployment_schedContext_idle v hv _ (rpi5RootTaskSchedContext_mem v))
+    rpi5_initialThreads_not_idle.1 rpi5_initialContexts_not_idle.1 (by decide) (by decide) (by decide)
+
+/-- **WS-BP BP7.11, WS-SX SX60.1**: the untrusted thread's pair is admitted on
+    the idle stage. -/
+private theorem rpi5Deployment_untrusted_admitted (v : BCM2712Config) (hv : v.Admissible) :
+    initialThreadAdmitted (rpi5DeploymentIdleStateAt v).state
+      ⟨⟨rpi5UntrustedTcbId.word⟩, ⟨rpi5UntrustedSchedContextId.word⟩⟩ = true :=
+  bootFromPlatformCheckedWithIdleThreads_initialThreadAdmitted _ _
+    (rpi5BoundPlatformConfigAt_idleBoot_allCores v hv) _ _
+    (rpi5Deployment_tcb_idle v hv rpi5UntrustedTcbId _ (rpi5UntrustedTcb_mem v)) _
+    (rpi5Deployment_schedContext_idle v hv _ (rpi5UntrustedSchedContext_mem v))
+    rpi5_initialThreads_not_idle.2 rpi5_initialContexts_not_idle.2 (by decide) (by decide) (by decide)
+
+/-- **WS-BP BP7.11, WS-SX SX60.1**: both pairs are admitted on the idle stage —
+    each thread configured, `.Inactive`, unqueued, with the default time slice,
+    on a configured unbound context. -/
+private theorem rpi5Deployment_initialThreads_admitted (v : BCM2712Config)
     (hv : v.Admissible) :
-    ∀ tid ∈ PlatformBinding.initialThreads (platform := RPi5Platform),
-      Kernel.initialThreadStartable (rpi5DeploymentIdleStateAt v).state tid = true := by
+    ∀ it ∈ PlatformBinding.initialThreads (platform := RPi5Platform),
+      initialThreadAdmitted (rpi5DeploymentIdleStateAt v).state it = true := by
   rw [rpi5_initialThreads]
-  intro tid hMem
+  intro it hMem
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hMem
   rcases hMem with h | h
-  · rw [h]; exact rpi5Deployment_rootTask_startable v hv
-  · rw [h]; exact rpi5Deployment_untrusted_startable v hv
+  · rw [h]; exact rpi5Deployment_rootTask_admitted v hv
+  · rw [h]; exact rpi5Deployment_untrusted_admitted v hv
 
 /-- **WS-BP BP7.11**: the stage is the fold — neither start refused. -/
 private theorem rpi5Deployment_startInitialThreads (v : BCM2712Config) (hv : v.Admissible) :
     startInitialThreads (PlatformBinding.initialThreads (platform := RPi5Platform))
         (rpi5DeploymentIdleStateAt v) = .ok (rpi5DeploymentStartedStateAt v) :=
   startInitialThreads_eq_foldl _ _ (by rw [rpi5_initialThreads]; decide)
-    (rpi5Deployment_initialThreads_startable v hv)
+    (by rw [rpi5_initialThreads]; decide) (rpi5Deployment_initialThreads_admitted v hv)
 
 /-- **WS-BP BP3.3, BP7.11**: the started boot on the binding's cores succeeds on
     every variant, and this is what it returns — neither start is refused. -/
@@ -1580,7 +1636,7 @@ private theorem rpi5InitialObjectsFor_notificationInert (v : BCM2712Config) :
   rcases List.mem_append.mp he with he | he
   · simp only [rpi5ConfiguredObjectsFor, List.mem_cons, List.mem_append, List.mem_map,
       List.not_mem_nil, or_false] at he
-    rcases he with ((rfl | rfl | rfl | rfl | rfl | rfl | rfl) | ⟨u, -, rfl⟩) | rfl <;> rfl
+    rcases he with ((rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl) | ⟨u, -, rfl⟩) | rfl <;> rfl
   · obtain ⟨p, -, rfl⟩ := List.mem_map.mp he
     rfl
 
@@ -1609,7 +1665,8 @@ theorem rpi5DeploymentBootStateAt_initialThreadsStarted (v : BCM2712Config)
     Kernel.threadStarted (rpi5DeploymentBootStateAt v).state ⟨rpi5UntrustedTcbId.word⟩ := by
   have h := bootFromPlatformCheckedStartedFor_started _ _ _ (rpi5BoundPlatformConfigAt_boot v hv)
   have hT : (rpi5BoundPlatformConfigAt v).initialThreads =
-      [⟨rpi5RootTaskTcbId.word⟩, ⟨rpi5UntrustedTcbId.word⟩] := rpi5_initialThreads
+      [⟨⟨rpi5RootTaskTcbId.word⟩, ⟨rpi5RootTaskSchedContextId.word⟩⟩,
+       ⟨⟨rpi5UntrustedTcbId.word⟩, ⟨rpi5UntrustedSchedContextId.word⟩⟩] := rpi5_initialThreads
   rw [hT] at h
   exact ⟨h _ (List.mem_cons_self ..), h _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))⟩
 
@@ -1853,7 +1910,7 @@ theorem rpi5DeploymentBootStateAt_untypedInstalled (v : BCM2712Config)
     (fun _ e => by cases e)) <|
   installIrqNodes_objects_of_some (rpi5DeploymentStartedStateAt_irqNodesFresh v hv) <|
   startInitialThreads_objects_of_nonTcb _ _ _
-    (rpi5Deployment_startInitialThreads v hv) _ _ (fun _ h => by cases h)
+    (rpi5Deployment_startInitialThreads v hv) _ _ (fun _ h => by cases h) (fun _ h => by cases h)
     (bootFromPlatformCheckedWithIdleThreadsFor_ok_objects_of_mem _ _ _
       (rpi5BoundPlatformConfigAt_idleBoot v hv) (untypedEntry u.1 u.2)
       (List.mem_append_left _ (List.mem_append_left _
@@ -1878,7 +1935,7 @@ theorem rpi5ConsoleKeptInitialObjectsFor_clear_of_console (v : BCM2712Config)
     cases hObj
   rcases List.mem_append.mp he with hFixed | hUnt
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hFixed
-    rcases hFixed with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases hObj
+    rcases hFixed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases hObj
   · obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hUnt
     have : (untypedEntry u.1 u.2).obj = .untyped u.2 := rfl
     rw [this] at hObj

@@ -1741,7 +1741,7 @@ theorem installRootServer_bootStartShape (config : PlatformConfig) (ist : Interm
   rcases installRootServer_installed config ist with e | ⟨r, t, cn, vs, hr, hT, hC, hV, hI, hO⟩
   · rw [e]; exact h
   obtain ⟨hShape, hFields, ⟨hAsid, -, hUnnamed⟩, hUnt,
-    ⟨rq, re, rp, hSch⟩, hRun, ⟨hNodup, hQ⟩, hBind, hMaps⟩ := h
+    ⟨rq, re, rp, hSch⟩, hRun, ⟨hNodup, hQ⟩, hBind, hMaps, hSCB⟩ := h
   obtain ⟨-, hS, -, -, -, -, -, hAl, hP, hCan, hNamed, -⟩ := rootServerInstallable_spec hI
   obtain ⟨-, hCT, hVT, hVC⟩ := rootServer_ids_ne hT hC hV hI
   have hFresh : ∀ i, i < rootServerPages → ist.state.objects[r.objId i]? = none :=
@@ -1756,7 +1756,8 @@ theorem installRootServer_bootStartShape (config : PlatformConfig) (ist : Interm
     ⟨rq, re, rp, hsch.trans hSch⟩,
     SystemState.runQueueRefined_of_frame (fun c tid => ?_)
       (congrArg SchedulerState.runQueue hsch) (congrArg SchedulerState.runQueueEnds hsch) hRun,
-    ⟨by rw [hsch]; exact hNodup, fun tid hm => ?_⟩, fun k => ?_, ⟨?_, ?_⟩⟩
+    ⟨by rw [hsch]; exact hNodup, fun tid hm => ?_⟩, fun k => ?_, ⟨?_, ?_⟩,
+    schedContextBindingConsistent_of_bindingKept (fun k hk => ?_) (fun k o hO' => ?_) hSCB⟩
   · exact installRootServer_objectShape hT hC hV hI hO hShape oid obj hObj
   · -- every registered ASID names a root with that ASID
     rw [installRootServer_asidLookup config ist] at hA
@@ -1818,6 +1819,23 @@ theorem installRootServer_bootStartShape (config : PlatformConfig) (ist : Interm
     · rw [hB] at hc ⊢; exact (hBind k).2 c hc
   · exact (installRootServer_liveMappingsRecorded hT hC hV hI hO hMaps).1
   · exact (installRootServer_liveMappingsRecorded hT hC hV hI hO hMaps).2
+  · rcases installRootServer_objects_cases config ist k with e | ⟨r', -, h⟩
+    · rw [e]; exact hk
+    · rcases h with ⟨-, h1 | ⟨_, _, h1⟩⟩ | ⟨_, -, h1⟩ | ⟨_, _, -, h1⟩ | ⟨_, -, -, h1⟩ <;>
+        (rw [h1]; simp)
+  · rcases installRootServer_objects_cases config ist k with e | ⟨r', -, h⟩
+    · exact .inl (e ▸ hO')
+    · rcases h with ⟨h0, h1 | ⟨_, _, h1⟩⟩ | ⟨_, h0, h1⟩ | ⟨_, _, h0, h1⟩ | ⟨t', -, h0, h1⟩ <;>
+        rw [h1] at hO' <;> cases hO'
+      · exact .inr (.inr ⟨fun _ e => (by cases e), fun _ e => (by cases e),
+          fun o₀ h₀ => (by rw [h0] at h₀; cases h₀)⟩)
+      · exact .inr (.inr ⟨fun _ e => (by cases e), fun _ e => (by cases e),
+          fun o₀ h₀ => (by rw [h0] at h₀; cases h₀)⟩)
+      · exact .inr (.inr ⟨fun _ e => (by cases e), fun _ e => (by cases e),
+          fun o₀ h₀ => (by rw [h0] at h₀; cases h₀; exact ⟨fun _ e => (by cases e), fun _ e => by cases e⟩)⟩)
+      · exact .inr (.inr ⟨fun _ e => (by cases e), fun _ e => (by cases e),
+          fun o₀ h₀ => (by rw [h0] at h₀; cases h₀; exact ⟨fun _ e => (by cases e), fun _ e => by cases e⟩)⟩)
+      · exact .inr (.inl ⟨t', _, h0, rfl, rfl⟩)
 
 -- ============================================================================
 -- §6  What the stage leaves the linking
