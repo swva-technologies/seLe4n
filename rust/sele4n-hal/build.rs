@@ -2500,6 +2500,13 @@ const LEAN_READY_GATED_SEAMS: &[(&str, &str, &str)] = &[
         "lean_object_kind_word",
         "lean_object_kind",
     ),
+    // WS-SX SX61.1: the heap exerciser reads, after every step, the
+    // scheduling context of the thread left running.
+    (
+        "src/smp_exercisers.rs",
+        "lean_running_context_word",
+        "lean_running_context",
+    ),
     // WS-RR RR5.6: the SVC dispatch seam — the highest-traffic route into the
     // Lean runtime, and one of the two `kernel_entry.rs`'s entry table claimed
     // consulted the gate while neither did.  (The other, the raw cross-core

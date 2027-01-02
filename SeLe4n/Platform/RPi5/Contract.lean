@@ -149,6 +149,19 @@ theorem rpi5UpperDomainBase_clears_bootVSpaceRoot :
     rpi5BootVSpaceRootObjId.toNat < rpi5UpperDomainBase := by
   decide
 
+/-- **WS-SX SX60.1**: the id of the root task's scheduling context — the
+    configured context the boot starts the lower witness on.  An id of the boot
+    domain the deployment leaves free (past the root task's objects, its
+    untypeds, the root server's pages and the console's untyped), and the id
+    the QEMU `virt` deployment and the allocation exerciser use, so every image
+    starts its root task on the same context. -/
+def rpi5RootTaskSchedContextIndex : Nat := 16
+
+/-- **WS-SX SX60.1**: the id of the untrusted thread's scheduling context —
+    the first id of the untrusted domain after its thread, CNode, VSpace and
+    untyped, so its label is the thread's. -/
+def rpi5UntrustedSchedContextIndex : Nat := rpi5UpperDomainBase + 4
+
 /-- PR #889 review round 5: the RPi5 deployment's lower-domain separation
     witness — the boot-domain thread whose label the labeling separates from
     the untrusted domain's, and which the boot image must therefore install as
@@ -268,6 +281,9 @@ instance rpi5PlatformBinding : SeLe4n.Platform.PlatformBinding RPi5Platform wher
   deploymentLabeling :=
     SeLe4n.Kernel.confinedDeploymentLabeling rpi5UpperDomainBase rpi5LowerWitnessIndex
       rpi5LowerWitnessIndex_admissible rpi5LowerWitnessIndex_below_boundary
+  -- WS-SX SX60.1: each witness starts on a configured context of its own label.
+  initialContexts := (SeLe4n.SchedContextId.ofNat rpi5RootTaskSchedContextIndex,
+    SeLe4n.SchedContextId.ofNat rpi5UntrustedSchedContextIndex)
   -- WS-SX SX53.1 (D87): each id range lies on one side of the boundary.
   labelingConstant := SeLe4n.Platform.confinedObjIdRanges_labelingConstant
     (b := rpi5UpperDomainBase) (fun _ => rfl) (fun _ => rfl) (by decide) (by decide)

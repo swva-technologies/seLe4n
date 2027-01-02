@@ -1851,15 +1851,18 @@ theorem declassifyStore_confinedToCores_nil
   exact ⟨fun _ _ => by rw [hSched], fun _ _ => by rw [hSched], fun _ _ => by rw [hSched],
     fun _ _ => by rw [hSched], fun _ _ => by rw [hSched], fun _ _ => by rw [hMach]⟩
 
-/-- WS-SM SM8.C.8: the per-core projection does not read the mounted trail —
-the `projectStateOnCore` companion of
+/-- WS-SM SM8.C.8: a write to the trail moves no per-core view of an observer
+that may not read it: the `projectStateOnCore` companion of
 `declassificationAudit_write_preserves_projection`, needed by the NI proofs
-below now that the audited step writes a `SystemState` field. -/
+below. -/
 theorem declassificationAudit_write_preserves_projectionOnCore
     (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (trail : AuditRing) (c : CoreId) :
+    (trail : AuditRing) (c : CoreId) (hNoTrail : auditTrailObservable observer = false) :
     projectStateOnCore ctx observer { st with declassificationAudit := trail } c =
-      projectStateOnCore ctx observer st c := rfl
+      projectStateOnCore ctx observer st c := by
+  unfold projectStateOnCore
+  rw [declassificationAudit_write_preserves_projection ctx observer st trail hNoTrail]
+  rfl
 
 /-- WS-SM SM8.C: a declassification to a target the observer cannot see is
 invisible to that observer on **every** core — the per-core lift of the shared
@@ -1884,9 +1887,10 @@ theorem declassifyStoreOnCore_preserves_projectionOnCore (ctx : LabelingContext)
     dstDomain targetId obj st stGate hGate
   rw [declassifyStore_eq_storeObject_when_authorized gctx declPolicy srcDomain dstDomain
     targetId obj st hDenied hAuth] at hGate
-  -- the trail write is invisible (SM8.C.8's projection decision), so the whole
+  -- an observer that cannot see the target cannot see the trail, so the whole
   -- step's projection is the store's
-  rw [hSt', declassificationAudit_write_preserves_projectionOnCore ctx observer stGate _ c']
+  rw [hSt', declassificationAudit_write_preserves_projectionOnCore ctx observer stGate _ c'
+    (auditTrailObservable_of_object hTargetHigh)]
   exact storeObject_preserves_projectionOnCore ctx observer st stGate targetId obj c'
     hTargetHigh hObjInv hGate
 
@@ -1922,7 +1926,7 @@ theorem declassifyStoreOnCore_perCore_NI (ctx : LabelingContext) (observer : IfO
 
 /-- WS-SM SM8.C.8 (**auditing opens no channel**): the state a declassification
 commits — *modulo the trail itself* — does not depend on the trail it started
-from, and no observer can see the trail at all.
+from, and no observer below a label can see the trail at all.
 
 Two halves, and SM8.C.8 changed which one carries the weight.  Before the mount
 the trail was threaded through the operation, so it was outside every observer's
@@ -1934,9 +1938,8 @@ no residue of the audit history.
 
 The other half is no longer free and is discharged explicitly:
 `declassificationAudit_write_preserves_projection` (and its per-core
-companion) is the decision that the mounted trail is outside `ObservableState`,
-so an observer still cannot read it — see the field's own docstring for why
-projecting it would open a channel out of exactly the boundary it polices. -/
+companion) keeps the trail out of the view of every observer that one label
+does not flow to (`auditTrailObservable`). -/
 theorem declassifyStoreOnCore_state_trail_independent
     (ctx : GenericLabelingContext) (declPolicy : DeclassificationPolicy)
     (c : CoreId) (actor : DeclassificationActor) (srcDomain dstDomain : SecurityDomain)
@@ -1976,32 +1979,28 @@ theorem declassifyStoreOnCore_state_trail_independent
 -- properties the model primitive has in §2–§7.
 
 /-- WS-SM SM8.C.9: the live declassification is invisible to every per-core
-observer.
-
-Immediate from the frame — the only field it writes is the audit trail, which
-is outside `ObservableState` by the SM8.C.8 projection decision — but stated
-because "writes one field" and "that field is unobservable" are two facts, and
-only the pair gives non-interference. -/
+observer that may not read the trail, the only field it writes. -/
 theorem authorizeDeclassificationOnCore_preserves_projectionOnCore
     (ctx : LabelingContext) (observer : IfObserver) (gctx : GenericLabelingContext)
     (declPolicy : DeclassificationPolicy) (c : CoreId) (actor : DeclassificationActor) (srcDomain dstDomain : SecurityDomain)
     (targetId : SeLe4n.ObjId) (st st' : SystemState) (c' : CoreId)
+    (hNoTrail : auditTrailObservable observer = false)
     (hStep : authorizeDeclassificationOnCore gctx declPolicy c actor srcDomain dstDomain targetId st =
       .ok ((), st')) :
     projectStateOnCore ctx observer st' c' = projectStateOnCore ctx observer st c' := by
   obtain ⟨hSt', _, _⟩ := authorizeDeclassificationOnCore_frame gctx declPolicy c actor srcDomain
     dstDomain targetId st st' hStep
   rw [hSt']
-  exact declassificationAudit_write_preserves_projectionOnCore ctx observer st _ c'
+  exact declassificationAudit_write_preserves_projectionOnCore ctx observer st _ c' hNoTrail
 
 /-- WS-SM SM8.C.9 (the ∀-core non-interference): two live declassifications from
 low-equivalent states land in low-equivalent states, on every core.
 
-**Unconditional** — unlike `declassifyStoreOnCore_perCore_NI`, which needs the
-target to be non-observable because the model primitive *stores* into it.  The
-live syscall stores nothing, so there is no observable write to exclude.  That
-difference is the security content of the SM8.C.9 design, not an accident of
-what was easy to prove. -/
+The observer is one that may not read the trail, and nothing is asked of the
+target: unlike `declassifyStoreOnCore_perCore_NI`, whose model primitive
+*stores* into it, the live syscall stores nothing, so there is no observable
+write to exclude.  An observer that may read the trail is the two-run theorem's
+(`declassifyObjectFromCore_answersAlike`). -/
 theorem authorizeDeclassificationOnCore_perCore_NI
     (ctx : LabelingContext) (observer : IfObserver) (gctx : GenericLabelingContext)
     (declPolicy : DeclassificationPolicy) (c₁ c₂ : CoreId)
@@ -2009,6 +2008,7 @@ theorem authorizeDeclassificationOnCore_perCore_NI
     (src₁ dst₁ src₂ dst₂ : SecurityDomain) (target₁ target₂ : SeLe4n.ObjId)
     (s₁ s₂ s₁' s₂' : SystemState)
     (hLow : lowEquivalent_smp ctx observer s₁ s₂)
+    (hNoTrail : auditTrailObservable observer = false)
     (hStep₁ : authorizeDeclassificationOnCore gctx declPolicy c₁ actor₁ src₁ dst₁ target₁ s₁ =
       .ok ((), s₁'))
     (hStep₂ : authorizeDeclassificationOnCore gctx declPolicy c₂ actor₂ src₂ dst₂ target₂ s₂ =
@@ -2017,9 +2017,9 @@ theorem authorizeDeclassificationOnCore_perCore_NI
   intro c
   show projectStateOnCore ctx observer s₁' c = projectStateOnCore ctx observer s₂' c
   rw [authorizeDeclassificationOnCore_preserves_projectionOnCore ctx observer gctx declPolicy
-        c₁ actor₁ src₁ dst₁ target₁ s₁ s₁' c hStep₁,
+        c₁ actor₁ src₁ dst₁ target₁ s₁ s₁' c hNoTrail hStep₁,
       authorizeDeclassificationOnCore_preserves_projectionOnCore ctx observer gctx declPolicy
-        c₂ actor₂ src₂ dst₂ target₂ s₂ s₂' c hStep₂]
+        c₂ actor₂ src₂ dst₂ target₂ s₂ s₂' c hNoTrail hStep₂]
   exact hLow c
 
 /-- WS-SM SM8.C.9: the live declassification files its event under the core it
@@ -2357,30 +2357,35 @@ theorem declassificationRefusals_are_counted_and_attributed
 The composed per-core statement `Platform/FFI.lean` cannot make — the per-core
 projection lives in the staged layer above it — and the one the cross-core
 non-interference inventory consumes: a refused syscall's committed state
-carries a ledger write, and no observer on any core sees it. -/
+carries a ledger write, and no observer that may not read the ledger sees it on
+any core. -/
 theorem recordSyscallRefusal_preserves_projectionOnCore
     (lctx : LabelingContext) (observer : IfObserver)
     (ctx : LabelingContext) (c : CoreId) (opCode : UInt32) (tid : SeLe4n.ThreadId)
-    (ke : KernelError) (x0 : UInt64) (st : SystemState) (viewCore : CoreId) :
+    (ke : KernelError) (x0 : UInt64) (st : SystemState) (viewCore : CoreId)
+    (hNoTrail : auditTrailObservable observer = false) :
     projectStateOnCore lctx observer
         (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c opCode tid ke x0 st) viewCore
       = projectStateOnCore lctx observer st viewCore := by
   obtain ⟨L, hEq⟩ :=
     SeLe4n.Platform.FFI.recordSyscallRefusal_frame ctx c opCode tid ke x0 st
   rw [hEq]
+  unfold projectStateOnCore
+  rw [declassificationRefusals_write_preserves_projection lctx observer st L hNoTrail]
   rfl
 
-/-- WS-SM SM9.B.10: the ∀-core aggregate — the refusal write is invisible to
-every per-core observer. -/
+/-- WS-SM SM9.B.10: the ∀-core aggregate — the refusal write is invisible
+on every core to an observer that may not read the ledger. -/
 theorem recordSyscallRefusal_perCore_NI
     (lctx : LabelingContext) (observer : IfObserver)
     (ctx : LabelingContext) (c : CoreId) (opCode : UInt32) (tid : SeLe4n.ThreadId)
-    (ke : KernelError) (x0 : UInt64) (st : SystemState) :
+    (ke : KernelError) (x0 : UInt64) (st : SystemState)
+    (hNoTrail : auditTrailObservable observer = false) :
     lowEquivalent_smp lctx observer st
       (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c opCode tid ke x0 st) :=
   fun viewCore =>
     (recordSyscallRefusal_preserves_projectionOnCore lctx observer ctx c opCode tid ke x0
-      st viewCore).symm
+      st viewCore hNoTrail).symm
 
 -- ============================================================================
 -- §12  SM8.C — run-level completeness
@@ -2540,11 +2545,12 @@ theorem declassifyRun_frame (ctx : GenericLabelingContext)
       obtain ⟨ho, hs, hm⟩ := ih stMid st' h
       exact ⟨by rw [ho, hSt], by rw [hs, hSt], by rw [hm, hSt]⟩
 
-/-- WS-SM SM8.C: **a run is invisible on every core.**  The ∀-core
+/-- WS-SM SM8.C: **a run is invisible on every core** to an observer that may
+not read the trail.  The ∀-core
 non-interference at run scale, from the per-step form. -/
 theorem declassifyRun_preserves_projectionOnCore (ctx : LabelingContext)
     (observer : IfObserver) (gctx : GenericLabelingContext)
-    (declPolicy : DeclassificationPolicy) :
+    (declPolicy : DeclassificationPolicy) (hNoTrail : auditTrailObservable observer = false) :
     ∀ (reqs : List DeclassificationRequest) (st st' : SystemState) (c : CoreId),
       declassifyRun gctx declPolicy reqs st = .ok ((), st') →
       projectStateOnCore ctx observer st' c = projectStateOnCore ctx observer st c := by
@@ -2565,7 +2571,7 @@ theorem declassifyRun_preserves_projectionOnCore (ctx : LabelingContext)
       obtain ⟨tid, hCur, hSt⟩ := declassifyObjectFromCore_frame_of_ok gctx declPolicy r.core
         r.targetId st stMid hRes
       rw [ih stMid st' c h, hSt]
-      exact declassificationAudit_write_preserves_projectionOnCore ctx observer st _ c
+      exact declassificationAudit_write_preserves_projectionOnCore ctx observer st _ c hNoTrail
 
 -- ============================================================================
 -- §13  SM8.C.6 — the rules as data, each carrying its own proof
@@ -2864,35 +2870,19 @@ theorem declassificationRuleStatement_nonempty :
 
 /-! ## Adding a reader changes what is observable
 
-SM8.C could keep the audit trail out of `ObservableState` for a reason it stated
-plainly: nothing could read it, so
-`declassificationAudit_write_preserves_projection` is `rfl`.  **SM9.A makes it
-readable, and that changes the observation relation.**
+`ObservableState` holds the trail and the refusal ledger whole, for an observer
+every label flows to (`projectAuditTrail`), and nothing of either below that.
+That covers the live reads, which serve the configured monitor alone.
 
-The consequence is concrete and easy to miss.  The naive lemma —
-*"two states low-equivalent at `L` give identical visible views"* — is **false**:
-`lowEquivalent` compares `ObservableState`, which does not contain the trail, so
-two low-equivalent states can differ by an audit entry whose `srcDomain` flows to
-`L`, and their `auditLogVisibleTo` results then differ
-(`lowEquivalent_does_not_determine_visible_view`).
-
-Two ways to make the relation match the reader:
-
-* **Extend `ObservableState`** with the clearance-filtered trail as a twelfth
-  component.  Honest — it *is* now observable — but the SM8.A field partition is
-  a bijection with `ObservableState.ofFragments_eta`, deliberately built so a
-  twelfth field is a compile error, and every SM8.B non-interference theorem
-  moves with it.
-* **A separate relation** conjoining `lowEquivalent` with agreement on what the
-  reader can see.  Contained; every SM8 theorem stands unchanged; and the flow
-  argument is stated in the relation that actually describes an audit reader's
-  observations rather than in one that describes a subject with no reader.
-
-**Decision: the second.**  `ObservableState` stays an eleven-component
-partition and its tripwire keeps working.  The first becomes the right move only
-if a later phase adds a *second* readable-but-unprojected structure — at that
-point one relation per reader stops scaling and the partition should absorb them.
-Recorded here so that decision is made on evidence rather than rediscovered. -/
+The model's reader is finer: `auditLogVisibleTo` also describes a partial
+reader, which gets the entries its clearance admits.  Such a reader is not
+described by `lowEquivalent`: two states low-equivalent at `L` can differ by an
+audit entry whose `srcDomain` flows to `L`, and their `auditLogVisibleTo`
+results then differ (`lowEquivalent_does_not_determine_visible_view`).  Putting
+a partial reader's entries in the view would not do: what a hidden subject
+records moves the timestamps of the entries after it.  So the partial reader
+keeps a relation of its own, `lowEquivalent` conjoined with agreement on what
+that reader can see. -/
 
 /-- WS-SM SM9.A.4a (plan §3.7): **the clause set, as a total function.**
 
@@ -3147,11 +3137,31 @@ theorem recordSyscallRefusal_preserves_auditObservationalEquivalence
   obtain ⟨L₂, hEq₂⟩ :=
     SeLe4n.Platform.FFI.recordSyscallRefusal_frame sctx c opCode tid ke x0 s₂
   refine ⟨?_, fun str => ?_⟩
-  · rw [hEq₁, hEq₂]
-    show projectState ctx observer _ = projectState ctx observer _
-    rw [declassificationRefusals_write_preserves_projection ctx observer s₁ L₁,
-        declassificationRefusals_write_preserves_projection ctx observer s₂ L₂]
-    exact h.1
+  · cases hO : auditTrailObservable observer with
+    | false =>
+      rw [hEq₁, hEq₂]
+      show projectState ctx observer _ = projectState ctx observer _
+      rw [declassificationRefusals_write_preserves_projection ctx observer s₁ L₁ hO,
+          declassificationRefusals_write_preserves_projection ctx observer s₂ L₂ hO]
+      exact h.1
+    | true =>
+      -- an observer that sees the ledger sees the same record added to it
+      have hT := congrArg ObservableState.auditTrail h.1
+      simp only [projectState, projectAuditTrail, hO, ↓reduceIte, Option.some.injEq,
+        Prod.mk.injEq] at hT
+      have hL := SeLe4n.Platform.FFI.recordSyscallRefusal_ledger_congr sctx c opCode tid ke x0
+        s₁ s₂ hT.2
+      rw [hEq₁, hEq₂] at hL ⊢
+      have hP : projectState ctx observer s₁ = projectState ctx observer s₂ := h.1
+      show projectState ctx observer _ = projectState ctx observer _
+      have e : ∀ (s : SystemState) (L : RefusalLedger),
+          projectState ctx observer { s with declassificationRefusals := L } =
+            { projectState ctx observer s with
+              auditTrail := projectAuditTrail observer { s with declassificationRefusals := L } } :=
+        fun _ _ => rfl
+      simp only at hL
+      rw [e s₁ L₁, e s₂ L₂, hP, hL]
+      simp only [projectAuditTrail, hT.1]
   · cases str
     · obtain ⟨hView, hEp⟩ := h.2 .declassificationAuditTrail
       rw [hEq₁, hEq₂]
@@ -3165,9 +3175,8 @@ theorem recordSyscallRefusal_preserves_auditObservationalEquivalence
 
 The lemma an earlier draft of this sub-task specified — "two states
 low-equivalent at `L` give identical visible views" — is not merely
-unproven, it is **false**, and shipping it would have surfaced
-mid-implementation.  `lowEquivalent` compares `ObservableState`, which by design
-does not contain the trail; the witness is the smallest instance of that gap, a
+unproven, it is **false**.  `lowEquivalent` compares `ObservableState`, which
+holds the trail only for an observer above every label; the witness is the smallest instance of that gap, a
 state that differs from the boot state by exactly one audit entry the reader is
 cleared to see. -/
 theorem lowEquivalent_does_not_determine_visible_view :
@@ -3184,7 +3193,7 @@ theorem lowEquivalent_does_not_determine_visible_view :
     SecurityDomain.lowest, default,
     { (default : SystemState) with
       declassificationAudit := (AuditRing.ofList [auditTimestampWitness 0]) }, ?_, ?_⟩
-  · exact (declassificationAudit_write_preserves_projection _ _ default _).symm
+  · exact (declassificationAudit_write_preserves_projection _ _ default _ (by decide)).symm
   · show auditLogVisibleTo _ _ (AuditRing.toList _) ≠ auditLogVisibleTo _ _ (AuditRing.toList _)
     rw [AuditRing.toList_ofList _ _ (by decide)]
     simp [auditLogVisibleTo, auditEntryVisibleTo, DomainFlowPolicy.allowAll]
@@ -3358,8 +3367,9 @@ that each of the four carriers CC-8 has is absent here:
 2. **No outcome dependence.**  The seam's returned outcome on the refusal path
    is the error frame computed from `ke` alone, so a refused caller learns
    exactly what it learned before the ledger existed.
-3. **No projection.**  The ledger is outside `ObservableState`, so a ledger
-   write moves no observer's view on any core.
+3. **No projection.**  An observer that one label does not flow to has no
+   ledger in its view (`auditTrailObservable`), so a ledger write moves nothing
+   it sees on any core.
 4. **No unprivileged read.**  A caller the configured monitor gate refuses
    reads nothing of it, and cannot even distinguish two arbitrary ledgers.
 
@@ -3376,6 +3386,7 @@ theorem refusalLedger_occupancy_is_not_a_covert_channel
     (trail : AuditRing) (e : DeclassificationEvent)
     (op : AuditReadOp) (L₁ L₂ : RefusalLedger)
     (hFullTrail : maxDeclassificationAuditEntries ≤ trail.toList.length)
+    (hNoTrail : auditTrailObservable observer = false)
     (hLedgerOp : op.readsStructure = .declassificationRefusalLedger)
     (hPartial : auditMonitorAuthorized (liftLabelingContext ctx) monitorClearance reader = false)
     (hCur : st.scheduler.currentOnCore executingCore = some tid)
@@ -3414,7 +3425,7 @@ theorem refusalLedger_occupancy_is_not_a_covert_channel
           (cancelReceiveBusyReply ctx executingCore
             (SeLe4n.Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6))
           tid ke))) ∧
-    -- (3) the ledger write is invisible to the projection
+    -- (3) the ledger write is invisible to an observer that may not read it
     (projectState ctx observer
         (SeLe4n.Platform.FFI.recordSyscallRefusal ctx executingCore syscallNum tid ke x0 st)
       = projectState ctx observer st) ∧
@@ -3432,34 +3443,37 @@ theorem refusalLedger_occupancy_is_not_a_covert_channel
   · obtain ⟨L', hEq⟩ :=
       SeLe4n.Platform.FFI.recordSyscallRefusal_frame ctx executingCore syscallNum tid ke x0 st
     rw [hEq]
-    exact declassificationRefusals_write_preserves_projection ctx observer st L'
+    exact declassificationRefusals_write_preserves_projection ctx observer st L' hNoTrail
   · exact refusalLedger_requires_full_dominance (liftLabelingContext ctx) monitorClearance reader
       _ op hLedgerOp hPartial
   · exact refusalLedger_partial_reader_learns_nothing (liftLabelingContext ctx) monitorClearance
       reader st L₁ L₂ op hLedgerOp hPartial
 
-/-- WS-SM SM9.A.4b: the drain's own per-core non-interference — it writes the
-trail and the epoch, and no observer on any core reads either. -/
+/-- WS-SM SM9.A.4b: the drain's own per-core non-interference: it writes the
+trail and the epoch, which an observer that may not read them does not see on
+any core.  The observer that may is the two-run theorem's
+(`auditDrain_answersAlike`). -/
 theorem auditDrain_preserves_projectionOnCore (ctx : LabelingContext) (observer : IfObserver)
     (gctx : GenericLabelingContext) (monitorClearance : Option SecurityDomain)
     (c : CoreId) (count : Nat) (st : SystemState) (n : Nat) (st' : SystemState)
-    (viewCore : CoreId)
+    (viewCore : CoreId) (hNoTrail : auditTrailObservable observer = false)
     (hStep : auditDrainVisiblePrefix gctx monitorClearance c count st = .ok (n, st')) :
     projectStateOnCore ctx observer st' viewCore = projectStateOnCore ctx observer st viewCore := by
   obtain ⟨hSt', -, -⟩ := auditDrain_frame gctx monitorClearance c count st n st' hStep
   subst hSt'
-  rfl
+  exact declassificationAudit_write_preserves_projectionOnCore ctx observer st _ viewCore hNoTrail
 
-/-- WS-SM SM9.A.4b: and the ∀-core aggregate — a drain is invisible to every
-per-core observer. -/
+/-- WS-SM SM9.A.4b: and the ∀-core aggregate: a drain is invisible on every core
+to an observer that may not read the trail. -/
 theorem auditDrain_perCore_NI (ctx : LabelingContext) (observer : IfObserver)
     (gctx : GenericLabelingContext) (monitorClearance : Option SecurityDomain)
     (c : CoreId) (count : Nat) (st : SystemState) (n : Nat) (st' : SystemState)
+    (hNoTrail : auditTrailObservable observer = false)
     (hStep : auditDrainVisiblePrefix gctx monitorClearance c count st = .ok (n, st')) :
     lowEquivalent_smp ctx observer st st' :=
   fun viewCore =>
     (auditDrain_preserves_projectionOnCore ctx observer gctx monitorClearance c count st n st'
-      viewCore hStep).symm
+      viewCore hNoTrail hStep).symm
 
 /-- WS-SM SM9.A.4b: the read writes nothing, so it is invisible on every core
 for the strongest possible reason — there is no post-state to compare. -/

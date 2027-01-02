@@ -36,8 +36,8 @@ free slot of the pool table.  seL4's checks, in its order:
 WS-SX SX53.2 part 8: the pool is an object of its own, carved through the
 retype window (`untypedRetypeWindow`, one object of `CarveRequest.asidPool`),
 so the model's checks of every carve follow seL4's: the id range the untyped
-lies in has a free id for it, the id lies in the physical address space, and
-the kernel heap holds the pool (`untypedRetypeWindowRefusal`).  An untyped
+lies in has a free id for it, and the id lies in the physical address space
+(`untypedRetypeWindowRefusal`).  An untyped
 seL4's checks admit passes the window's own checks of it: it is 8 KiB, holds
 no child, and is not device memory.
 

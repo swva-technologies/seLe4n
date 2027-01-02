@@ -96,7 +96,7 @@ each is typed `BaseIO`, so the compiler keeps its effects in program order.
   self-service, and the broadcast TLBI
 - **Inter-processor interrupts**, the timer tick and the per-core counters
 - **FP context**: capture, stage and load
-- **Memory**: the kernel heap's free bytes, RAM-map extension and
+- **Memory**: RAM-map extension and
   region-map reservation, and the remote-core stall check
 - **Halting every core**
 - **UART**: debug string output
@@ -823,6 +823,9 @@ noncomputable def updateKernelState (f : SystemState → SystemState) : BaseIO U
 name. -/
 def retypedObjectIdRefused : UInt64 := 0xFFFF_FFFF_FFFF_FFFF
 
+/-- The word `runningContextWord` answers for a core that runs no thread. -/
+def noRunningThreadWord : UInt64 := 0xFFFF_FFFF_FFFF_FFFE
+
 /-- **The object a window's carve put into the slot `offset` of its
 destination**, as a word: on core `core`, the destination its current thread
 names (`resolveRetypeSlotsK` at the untyped capability `untyped`, the root
@@ -908,6 +911,35 @@ readiness gate and inside the kernel-entry bracket
 @[export lean_object_kind]
 def objectKindExport (id : UInt32) : BaseIO UInt64 :=
   kernelStateRef.modifyGet fun st => (objectKindWord st id, st)
+
+/-- WS-SX SX61.1: **the thread running on core `c` and the scheduling context
+it holds**: the thread's id in the high half and its binding's context code
+(its own or one lent to it) in the low half, `0` there where the running thread
+holds none; `noRunningThreadWord` where the core runs no thread.  seL4-MCS never runs a thread without a scheduling context, and the
+heap exerciser reads this after every step to hold each of its threads to
+that.  A plain word: it builds nothing. -/
+def runningContextWord (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) : UInt64 :=
+  match st.scheduler.currentOnCore c with
+  | none => noRunningThreadWord
+  | some t =>
+    match st.getObject? t.toObjId with
+    | some (.tcb tcb) => (t.toObjId.word64 <<< 32) ||| tcb.scBindingScCode.toUInt64
+    | _ => retypedObjectIdRefused
+
+/-- WS-SX SX61.1: **the scheduling context of the thread running on a core, on
+the booted machine** (`runningContextWord`), or `retypedObjectIdRefused` for a
+core id past the last.  Read, never written; the HAL calls it behind the
+readiness gate and inside the kernel-entry bracket
+(`smp_exercisers::lean_running_context_word`, a `LEAN_READY_GATED_SEAMS` entry
+in `build.rs`). -/
+@[export lean_running_context]
+def runningContextExport (coreId : UInt64) : BaseIO UInt64 := do
+  if h : wordLtNat coreId SeLe4n.Kernel.Concurrency.numCores = true then
+    have hc := (wordLtNat_iff _ _).mp h
+    kernelStateRef.modifyGet fun st => (runningContextWord st ⟨wordToNatSmall coreId, by
+        rw [wordToNatSmall_eq (by have := SeLe4n.Kernel.Concurrency.numCores_lt_word32; omega)]
+        exact hc⟩, st)
+  else pure retypedObjectIdRefused
 
 /-- WS-SM SM5.I: read-modify-write of the kernel state, returning a
     by-product computed alongside the new state.  `f st = (a, st')` installs `st'`
@@ -3898,7 +3930,7 @@ Pipeline:
      for the syscalls `refusalSeamClass` admits.  Beside the report slot's
      clearing (7), this is the only way the committed error state differs
      from the argument-spilled one, it is
-     invisible to the caller and to every observer
+     invisible to the caller and to every observer not cleared for every label
      (`refusalLedger_write_is_caller_invisible`, `recordSyscallRefusal_frame`),
      and it preserves the bundle
      (`recordSyscallRefusal_preserves_proofLayerInvariantBundle`).
@@ -5170,18 +5202,6 @@ noncomputable def icMaintenanceBroadcast
     Rust: `ffi_entry_word_buffer` in `sele4n-hal/src/ffi.rs`. -/
 @[extern "ffi_entry_word_buffer"]
 opaque ffiEntryWordBuffer : BaseIO ByteArray
-
-/-- **The kernel heap's free bytes**: its free pages times the page size, read
-    under the heap's lock (`lean_heap::kernel_heap_free_bytes`), as a word, so
-    nothing is allocated.  The syscall entry reads it before its atomic step
-    and hands it to the state (`SystemState.withKernelHeapFreeBytes`), where a
-    retype reads it to refuse a carve the heap could not hold.  `0` when the
-    heap cannot be taken into service, which refuses every retype: a capacity
-    nothing can read is no capacity.
-
-    Rust: `ffi_kernel_heap_free_bytes` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_kernel_heap_free_bytes"]
-opaque ffiKernelHeapFreeBytes : BaseIO UInt64
 
 /-- **WS-BP BP7.8 (batched at the `v0.36.47` audit, into the entry-word buffer
     at WS-ZA ZA5.2): the `count` user words at `base`**, read into the

@@ -211,8 +211,8 @@ theorem timerTickOnCore (st : SystemState) (c : CoreId) (hInv : st.objects.invEx
         (currentReadyOn_of_dequeued (S.entry.2 hInv hR hRs hD) c)
         (handleRescheduleSgiOnCore_eq_state s c))
     · exact F
-  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, hB, h⟩ |
-      ⟨tid, tcb, hTcb, st3, hCur, hB, h⟩ <;> rw [h]
+  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, _, hB, h⟩ |
+      ⟨tid, tcb, hTcb, st3, hCur, _, hB, h⟩ <;> rw [h]
   · exact hRs _ hP hS
   · exact hRs _ hP hS
   · have hRdy := currentReadyOn_of_dequeued hDP c tid tcb hCur

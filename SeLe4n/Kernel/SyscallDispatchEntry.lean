@@ -1153,11 +1153,6 @@ def syscallDispatchCrossCoreEntry : BaseIO UInt64 := do
   -- the buffer (WS-ZA ZA5.2).
   let wordCount ← captureEntryWords execCore trapped.syscallNum trapped.x0 msgInfo trapped.x6
   let wordBytes ← Platform.FFI.ffiEntryWordBuffer
-  -- The kernel heap's free bytes, read as a word before the atomic step and
-  -- written into the state right after the words (`withKernelHeapFreeBytes`),
-  -- so a retype refuses, before any write, a carve the heap could not hold
-  -- (`CarveRequest.heapAdmitted`, seL4's `seL4_NotEnoughMemory`).
-  let heapFree ← Platform.FFI.ffiKernelHeapFreeBytes
   -- **WS-SX SX74.1**: seL4's `remoteTCBStall`.  A `ReadRegisters`,
   -- `WriteRegisters` or `CopyRegisters` whose thread another core holds has
   -- that core stalled here, under the lock and before the step, and its frame
@@ -1187,14 +1182,12 @@ def syscallDispatchCrossCoreEntry : BaseIO UInt64 := do
       restoreAsid, committedCodes) ←
     Platform.FFI.modifyGetKernelState fun st =>
       let r := syscallDispatchCrossCoreBracketedStepWords ctx execCore trapped
-        (SeLe4n.Model.SystemState.withKernelHeapFreeBytes
-          (Architecture.IpcBufferRead.syncUserWords
-            (Architecture.saveCapturedSyscallFrame
-              (Architecture.StalledFrameSave.saveStalledFrames st execCore
-                stallCode₀ stalled₀ stallKind₀ stallCode₁ stalled₁ stallKind₁)
-              execCore frame) wordBytes
-            (wordToNatSmall wordCount))
-          heapFree)
+        (Architecture.IpcBufferRead.syncUserWords
+          (Architecture.saveCapturedSyscallFrame
+            (Architecture.StalledFrameSave.saveStalledFrames st execCore
+              stallCode₀ stalled₀ stallKind₀ stallCode₁ stalled₁ stallKind₁)
+            execCore frame) wordBytes
+          (wordToNatSmall wordCount))
       let post := Architecture.IpcBufferRead.clearUserWords r.2
       ((r.1, Architecture.restoreCommitKindOnCore post execCore,
           Architecture.restoreContextOnCore post execCore,
@@ -1260,10 +1253,8 @@ return-encoded driver.  Pins the body shape (atomic `modifyGetKernelState` over
 `syscallDispatchFromAbi`, then `fireRaisedReschedules` of the flags the step raised,
 then the remote-core stall against the committed current slots
 (`Concurrency.stallChangedCores`), then — **WS-RR RR7.26** — the HAL current-thread record of the value the same
-atomic step read off the committed post-state, and the kernel heap's free bytes
-read before the step and written into the state the step is handed) so a
-refactor that drops the SGI firing, the state commit, the record or the heap
-capacity a retype is checked against breaks this marker at elaboration;
+atomic step read off the committed post-state) so a refactor that drops the
+SGI firing, the state commit or the record breaks this marker at elaboration;
 combined with `@[export]` (which the Rust extern resolves against) the seam
 cannot regress silently. -/
 theorem syscallDispatchCrossCoreEntry_def :
@@ -1278,7 +1269,6 @@ theorem syscallDispatchCrossCoreEntry_def :
         let msgInfo := trapped.x1
         let wordCount ← captureEntryWords execCore trapped.syscallNum trapped.x0 msgInfo trapped.x6
         let wordBytes ← Platform.FFI.ffiEntryWordBuffer
-        let heapFree ← Platform.FFI.ffiKernelHeapFreeBytes
         let stallCodes ← Platform.FFI.modifyGetKernelState fun st =>
           (Lifecycle.TcbRegisters.registerStallCodes st execCore trapped.x0 msgInfo wordBytes
             wordCount, st)
@@ -1292,14 +1282,12 @@ theorem syscallDispatchCrossCoreEntry_def :
             restoreTableBase, restoreAsid, committedCodes) ←
           Platform.FFI.modifyGetKernelState fun st =>
             let r := syscallDispatchCrossCoreBracketedStepWords ctx execCore trapped
-              (SeLe4n.Model.SystemState.withKernelHeapFreeBytes
-                (Architecture.IpcBufferRead.syncUserWords
-                  (Architecture.saveCapturedSyscallFrame
-                    (Architecture.StalledFrameSave.saveStalledFrames st execCore
-                      stallCode₀ stalled₀ stallKind₀ stallCode₁ stalled₁ stallKind₁)
-                    execCore frame) wordBytes
-                  (wordToNatSmall wordCount))
-                heapFree)
+              (Architecture.IpcBufferRead.syncUserWords
+                (Architecture.saveCapturedSyscallFrame
+                  (Architecture.StalledFrameSave.saveStalledFrames st execCore
+                    stallCode₀ stalled₀ stallKind₀ stallCode₁ stalled₁ stallKind₁)
+                  execCore frame) wordBytes
+                (wordToNatSmall wordCount))
             let post := Architecture.IpcBufferRead.clearUserWords r.2
             ((r.1, Architecture.restoreCommitKindOnCore post execCore,
                 Architecture.restoreContextOnCore post execCore,

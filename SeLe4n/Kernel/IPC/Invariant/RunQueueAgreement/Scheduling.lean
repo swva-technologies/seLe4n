@@ -2436,8 +2436,8 @@ theorem timerTickOnCore_runQueueEntryStage (st : SystemState) (c : Concurrency.C
     · exact hs.entry.trans (handleRescheduleSgiOnCore_runQueueEntryStage
         (handleRescheduleSgiOnCore_eq_state s c))
     · exact hs.entry
-  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, hB, h⟩ |
-      ⟨tid, tcb, hTcb, st3, hCur, hB, h⟩ <;> rw [h]
+  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, _, hB, h⟩ |
+      ⟨tid, tcb, hTcb, st3, hCur, _, hB, h⟩ <;> rw [h]
   · exact hR _ hP
   · exact hR _ hP
   · exact hP.entry.trans ((timerTickBudgetOnCore_runQueueWindowStage hB hCur hH).dispatch
@@ -2514,9 +2514,9 @@ link set with both ends clear (`setYieldLink_runQueueEntryStageOn`), the target
 off core `c`'s queue, the caller off `c`'s slot and at its band's head, the
 target at its band's head — each current on no core when enqueued, the caller
 having left its slot and the target homed on `c` — and `c`'s reschedule. -/
-theorem yieldToLink_runQueueEntryStageOn {L : SeLe4n.ObjId → Prop} (st : SystemState)
+theorem yieldToLink_runQueueEntryStageOn {L : SeLe4n.ObjId → UInt32 → Prop} (st : SystemState)
     (c : Concurrency.CoreId) (s : SeLe4n.SchedContextId) (caller t : SeLe4n.ThreadId)
-    (pC pT : SeLe4n.Priority) (hs : s.val ≠ 0) (hL : L caller.toObjId)
+    (pC pT : SeLe4n.Priority) (hs : s.val ≠ 0) (hL : L caller.toObjId s.word)
     (hCur : st.scheduler.currentOnCore c = some caller)
     (hRun : st.runnable t) (hHome : st.homedOn t c)
     (hClear : st.objects.invExt → ∃ sc x, st.getSchedContext? s = some sc ∧
@@ -2583,19 +2583,20 @@ theorem yieldToLink_runQueueEntryStageOn {L : SeLe4n.ObjId → Prop} (st : Syste
     exact hc ((d.currentHome c' t h' x hx).symm.trans (hHomeS x hx))
 
 /-- WS-ZA ZA6.29 (**the yieldTo invocation is a kernel entry that links the
-executing core's current thread alone**): the completion of the context's
+executing core's current thread to the context it names alone**): the completion of the context's
 earlier yield, the resume's placement of the bound context, then the requeue and
 the consumed time, the link (which links the caller, current on `c`), or the
 consumed time alone. -/
 theorem schedContextYieldToOnCore_runQueueEntryStage {s : SeLe4n.SchedContextId}
     {c : Concurrency.CoreId} {st st' : SystemState}
     (h : SchedContextOps.schedContextYieldToOnCore s c st = .ok st') :
-    SystemState.RunQueueEntryStageOn (SystemState.currentObjOn st c) st st' := by
+    SystemState.RunQueueEntryStageOn (SystemState.currentLinksOn st c fun _ n => n = s.word) st st' := by
   have hs0 := SchedContextOps.schedContextYieldToOnCore_ok_ne_reserved h
   obtain ⟨caller, sc0, t, -, cT0, hCur, hS, hb, hNe, -, hC, -, hY, rfl⟩ :=
     SchedContextOps.schedContextYieldToOnCore_ok h
   refine SystemState.RunQueueEntryStageOn.of_invExt fun hInv => ?_
-  have hL : SystemState.currentObjOn st c caller.toObjId := ⟨caller, hCur, rfl⟩
+  have hL : SystemState.currentLinksOn st c (fun _ n => n = s.word) caller.toObjId s.word :=
+    ⟨⟨caller, hCur, rfl⟩, rfl⟩
   have hA := SystemState.completeYieldFrom_objectsAgreeOffYield st s hInv
   obtain ⟨u, hu, hub⟩ : ∃ u, (completeYieldFrom st s).getSchedContext? s = some u ∧
       SeLe4n.ThreadId.linkIs u.boundThreadCode t = true := by
@@ -2638,7 +2639,8 @@ theorem schedContextYieldToOnCore_runQueueEntryStage {s : SeLe4n.SchedContextId}
   generalize determineTargetCore (completeYieldFrom st s) t = home at hCur2 hHome2 hY2 hF2 ⊢
   generalize (completeYieldFrom st s).releasePlace home s = st2 at hCur2 hHome2 hY2 hF2 ⊢
   have hSet : ∀ X : SystemState,
-      SystemState.RunQueueEntryStageOn (SystemState.currentObjOn st c) X (setConsumed X s caller true) :=
+      SystemState.RunQueueEntryStageOn (SystemState.currentLinksOn st c fun _ n => n = s.word) X
+        (setConsumed X s caller true) :=
     fun X => (SystemState.setConsumed_runQueueStage X s caller).entry.toOn _
   split
   · exact hSet _

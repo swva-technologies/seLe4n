@@ -483,8 +483,8 @@ theorem timerTickOnCore_of_current {P : SystemState → Prop} (st : SystemState)
       (timerTickOnCorePrepared st c).scheduler.currentOnCore c = some tid →
       timerTickBudgetOnCore (timerTickOnCorePrepared st c) c tid tcb hTcb = (st3, b) → P st3) :
     P (timerTickOnCore st c) := by
-  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, hb, h⟩ |
-      ⟨tid, tcb, hTcb, st3, hCur, hb, h⟩ <;> rw [h]
+  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, _, hb, h⟩ |
+      ⟨tid, tcb, hTcb, st3, hCur, _, hb, h⟩ <;> rw [h]
   · exact rescheduleIfPendingOnCore_of _ c hPrep (hR _ hPrep)
   · exact rescheduleIfPendingOnCore_of _ c hPrep (hR _ hPrep)
   · exact hS _ (hB tid tcb hTcb st3 true hCur hb)

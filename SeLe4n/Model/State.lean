@@ -1998,11 +1998,11 @@ structure SystemState where
       16th `proofLayerInvariantBundle` conjunct (`auditLogBounded`) is kept,
       discharged by that theorem.
 
-      **Information flow**: like `perCoreTlb`, `perCoreICache` and
-      `tlbShootdown`, deliberately **not** part of the IF projection surface.
+      **Information flow**: in the view of an observer cleared for every
+      label, and of no other (`auditTrailObservable`, `projectAuditTrail`).
       The trail records `(srcDomain, dstDomain, targetObject)` triples, so
-      projecting it would tell a low observer that a high→low downgrade
-      happened and which object it targeted
+      showing any of it to a lower observer would tell it that a high→low
+      downgrade happened and which object it targeted
       (`declassificationAudit_write_preserves_projection`).  The epoch
       **counts** entries, including entries a partially-cleared reader may not
       see, so it reaches only a caller holding the configured audit-monitor
@@ -2041,9 +2041,10 @@ structure SystemState where
       and refusing to record would have to be reported to the caller, handing
       an unprivileged subject the ledger's occupancy.
 
-      **Information flow**: outside the IF projection surface, like the trail
-      and for a sharper reason — a record names `(subject, subjectDomain,
-      syscall, reason, requestedTarget)`, so projecting it would tell a low
+      **Information flow**: shown with the trail, to an observer cleared for
+      every label and to no other (`projectAuditTrail`) — a record names
+      `(subject, subjectDomain, operation, reason, requestedTarget)`, so
+      showing it to a lower observer would tell that
       observer that a downgrade was attempted, by whom and against what
       (`declassificationRefusals_write_preserves_projection`).  It is readable
       only by the deployment's configured audit monitor

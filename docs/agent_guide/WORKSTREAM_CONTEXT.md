@@ -113,7 +113,7 @@ same cut, or the seam theorem does not elaborate).
 
 A carved object's cells move from the kernel's Lean heap into its untyped's
 memory, so a carve costs its region's bytes, as seL4's `Untyped_Retype` does,
-and the heap capacity check (`CarveRequest.heapAdmitted`) retires. Rows UC1–UC12
+and the heap capacity check (`CarveRequest.heapAdmitted`) retired at `v0.38.32` (UC11). Rows UC1–UC12
 and decisions D1–D8 (D1, D3, D4 and D7 decided; D2, D5, D6 and D8 default taken) are in
 [`UNTYPED_BACKED_CELLS_PLAN.md`](../planning/UNTYPED_BACKED_CELLS_PLAN.md). It
 owns the heap-capacity row of `docs/REGISTERED_DEBT.md` table C, which UC11
@@ -140,8 +140,8 @@ follows from them since `v0.37.229`. New code that creates an
 object owning a page, maps a page or records a store must give its arm's
 `PageStep`. UC8.2 to UC12 are scheduled right after WS-SX's SX53.3 and before SX53's
 authority-policy proofs (the owner's decision, 2026-12-06, D100 of the ABI
-fidelity plan): UC11's retirement of `heapAdmitted` closes the channel the shared
-heap's free bytes open between domains. The plan was refreshed, and the object
+fidelity plan): UC11's retirement of `heapAdmitted` (`v0.38.32`) closed the channel the shared
+heap's free bytes opened between domains, and CC-9 left the covert-channel inventory. The plan was refreshed, and the object
 sizes measured against seL4's, at `v0.37.202` (plan §6); each row re-measures its
 own cells and citations as it starts. UC1 (`v0.37.2`) measured every carve's cells and bytes (plan §5), added
 the VSpace-root and child-untyped carves and deletes, made the gate derive the
@@ -200,11 +200,10 @@ claims restated over their subject (SX56),
 the code map's
 `called` resolution matched to Lean's (SX57, D77), the prose naming deleted
 theorems rewritten (SX58), the
-largest transport families made generic (SX59), the Running state per core
-on the scheduler's and the IPC paths (SX60, SX61), the boot's bound
-scheduling contexts (SX62), a thread with no scheduling context
-unschedulable (every running thread bound SX63, placement SX64, selection
-SX65), the compound syscalls' invoke phase (NBSendRecv and NBSendWait SX66,
+largest transport families made generic (SX59), the boot's bound
+scheduling contexts (SX60), every running thread bound (SX61), the Running
+state per core on the scheduler's and the IPC paths (SX62, SX63), a thread
+with no scheduling context unschedulable (placement SX64, selection SX65), the compound syscalls' invoke phase (NBSendRecv and NBSendWait SX66,
 ReplyRecv SX67), SetTimeoutEndpoint and SetSchedParams (SX68), timeout
 faults (SX69), the full CNode invocation set (SX70–SX72), seL4's error codes
 in the label (SX73), seL4's remaining invocations (SX74–SX80),

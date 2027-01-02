@@ -49,11 +49,11 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.30` (`lakefile.toml`) |
+| **Package version** | `0.38.33` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
-| **Production LoC** | 709,029 across 857 Lean files |
-| **Test LoC** | 84,943 across 67 Lean test suites |
-| **Proved declarations** | 28,689 theorem/lemma declarations (zero sorry/axiom) |
+| **Production LoC** | 722,275 across 893 Lean files |
+| **Test LoC** | 86,173 across 69 Lean test suites |
+| **Proved declarations** | 29,097 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
 | **Active workstream** | **WS-BP (the bare-metal boot path)** — SM10.1's content, unblocked at v0.35.203; **BP0 (cross-implementation agreement) landed at v0.36.2** (§6.2.2), and **BP1 (aarch64 Lean object code) at v0.36.2** (§6.2.3), **BP2.1 (the Lean heap)** at v0.36.2 (§6.2.4), **BP2.2 (the kernel's Lean runtime, in Rust)** at v0.36.2 (§6.2.5), **BP2.3/BP2.4 (the library initializer, failing closed)** at v0.36.2 (§6.2.6), **BP2.6 (the boot map built from constants)** at v0.36.2 (§6.2.7), and **BP3 (the RPi5 deployment, which boots, and the proof-layer bundle of the state it installs)** at v0.36.2 (§6.2.8, §8.14.2), and **BP4.1/BP4.2 (the `lean_kernel_main` entry, and the install ordered before the secondaries by a type)** at v0.36.2 (§6.2.9), and **BP4.3/BP4.4 (the firmware's device tree reaching Lean, and the entry booting the deployment on the variant it describes)** at v0.36.2 (§6.2.10), and **BP4.5 (the image's loaded bytes cleaned to the Point of Unification before any thread can fetch)** at v0.36.2 (§6.2.11), and **BP4.6 (the verified board's RAM outside the kernel's extent mapped, and the boot map sealed before any secondary is released)** and **BP4.7 (that RAM handed to the root task as untypeds)** at v0.36.2 (§6.2.12), and **BP5.1 (the kernel image, a bare-metal binary entered at `_start` under `link.ld`)** and **BP5.2 (the Lean kernel linked into it, under `--gc-sections` from the archive lane's roots)** and **BP5.3 (the firmware's boot files, `kernel8.img` and `config.txt`, cut from that image and checked against it)** and **BP5.4 (its size and section map published with every CI run)** at v0.36.2 (§6.2.13), and **BP5.5 (the firmware's EL2 entry dropped to EL1, with the PSCI conduit following the entry level)** at v0.36.2 (§6.2.15), and **BP6 (every PE marks itself ready after its own per-PE runtime handshake and before it unmasks IRQs, and the boot halts unless every declared PE serves the kernel)** at v0.36.2 (§6.2.16), and **BP7.10 (the first gigabyte's RAM read off the firmware's account, and the constant boot map shrunk to the kernel's reserved extent)** at v0.36.3 (§6.2.17), and **BP7.1 slices 1–3 (frame capabilities, the untyped carve that mints them, and the untyped reset that returns their memory)** at v0.36.4, v0.36.5 and v0.36.6, slice 4a (child untypeds and subtree resets) at v0.36.8, the in-place VSpace-root refusal at v0.36.9, and slice 4b's VSpace-root carve at v0.36.10, `.tcbSetSpace` (a thread runs in a carved address space) at v0.36.11, intermediate page tables at v0.36.12, and every configured address space owning a table page at v0.36.13, which completes BP7.1 (§8.10.2a); BP7.2's user window and 16-bit hardware ASIDs at v0.36.14 and its physical-write ledger and translation install at v0.36.15; BP7.3–BP7.9 at v0.36.16–v0.36.22 (the whole trap frame saved, per-core restore staging, unblock-frame delivery, the live context restore, the delivered declassified badge, overflow message registers, lazily switched FP/SIMD state); and BP7.11 (the boot starts both initial threads, one per domain) at v0.36.23, which completes BP7; BP8.1's first slice (the image built for QEMU's `virt` — its device map from `src/board.rs`, its link script derived from `link.ld`, an arm64 Image header on `_start` — booted there at EL1 and at EL2 by `scripts/test_qemu.sh`) at v0.36.24, and its second (the Lean `virt` binding `SeLe4n/Platform/QemuVirt/` — its board check the RPi5 bridge's own coverage predicates, the RPi5 deployment's layout on it with every boot gate decided, and its own boot entry `lean_kernel_main_qemu_virt`, held by the boot-entry contract's table to its own approved call) at v0.36.25, and its third (the Lean-linked image booted by `scripts/test_qemu.sh --lean-kernel` on four PEs at EL1 and EL2 to every core's first idle dispatch, on every PR — §6.2.18) at v0.36.26, completing BP8.1, and BP8.2 (the four-PE bring-up gate, executed on every PR — §6.2.18) at v0.36.27. **WS-RR (SMP release readiness)** is complete (v0.34.26 → v0.35.203, RR0–RR8). SM10 (release closure → v1.0.0) follows WS-BP. See [`REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
@@ -1763,18 +1763,29 @@ internal; nothing a thread writes names one.
   guest's label, and one that only writes a guest's registers or capabilities
   needs a label that flows to the guest's. Left to D81, by name (each writes
   its target on the capability alone and answers its caller one bit or more of
-  the target's state per call, until `pasRefined`): the CNode Delete, Revoke and MintReplyCap; Untyped Retype (CC-9 is its registered heap bit); the VSpace Map and Unmap and the eight cache operations; the scheduling context's Configure, Unbind and UnbindObject; the IRQ handler's Ack, SetNotification and Clear, the IRQ control's Get; the ASID control's MakePool; the TCB's UnbindNotification, Suspend, Resume, SetPriority, SetMCPriority, SetIPCBuffer, SetAffinity, SetSpace and SetTimeoutEndpoint; every capability lookup through another label's CNode (its guard and bits-left fault); the scheduling effect of Resume and of WriteRegisters' and CopyRegisters' resume flag, which may take the caller's core; and the write to the source slot that CNode Copy, Mint and Move make only on success (the derivation link, an untyped source set full, the emptied source).
+  the target's state per call, until `pasRefined`): the CNode Delete, Revoke and MintReplyCap; Untyped Retype (its heap-admission bit, CC-9, retired at `v0.38.32`: a retype reads only its untyped's memory and the id range its untyped lies in, which carries one label); the VSpace Map and Unmap and the eight cache operations; the scheduling context's Configure, Unbind and UnbindObject; the IRQ handler's Ack, SetNotification and Clear, the IRQ control's Get; the ASID control's MakePool; the TCB's UnbindNotification, Suspend, Resume, SetPriority, SetMCPriority, SetIPCBuffer, SetAffinity, SetSpace and SetTimeoutEndpoint; every capability lookup through another label's CNode (its guard and bits-left fault); the scheduling effect of Resume and of WriteRegisters' and CopyRegisters' resume flag, which may take the caller's core; and the write to the source slot that CNode Copy, Mint and Move make only on success (the derivation link, an untyped source set full, the emptied source).
   What the non-interference theorems observe includes register state since
   `v0.38.30`: `projectKernelObject` shows a visible thread's saved registers,
   FP context and pending message, and `projectResident` each core's resident
   thread where its TCB is visible; IPC buffers lie outside the view and a
-  blocked sender's badge bits stay erased.  The theorems cover only steps whose
-  acting thread the observer cannot see, and take as premises that a save
-  lands in a hidden TCB or one holding the bank, that the executing core's
-  resident thread is hidden at its save and settle, that every yield link is
-  labelled (`yieldLinksLabelled`: proved at boot and across every entry but the
-  syscall entry, where it is assumed until the visible-caller theorem), and
-  that a thread's label is its TCB's.
+  blocked sender's badge bits stay erased.  Since `v0.38.31` an observer
+  cleared for every label also sees the audit trail and the refusal ledger
+  (`projectAuditTrail`), and no other observer sees any of them.  For a hidden
+  caller the theorems take as premises that a save lands in a hidden TCB or one
+  holding the bank, that the executing core's resident thread is hidden at its
+  save and settle, and that a thread's label is its TCB's; that every yield
+  link is labelled (`yieldLinksLabelled`) is proved at boot and across every
+  entry.  For a caller the observer sees, the two-run theorems
+  (`VisibleCaller/`, `answersAlike`) cover the calls that act only on objects
+  they name: on two states that look the same to the observer, both are refused
+  for one reason or both are done and still look the same.  The object and
+  CNode slots a call names are taken visible and holding nothing hidden
+  (`slotShown`), which SX53.7 is to prove; two concrete states meet the
+  premises (`cnodePremises_satisfiable`), and without them a hidden
+  capability's slot shows as occupied (`hiddenSlot_occupancy_differs`).  Calls
+  that block, wake, suspend or delete a thread, IPC, and the address resolution
+  before each call are not covered yet; `docs/CLAIM_EVIDENCE_INDEX.md` lists
+  both sides.
 - **TCB register access as seL4 (WS-SX SX74.1).** `TCB_ReadRegisters`,
   `TCB_WriteRegisters` and `TCB_CopyRegisters` (operations 60–62) follow
   seL4 17.0.0's `tcb.c`: the suspend-source flag, the resume-target flag, the
@@ -4501,7 +4512,21 @@ Hardware-mode kernel state lives in two `IO.Ref` cells:
   idle slots are reserved by `PlatformConfig.wellFormed`
   (`idleSlotsReserved`), so a successful checked boot has them empty
   (`bootFromPlatformChecked_ok_idleSlotsFreshAt`) and the idle fold
-  overwrites no config object.  The per-core store the boot folds
+  overwrites no config object.  **WS-SX SX60.2**: as seL4-MCS's
+  `create_idle_thread` configures `ksIdleThreadSC`, each core's idle
+  thread runs on its own scheduling context: the store puts core `c`'s
+  idle context (`idleContextOf c`, round robin with the boot time slice
+  as budget and period, released at 0) at `idleSchedContextId c`, just
+  past the idle threads' ids inside the same reserved window
+  (`isIdleObjId` spans `2 * numCores` ids, so no capability names it and
+  no configuration places an object there,
+  `bootFromPlatformChecked_ok_idleContextSlotsFreshAt`), and binds the
+  idle TCB to it; the idle pairs name each other
+  (`schedContextBindingConsistent` in `bootStartShape`).  The tick never
+  charges a thread on its core's idle context
+  (`timerTickChargeCurrentOnCore_idle`, seL4's `chargeBudget` leaving
+  `ksIdleSC` alone), so the idle context never changes, and no thread
+  runs without a scheduling context.  The per-core store the boot folds
   **is** the kernel model's `storeIdleThreadOnCore` applied to the
   intermediate state's `state` (`Platform.Boot.storeIdleThread_state`,
   by `rfl`), with the four `IntermediateState` witnesses the
@@ -5583,14 +5608,13 @@ hardware target, the expected maximum object count is `maxObjects = 65536`.
   `objectsCapacity`).  Corollary
   `proofLayerInvariantBundle.objects_insert_eq_insertNoResize`.  Since
   v0.37.207 a carve is admitted only for a child id the table holds a slot for
-  (`ObjectStore.fits`, part of `CarveRequest.heapAdmitted`), so its store is
-  the in-place write (`storedState_eq_room`) and the heap model carries no
-  growth term.  Since v0.38.13 the compiled check, the window's and the carve's
-  index arithmetic run on 64-bit words: `MachineState.kernelHeapFreeBytes` is
-  a `UInt64`, the specification compares its `.toNat`, and the compiled forms
-  (`heapAdmittedW` over `windowHeapFitsW`, `CarveRequest.objectW` over the
-  `untypedNext*W` builders) are joined to it by `CarveRequest.windowHeapFitsW_eq`
-  and `CarveRequest.objectW_eq`, with no premise.
+  (`ObjectStore.fits`, the first conjunct of `untypedRetypeAdmittedAt`), so its
+  store is the in-place write (`storedState_eq_room`).  Since v0.38.13 the
+  window's and the carve's index arithmetic run on 64-bit words, joined to the
+  specification by `CarveRequest.objectW_eq` with no premise.  Since `v0.38.32`
+  the slot is the only capacity a carve asks beyond its untyped's region: the
+  kernel heap's capacity check, its free-bytes field and its entry read retired
+  with WS-UC UC11.
   The ASID pool table is a fixed-size vector, so it never resizes (since
   v0.37.108, when it replaced the ASID Robin Hood table).  Only the boot's
   own state holds a boot-sized table: the boot starts from
@@ -6912,16 +6936,13 @@ past the CNode is `RangeError(0, slots − 1)`, a count of 0 or past the limit
 `RangeError(1, 26)`, a window past the CNode's end `RangeError(1, slots −
 offset)`), every slot empty (`DeleteFirst`), the reset, the region for all
 `n` objects and the device rule; then the model's checks of all `n` ids, the
-store's capacity for `n` more objects and the kernel heap for `n` objects with the tables'
-growth (`windowHeapBytes`).  The heap's refusal, like the region's, carries the
+store's capacity for `n` more objects.  The region's refusal carries the
 untyped's own bytes left (`untypedMemoryLeft`, seL4's `memoryLeft`), and so
-does a single carve's, which also asks the heap after every other check
-(`untypedRetypeRefusalWith`); no refusal carries the heap's free bytes, which
-every security label shares and the projection omits.  Every refusal reads the
-heap only through its admission bit (`untypedRetypeRefusalWith_heapFree`,
-`untypedRetypeWindowRefusalWith_heapFree`); that one bit is the accepted covert
-channel CC-9 (`acceptedCovertChannel_heapAdmission`) and registered debt until
-WS-UC UC11 retires the heap check (`v0.37.115`).  Only then do the carves run
+does a single carve's refusal for a child id with no slot of the object store,
+asked after every other check (`untypedRetypeRefusalWith`).  No check reads
+the kernel heap: from `v0.37.115` to `v0.38.32` one did, and its admission bit was
+the accepted covert channel CC-9; WS-UC UC11 retired both, since every carve's
+cells lie in its untyped's range.  Only then do the carves run
 (`untypedRetypeWindowWrites`).  On tables that hold `invExt`, an admitted
 window runs every carve (`untypedRetypeWindow_admitsEveryCarve`,
 `Lifecycle/Operations/RetypeWindowAdmission.lean`): no refusal follows a
@@ -7149,8 +7170,8 @@ Every kernel object has a decidable well-formedness predicate:
   (`recordedSince`, `@[csimp]` to `recordedSinceOfRing`).  `auditLogBounded`
   holds of every ring (`AuditRing.bounded`).  `initialiseKernelState` installs
   the ring with its own slot array (`SystemState.withFreshAuditRing`, the
-  state itself), so the first record after boot writes in place.  The ring is
-  outside `ObservableState`, as the list was.
+  state itself), so the first record after boot writes in place.  Only an
+  observer cleared for every label sees the ring (`projectAuditTrail`).
 - **The taint lives in the object it describes** (`v0.36.161`, WS-ZA ZA5.11).
   A thread and a notification carry their declassification taint as scalar
   fields: eight `UInt64` tag words, the count in use and a saturated bit
@@ -7469,7 +7490,14 @@ Every kernel object has a decidable well-formedness predicate:
     (`refill_budget_check`), `scheduleUsed` merging into the tail refill at
     capacity, so no budget is dropped (`schedule_used`), and
     `refillUnblockCheck` / `releaseReadyHead` (`refill_unblock_check`).  A
-    configure is head-only: `refillUpdate` for a context in use (configured
+    round-robin context (budget equal to period, seL4's `isRoundRobin`, period
+    0) is charged by seL4's round-robin branch instead (`roundRobinCharge`,
+    through `chargeRefills`): a partial charge moves the time from the head to
+    a tail refill at the head's release time (`commitTime`), and the charge
+    that uses the head up folds the tail back (`chargeBudget`), so the thread
+    is appended to its run queue with its whole budget and never postponed;
+    `refill_unblock_check` leaves it alone and its timeslice end raises no
+    timeout fault (`endTimeslice`).  A configure is head-only: `refillUpdate` for a context in use (configured
     before, its bound thread runnable, not round robin) and `refillNew` for any
     other (`refill_update` / `refill_new`, `configureKeepsHead`,
     `configuredSchedContext`), so the budget is held once.  A configure tests
@@ -7657,9 +7685,10 @@ Every kernel object has a decidable well-formedness predicate:
     (`bootFromPlatformCheckedStartedFor_yieldLinkedNotResident`), as does the
     default state.  Since `v0.36.192` (ZA6.29) the yieldTo invocation's linked
     branch sets its caller's code, so the dispatch chain's stage is
-    `RunQueueEntryStageOn (currentObjOn st e)`: its `live` field
-    (`YieldLinkLiveFrameOn L`) lets a step set the yield-to code of the
-    executing core's current thread at the entry and of no other thread
+    `RunQueueEntryStageOn (currentLinksOn st e ctx.yieldLinkAdmits)`: its
+    `live` field (`YieldLinkLiveFrameOn L`) lets a step set the yield-to code of
+    the executing core's current thread at the entry, to a context whose label
+    flows to that thread's (the arm's flow gate), and no other code
     (`YieldToCodesSetOnly`).  The payoff reads it through the activation: the
     linked caller is descheduled before the scheduling point and, current on
     the executing core at the entry, is resident on no other core
@@ -10663,7 +10692,9 @@ budget management operations with machine-checked invariants:
 
 - **The charge**: `refillBudgetCheck` (seL4-MCS's `refill_budget_check`) takes a
   thread's usage off its context's refills and schedules the used part one
-  period on; `chargeBudget` is the form the timer tick and the yield run.
+  period on; a round-robin context's charge moves the time to its tail and
+  folds it back at the timeslice's end (`roundRobinCharge`, `chargeRefills`);
+  `chargeBudget` is the form the timer tick and the yield run.
 - **The release**: `releaseReadyHead` merges the refills whose time has come
   into the head, and `refillUnblockCheck` is seL4-MCS's `refill_unblock_check`.
 - **The configure**: `refillNew` and `refillUpdate` (seL4-MCS's `refill_new` and
@@ -13359,7 +13390,8 @@ Three properties bound what the per-core observer can learn.
 
 2. **The read set is bounded, and excludes every other core.**
    `onCore_perCore_independence` proves the per-core observable state is a
-   function of the six shared state components plus the observer core's
+   function of the shared state components (since `v0.38.31` the audit trail
+   and refusal ledger among them, for an observer cleared for every label) plus the observer core's
    five scheduler slots and its register bank — nothing else. A write to
    another core's scheduler slot or register bank is therefore invisible,
    as are components outside the read set on *any* core: the CBS
@@ -13500,12 +13532,13 @@ contention), which is what leaves the lock-contention channel CC-5 a
 hardware *timing* channel and nothing more.
 
 **The accepted covert channels are data.**  `acceptedCovertChannelsPerCore`
-lists CC-1 … CC-9 as `CovertChannel` records carrying the plan's channel
+lists CC-1 … CC-8 as `CovertChannel` records carrying the plan's channel
 number, the WS-W mitigation note, the severity, whether the channel is
 *model-visible* (carried by the model: `ObservableState`, or for CC-8's audit
-trail and CC-9's retype heap admission the caller's own syscall outcome) and
-whether SMP gives it one instance per core — five model-visible, four
-hardware-only, five per-core,
+trail the caller's own syscall outcome) and
+whether SMP gives it one instance per core — four model-visible, four
+hardware-only, five per-core (CC-9, the retype's heap admission, retired at
+`v0.38.32`),
 each split checked rather than asserted, and each entry paired with the
 theorem that fixes its status.  `enforcementBoundaryPerCore` was, at this round, the canonical
 38-entry boundary plus the one operation SMP adds — the 2PL bracket,

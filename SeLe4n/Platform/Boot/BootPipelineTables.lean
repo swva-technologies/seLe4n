@@ -143,18 +143,30 @@ theorem installBootVSpaceRoot_tablesAbsent (ist : IntermediateState) (id : SeLe4
   · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hk
     exact .inl hk
 
-/-- The idle threads are threads. -/
+/-- The idle threads are threads, and their contexts contexts. -/
 theorem foldl_storeIdleThread_tablesAbsent (L : List SeLe4n.Kernel.Concurrency.CoreId)
     (ist : IntermediateState) (h : tablesAbsent ist.state) :
     tablesAbsent (L.foldl storeIdleThread ist).state := by
   refine tablesAbsent_of_objects h fun k o hk => ?_
-  rcases foldl_storeIdleThread_objects_cases L ist k o hk with hPre | ⟨c, -, hO⟩
+  rcases foldl_storeIdleThread_objects_cases L ist k o hk with hPre | ⟨c, -, hO⟩ | ⟨c, -, hO⟩
   · exact .inl hPre
   · exact .inr (storesNoTable_of_tcb _ hO)
+  · subst hO; exact .inr ⟨fun _ e => (by cases e), fun _ e => (by cases e)⟩
+
+/-- WS-SX SX60.1: a bind rewrites a thread and a context. -/
+theorem bindInitialContext_tablesAbsent (ist : IntermediateState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId)
+    (h : tablesAbsent ist.state) : tablesAbsent (bindInitialContext ist tid scId).state := by
+  refine tablesAbsent_of_objects h fun k o hk => ?_
+  rcases bindInitialContextOnCore_objects_cases ist.state tid scId ist.hAllTables.objects.1 k o hk with
+    hPre | ⟨_, -, -, hO⟩ | ⟨_, -, -, hO⟩
+  · exact .inl hPre
+  · exact .inr (storesNoTable_of_tcb _ hO)
+  · subst hO; exact .inr ⟨fun _ e => (by cases e), fun _ e => (by cases e)⟩
 
 /-- A start rewrites a thread. -/
 theorem startInitialThread_tablesAbsent (ist : IntermediateState) (tid : SeLe4n.ThreadId)
-    (h : tablesAbsent ist.state) : tablesAbsent (startInitialThread ist tid).state := by
+    (h : tablesAbsent ist.state) : tablesAbsent (startInitialThreadUnbound ist tid).state := by
   refine tablesAbsent_of_objects h fun k o hk => ?_
   rcases startInitialThreadOnCore_objects_cases ist.state tid ist.hAllTables.objects.1 k o hk with
     hPre | ⟨_, t', -, hO, -⟩
@@ -251,14 +263,16 @@ theorem bootFromPlatformCheckedStartedFor_tableFacts
       subst hBase
       exact ⟨foldl_storeIdleThread_tablesAbsent _ _ (bootFromPlatformChecked_tablesAbsent config ist0 hChecked),
         (bootFromPlatformChecked_ok_shape config ist0 hChecked).1⟩
-  have hStarted := startInitialThreads_induct (fun i => tablesAbsent i.state)
+  have hStarted := startInitialThreads_induct₂ (fun i => tablesAbsent i.state)
+    (fun i tid scId _ hP => bindInitialContext_tablesAbsent i tid scId hP)
     (fun i tid _ hP => startInitialThread_tablesAbsent i tid hP) _ _ _ hStart hBaseAbsent.1
   have hI := tableFacts_of_tablesAbsent
     (installIrqNodes_tablesAbsent (irqNodeLineCount config)
       (by unfold irqNodeLineCount; omega) started hStarted)
   have hShapeI := installIrqNodes_bootStartShape
     (bootFromPlatformCheckedStartedFor_irqNodesFresh cores config base started hBase hStart)
-    (startInitialThreads_induct bootStartShape
+    (startInitialThreads_induct₂ bootStartShape
+      (fun ist tid scId hb hP => bindInitialContext_preserves_bootStartShape ist tid scId hb hP)
       (fun ist tid hs hP => startInitialThread_preserves_bootStartShape ist tid hs hP)
       _ _ _ hStart (bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape cores config base hBase))
   exact linkBootCapabilities_tableFacts config _ (markBootUntypedsFull_tableFacts config _

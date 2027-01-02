@@ -109,6 +109,13 @@ structure ObservableState where
       TCB, so whether a visible thread is resident somewhere is that thread's
       state: two states that differ only there differ at the next trap. -/
   resident : SeLe4n.Kernel.Concurrency.CoreId → Option SeLe4n.ThreadId
+  /-- **The declassification trail and the refusal ledger, where the observer
+      may read them** (`projectAuditTrail`): the audit reads hand both to the
+      configured monitor alone, and a monitor's clearance dominates every
+      label, so an observer sees them exactly where every label flows to its
+      clearance (`auditTrailObservable`).  Below that an observer sees neither:
+      a row's position counts the rows of labels it cannot see. -/
+  auditTrail : Option (AuditRing × RefusalLedger)
 
 /-- Object observability gate under a labeling context. -/
 noncomputable def objectObservable (ctx : LabelingContext) (observer : IfObserver) (oid : SeLe4n.ObjId) : Bool :=
@@ -799,11 +806,69 @@ noncomputable def projectResident (ctx : LabelingContext) (observer : IfObserver
     | some t => if objectObservable ctx observer t.toObjId then some t else none
     | none => none
 
+/-- The four security labels: the whole label space of the live kernel. -/
+noncomputable def allSecurityLabels : List SecurityLabel :=
+  [{ confidentiality := .low,  integrity := .untrusted },
+   { confidentiality := .low,  integrity := .trusted },
+   { confidentiality := .high, integrity := .untrusted },
+   { confidentiality := .high, integrity := .trusted }]
+
+/-- The enumeration is complete. -/
+theorem mem_allSecurityLabels (l : SecurityLabel) : l ∈ allSecurityLabels := by
+  obtain ⟨c, i⟩ := l
+  cases c <;> cases i <;> decide
+
+/-- **Whether an observer may see the audit trail**: every label flows to its
+clearance, as the audit monitor's must (`validatedAuditMonitorClearance`). -/
+noncomputable def auditTrailObservable (observer : IfObserver) : Bool :=
+  allSecurityLabels.all fun l => securityFlowsTo l observer.clearance
+
+/-- **An observer that cannot see one label cannot see the trail**: whatever a
+hidden subject writes there stays hidden. -/
+theorem auditTrailObservable_of_hidden {observer : IfObserver} {l : SecurityLabel}
+    (h : securityFlowsTo l observer.clearance = false) :
+    auditTrailObservable observer = false := by
+  cases hA : auditTrailObservable observer with
+  | false => rfl
+  | true =>
+    have := List.all_eq_true.mp hA l (mem_allSecurityLabels l)
+    rw [h] at this; cases this
+
+/-- An observer that cannot see one object cannot see the trail. -/
+theorem auditTrailObservable_of_object {ctx : LabelingContext} {observer : IfObserver}
+    {o : SeLe4n.ObjId} (h : objectObservable ctx observer o = false) :
+    auditTrailObservable observer = false := auditTrailObservable_of_hidden h
+
+/-- **The trail and the ledger, for an observer that may read them**. -/
+noncomputable def projectAuditTrail (observer : IfObserver) (st : SystemState) :
+    Option (AuditRing × RefusalLedger) :=
+  if auditTrailObservable observer then
+    some (st.declassificationAudit, st.declassificationRefusals) else none
+
+/-- A step that keeps both records keeps their view. -/
+theorem projectAuditTrail_eq_of_eq {observer : IfObserver} {st st' : SystemState}
+    (h₁ : st'.declassificationAudit = st.declassificationAudit)
+    (h₂ : st'.declassificationRefusals = st.declassificationRefusals) :
+    projectAuditTrail observer st' = projectAuditTrail observer st := by
+  unfold projectAuditTrail; rw [h₁, h₂]
+
+/-- An observer that cannot see the trail sees the same of any two. -/
+theorem projectAuditTrail_eq_of_hidden {observer : IfObserver} (st st' : SystemState)
+    (h : auditTrailObservable observer = false) :
+    projectAuditTrail observer st' = projectAuditTrail observer st := by
+  unfold projectAuditTrail; rw [h]; rfl
+
 /-- A step that keeps the machine keeps the residency view. -/
 theorem projectResident_eq_of_machine_eq {ctx : LabelingContext} {observer : IfObserver}
     {st st' : SystemState} (h : st'.machine = st.machine) :
     projectResident ctx observer st' = projectResident ctx observer st := by
   unfold projectResident; rw [h]
+
+/-- An object write keeps the trail's view. -/
+theorem projectAuditTrail_storeObject {observer : IfObserver} {st st' : SystemState}
+    {id : SeLe4n.ObjId} {obj : KernelObject} (h : storeObject id obj st = .ok ((), st')) :
+    projectAuditTrail observer st' = projectAuditTrail observer st := by
+  unfold storeObject at h; cases h; rfl
 
 /-- **Releasing a hidden thread from every core keeps the residency view**: the
 cores it leaves showed nobody before and after. -/
@@ -1331,6 +1396,7 @@ noncomputable def projectState (ctx : LabelingContext) (observer : IfObserver) (
     freeIds := projectFreeIds ctx observer st
     asidPools := projectAsidPools ctx observer st
     resident := projectResident ctx observer st
+    auditTrail := projectAuditTrail observer st
   }
 
 /-- WS-ZA ZA5.11: **a step that writes only taint words is invisible to every
@@ -1559,11 +1625,36 @@ macro "resident_close" : tactic => `(tactic| first
   | (apply projectResident_low; assumption; all_goals machine_kept)
   | exact projectResident_eq_of_machine_eq (by machine_kept))
 
+/-- **Two low-equivalent runs whose steps keep the trail and the ledger see
+equal ones after them.** -/
+theorem projectAuditTrail_low {ctx : LabelingContext} {observer : IfObserver}
+    {s₁ s₂ s₁' s₂' : SystemState} (hLow : lowEquivalent ctx observer s₁ s₂)
+    (h₁ : projectAuditTrail observer s₁' = projectAuditTrail observer s₁)
+    (h₂ : projectAuditTrail observer s₂' = projectAuditTrail observer s₂) :
+    projectAuditTrail observer s₁' = projectAuditTrail observer s₂' := by
+  rw [h₁, h₂]; exact congrArg ObservableState.auditTrail hLow
+
+/-- **A step keeps the trail's view**: definitionally, by a hypothesis, by a
+simp lemma, or through a step's own frame lemma.  A module that proves a step
+keeps the trail registers that lemma as one more rule, newest first. -/
+syntax "audit_trail_kept" : tactic
+macro_rules | `(tactic| audit_trail_kept) => `(tactic|
+    (apply projectAuditTrail_eq_of_eq <;> (simp; done)))
+macro_rules | `(tactic| audit_trail_kept) => `(tactic| exact projectAuditTrail_storeObject (by assumption))
+macro_rules | `(tactic| audit_trail_kept) => `(tactic| assumption)
+macro_rules | `(tactic| audit_trail_kept) => `(tactic| rfl)
+
+/-- **Close the trail goal of a projection proof whose step keeps it**: over
+one run, or over two low-equivalent runs. -/
+macro "audit_trail_close" : tactic => `(tactic| first
+  | audit_trail_kept
+  | (apply projectAuditTrail_low; assumption; all_goals audit_trail_kept))
+
 /-- WS-SX SX53.2 part 2: **close the pool components of a projection proof**,
-the free ids and the ASID pool table, and the residency record after them, as
-separate goals or as one conjunction. -/
+the free ids and the ASID pool table, the residency record and the audit trail
+after them, as separate goals or as one conjunction. -/
 macro "pools_close" : tactic => `(tactic|
-  ((try (refine ⟨?_, ?_⟩)) <;> (try (refine ⟨?_, ?_⟩));
-    all_goals (try (first | free_ids_close | asid_pools_close | resident_close))))
+  ((try (refine ⟨?_, ?_⟩)) <;> (try (refine ⟨?_, ?_⟩)) <;> (try (refine ⟨?_, ?_⟩));
+    all_goals (try (first | free_ids_close | asid_pools_close | resident_close | audit_trail_close))))
 
 end SeLe4n.Kernel

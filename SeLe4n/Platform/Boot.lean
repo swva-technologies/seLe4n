@@ -118,12 +118,16 @@ structure PlatformConfig where
       Every configured thread is installed `.Inactive` (`bootSafeTcbCheck`); a
       thread named here is the one the first scheduling point of its core may
       dispatch.  A name that is not a stored, inactive, unqueued thread with a
-      positive time slice refuses the boot.  Empty by
+      positive time slice refuses the boot.  (WS-SX SX60.1) Each is started on
+      its configured scheduling context, which the boot configures with the
+      boot time slice and binds to it first (`InitialThread`,
+      `Kernel.bindInitialContextOnCore`); a context that is not a stored,
+      unbound context refuses the boot too.  Empty by
       default, so every configuration that predates the field boots exactly as
       it did.  A platform binding supplies its own
       (`Platform.FFI.bindPlatformConfig`: the labeling's two separation
       witnesses), as it supplies the boot VSpace root. -/
-  initialThreads : List SeLe4n.ThreadId := []
+  initialThreads : List InitialThread := []
   /-- **WS-SX SX5.1**: the root server's reservation, from which the boot builds
       the root task's IPC buffer (`Boot.installRootServer`).  `none` by default,
       so every configuration that predates the field boots exactly as it did. -/
@@ -4052,6 +4056,12 @@ def idleSlotsFreshAt (ist : IntermediateState) : Prop :=
   ∀ c : SeLe4n.Kernel.Concurrency.CoreId,
     ist.state.objects[(idleThreadId c).toObjId]? = none
 
+/-- **WS-SX SX60.2**: no idle context slot is occupied — the freshness the idle
+    store needs of the slots it puts each core's idle context in. -/
+def idleContextSlotsFreshAt (ist : IntermediateState) : Prop :=
+  ∀ c : SeLe4n.Kernel.Concurrency.CoreId,
+    ist.state.objects[(idleSchedContextId c).toObjId]? = none
+
 /-- **WS-SM SM4.G**: folding `installIdleThread` over a list of cores frames any
     `ObjId` `oid` distinct from *every* idle slot the fold touches.  Generalises
     `foldl_installIdleThread_objects_frame` (which fixed `oid` to a particular
@@ -4309,13 +4319,21 @@ theorem storeIdleThread_objects_self (ist : IntermediateState)
       some (KernelObject.tcb (readyIdleThread c)) :=
   storeIdleThreadOnCore_objects_self ist.state c ist.hAllTables.objects.1
 
+/-- **WS-SX SX60.2**: after the store, core `c`'s idle context slot holds the
+    idle context. -/
+theorem storeIdleThread_objects_context (ist : IntermediateState)
+    (c : SeLe4n.Kernel.Concurrency.CoreId) :
+    (storeIdleThread ist c).state.objects[(idleSchedContextId c).toObjId]? =
+      some (KernelObject.schedContext (idleContextOf c)) :=
+  storeIdleThreadOnCore_objects_context ist.state c ist.hAllTables.objects.1
+
 /-- **WS-RR RR5.11**: the store frames the object-store slot of any *distinct*
     ObjId — the analogue of `installIdleThread_objects_ne`. -/
 theorem storeIdleThread_objects_ne (ist : IntermediateState)
     (c : SeLe4n.Kernel.Concurrency.CoreId) (oid : SeLe4n.ObjId)
-    (h : (idleThreadId c).toObjId ≠ oid) :
+    (h : (idleThreadId c).toObjId ≠ oid) (hS : (idleSchedContextId c).toObjId ≠ oid) :
     (storeIdleThread ist c).state.objects[oid]? = ist.state.objects[oid]? :=
-  storeIdleThreadOnCore_objects_ne ist.state c oid ist.hAllTables.objects.1 h
+  storeIdleThreadOnCore_objects_ne ist.state c oid ist.hAllTables.objects.1 h hS
 
 /-- **WS-RR RR5.11** (fold frame): folding `storeIdleThread` writes no scheduler
     field, at any length — every run queue, current slot and domain of the
@@ -4362,14 +4380,27 @@ theorem foldl_storeIdleThread_machine
     over the platform's own objects. -/
 theorem foldl_storeIdleThread_objects_frame_of_not_idle
     (L : List SeLe4n.Kernel.Concurrency.CoreId) (ist : IntermediateState)
-    (oid : SeLe4n.ObjId) (h : ∀ c' ∈ L, (idleThreadId c').toObjId ≠ oid) :
+    (oid : SeLe4n.ObjId) (h : ∀ c' ∈ L, (idleThreadId c').toObjId ≠ oid)
+    (hS : ∀ c' ∈ L, (idleSchedContextId c').toObjId ≠ oid) :
     (L.foldl storeIdleThread ist).state.objects[oid]? = ist.state.objects[oid]? := by
   induction L generalizing ist with
   | nil => rfl
   | cons x xs ih =>
     simp only [List.foldl_cons]
-    rw [ih (storeIdleThread ist x) (fun c' hc' => h c' (List.mem_cons.mpr (Or.inr hc')))]
+    rw [ih (storeIdleThread ist x) (fun c' hc' => h c' (List.mem_cons.mpr (Or.inr hc')))
+      (fun c' hc' => hS c' (List.mem_cons.mpr (Or.inr hc')))]
     exact storeIdleThread_objects_ne ist x oid (h x (List.mem_cons.mpr (Or.inl rfl)))
+      (hS x (List.mem_cons.mpr (Or.inl rfl)))
+
+/-- **WS-SX SX60.2** (fold frame): the fold frames every slot outside the idle
+    objects' range. -/
+theorem foldl_storeIdleThread_objects_frame_of_not_idleObj
+    (L : List SeLe4n.Kernel.Concurrency.CoreId) (ist : IntermediateState)
+    (oid : SeLe4n.ObjId) (h : isIdleObjId oid = false) :
+    (L.foldl storeIdleThread ist).state.objects[oid]? = ist.state.objects[oid]? :=
+  foldl_storeIdleThread_objects_frame_of_not_idle L ist oid
+    (fun c' _ => idleThreadId_toObjId_ne_of_not_isIdleObjId oid h c')
+    (fun c' _ => idleSchedContextId_toObjId_ne_of_not_isIdleObjId oid h c')
 
 /-- **WS-RR RR5.11** (fold frame): the fold frames core `c`'s idle object slot
     when no step targets `c`. -/
@@ -4379,7 +4410,8 @@ theorem foldl_storeIdleThread_objects_frame
     (L.foldl storeIdleThread ist).state.objects[(idleThreadId c).toObjId]? =
       ist.state.objects[(idleThreadId c).toObjId]? :=
   foldl_storeIdleThread_objects_frame_of_not_idle L ist _
-    fun c' hc' => idleThreadId_toObjId_ne (h c' hc')
+    (fun c' hc' => idleThreadId_toObjId_ne (h c' hc'))
+    (fun c' _ => idleSchedContextId_toObjId_ne_idleThreadId c' c)
 
 /-- **WS-RR RR8.16** (the fold at an arbitrary key): every object the fold's store
     holds is either the pre-fold store's object at that key or one of the idle TCBs
@@ -4390,19 +4422,25 @@ theorem foldl_storeIdleThread_objects_cases
     (oid : SeLe4n.ObjId) (obj : KernelObject)
     (h : (L.foldl storeIdleThread ist).state.objects[oid]? = some obj) :
     ist.state.objects[oid]? = some obj ∨
-      ∃ c ∈ L, obj = KernelObject.tcb (readyIdleThread c) := by
+      (∃ c ∈ L, obj = KernelObject.tcb (readyIdleThread c)) ∨
+      ∃ c ∈ L, obj = KernelObject.schedContext (idleContextOf c) := by
   induction L generalizing ist with
   | nil => exact Or.inl h
   | cons x xs ih =>
     simp only [List.foldl_cons] at h
-    rcases ih (storeIdleThread ist x) h with hStep | ⟨c, hc, hEq⟩
+    rcases ih (storeIdleThread ist x) h with hStep | ⟨c, hc, hEq⟩ | ⟨c, hc, hEq⟩
     · by_cases hKey : (idleThreadId x).toObjId = oid
       · subst hKey
         rw [storeIdleThread_objects_self ist x] at hStep
-        exact Or.inr ⟨x, List.mem_cons_self .., by injection hStep with hStep; exact hStep.symm⟩
-      · rw [storeIdleThread_objects_ne ist x oid hKey] at hStep
-        exact Or.inl hStep
-    · exact Or.inr ⟨c, List.mem_cons.mpr (Or.inr hc), hEq⟩
+        exact Or.inr (Or.inl ⟨x, List.mem_cons_self .., by injection hStep with hStep; exact hStep.symm⟩)
+      · by_cases hKeyS : (idleSchedContextId x).toObjId = oid
+        · subst hKeyS
+          rw [storeIdleThread_objects_context ist x] at hStep
+          exact Or.inr (Or.inr ⟨x, List.mem_cons_self .., by injection hStep with hStep; exact hStep.symm⟩)
+        · rw [storeIdleThread_objects_ne ist x oid hKey hKeyS] at hStep
+          exact Or.inl hStep
+    · exact Or.inr (Or.inl ⟨c, List.mem_cons.mpr (Or.inr hc), hEq⟩)
+    · exact Or.inr (Or.inr ⟨c, List.mem_cons.mpr (Or.inr hc), hEq⟩)
 
 /-- **WS-RR RR5.11** (the fold's payoff, mirroring
     `foldl_installIdleThread_installs`): folding `storeIdleThread` over a list
@@ -4428,6 +4466,60 @@ theorem foldl_storeIdleThread_installs
       rw [foldl_storeIdleThread_objects_frame xs (storeIdleThread ist c) c
         (fun c' hc' heq => hxs (heq ▸ hc'))]
       exact storeIdleThread_objects_self ist c
+
+/-- **WS-SX SX60.2** (the fold at a key, with the key): an object the fold's
+    store holds is the pre-fold store's, core `c`'s idle TCB at `c`'s idle
+    thread slot, or core `c`'s idle context at `c`'s idle context slot. -/
+theorem foldl_storeIdleThread_objects_cases_keyed
+    (L : List SeLe4n.Kernel.Concurrency.CoreId) (ist : IntermediateState)
+    (oid : SeLe4n.ObjId) (obj : KernelObject)
+    (h : (L.foldl storeIdleThread ist).state.objects[oid]? = some obj) :
+    ist.state.objects[oid]? = some obj ∨
+      (∃ c ∈ L, oid = (idleThreadId c).toObjId ∧ obj = KernelObject.tcb (readyIdleThread c)) ∨
+      ∃ c ∈ L, oid = (idleSchedContextId c).toObjId ∧
+        obj = KernelObject.schedContext (idleContextOf c) := by
+  induction L generalizing ist with
+  | nil => exact Or.inl h
+  | cons x xs ih =>
+    simp only [List.foldl_cons] at h
+    rcases ih (storeIdleThread ist x) h with hStep | ⟨c, hc, hK, hEq⟩ | ⟨c, hc, hK, hEq⟩
+    · by_cases hKey : (idleThreadId x).toObjId = oid
+      · subst hKey
+        rw [storeIdleThread_objects_self ist x] at hStep
+        exact Or.inr (Or.inl ⟨x, List.mem_cons_self .., rfl,
+          by injection hStep with hStep; exact hStep.symm⟩)
+      · by_cases hKeyS : (idleSchedContextId x).toObjId = oid
+        · subst hKeyS
+          rw [storeIdleThread_objects_context ist x] at hStep
+          exact Or.inr (Or.inr ⟨x, List.mem_cons_self .., rfl,
+            by injection hStep with hStep; exact hStep.symm⟩)
+        · rw [storeIdleThread_objects_ne ist x oid hKey hKeyS] at hStep
+          exact Or.inl hStep
+    · exact Or.inr (Or.inl ⟨c, List.mem_cons.mpr (Or.inr hc), hK, hEq⟩)
+    · exact Or.inr (Or.inr ⟨c, List.mem_cons.mpr (Or.inr hc), hK, hEq⟩)
+
+/-- **WS-SX SX60.2**: folding `storeIdleThread` over a list containing `c`
+    leaves core `c`'s idle context in the object store. -/
+theorem foldl_storeIdleThread_installs_context
+    (c : SeLe4n.Kernel.Concurrency.CoreId) (L : List SeLe4n.Kernel.Concurrency.CoreId)
+    (ist : IntermediateState) (hc : c ∈ L) :
+    (L.foldl storeIdleThread ist).state.objects[(idleSchedContextId c).toObjId]? =
+      some (KernelObject.schedContext (idleContextOf c)) := by
+  induction L generalizing ist with
+  | nil => exact (List.not_mem_nil hc).elim
+  | cons x xs ih =>
+    simp only [List.foldl_cons]
+    by_cases hxs : c ∈ xs
+    · exact ih (storeIdleThread ist x) hxs
+    · have hxc : c = x := by
+        rcases List.mem_cons.mp hc with h | h
+        · exact h
+        · exact (hxs h).elim
+      subst hxc
+      rw [foldl_storeIdleThread_objects_frame_of_not_idle xs (storeIdleThread ist c) _
+        (fun c' _ => (idleSchedContextId_toObjId_ne_idleThreadId c c').symm)
+        (fun c' hc' heq => hxs (idleSchedContextId_toObjId_injective heq ▸ hc'))]
+      exact storeIdleThread_objects_context ist c
 
 -- ============================================================================
 -- WS-RR RR5.13: the checked boot entry that stores per-core idle threads
@@ -5353,17 +5445,18 @@ theorem bootFromPlatformChecked_ok_interruptLineCount (config : PlatformConfig)
     show (bootFromPlatform config).state.machine.interruptLineCount = _
     exact bootFromPlatform_machine_interruptLineCount config
 
-/-- The idle store adds at most one index entry: it stores one TCB. -/
+/-- The idle store adds at most two index entries: it stores one context
+(WS-SX SX60.2) and one TCB. -/
 theorem storeIdleThread_objectIndex_length_le (ist : IntermediateState)
     (c : SeLe4n.Kernel.Concurrency.CoreId) :
-    (storeIdleThread ist c).state.objectIndex.length ≤ ist.state.objectIndex.length + 1 :=
+    (storeIdleThread ist c).state.objectIndex.length ≤ ist.state.objectIndex.length + 2 :=
   storeIdleThreadOnCore_objectIndex_length_le ist.state c
 
-/-- ...so the fold adds at most one per core. -/
+/-- ...so the fold adds at most two per core. -/
 theorem foldl_storeIdleThread_objectIndex_length_le
     (cores : List SeLe4n.Kernel.Concurrency.CoreId) (ist : IntermediateState) :
     (cores.foldl storeIdleThread ist).state.objectIndex.length ≤
-      ist.state.objectIndex.length + cores.length := by
+      ist.state.objectIndex.length + 2 * cores.length := by
   induction cores generalizing ist with
   | nil => simp
   | cons c rest ih =>
@@ -5375,7 +5468,7 @@ theorem foldl_storeIdleThread_objectIndex_length_le
 /-- **PR #889 review round 18**: a successful production boot satisfies
     `objectCountBounded`.
 
-    The budget conjunct reserves `numCores` slots, so any core list no longer
+    The budget conjunct reserves two slots per model core (an idle thread and its context), so any core list no longer
     than the model's — every binding's, by `PlatformBinding.coreCountLe` —
     leaves the object count inside `maxObjects` (WS-UC UC2: the count is the
     object table's size, which the ghost index's length equals on every booted
@@ -5399,9 +5492,9 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_objectCountBounded
         have hBudget := PlatformConfig.wellFormed_objectBudgetRespected config hWf
         unfold objectBudgetRespected at hBudget
         have hBudget' : config.initialObjects.length + 1 +
-            SeLe4n.Kernel.Concurrency.numCores + InterruptLineSet.capacity + rootServerPages ≤
+            2 * SeLe4n.Kernel.Concurrency.numCores + InterruptLineSet.capacity + rootServerPages ≤
               maxObjects :=
-          Nat.le_trans (by have := SeLe4n.Kernel.Concurrency.numCores_le_max; omega)
+          Nat.le_trans (by have := SeLe4n.Kernel.Concurrency.twoNumCores_le_max; omega)
             (decide_eq_true_eq.mp hBudget)
         have hChecked := bootFromPlatformChecked_ok_objectIndex_length_le config base hBase
         have hFold := foldl_storeIdleThread_objectIndex_length_le cores base
@@ -5439,9 +5532,9 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_objectIndex_room
         have hBudget := PlatformConfig.wellFormed_objectBudgetRespected config hWf
         unfold objectBudgetRespected at hBudget
         have hBudget' : config.initialObjects.length + 1 +
-            SeLe4n.Kernel.Concurrency.numCores + InterruptLineSet.capacity + rootServerPages ≤
+            2 * SeLe4n.Kernel.Concurrency.numCores + InterruptLineSet.capacity + rootServerPages ≤
               maxObjects :=
-          Nat.le_trans (by have := SeLe4n.Kernel.Concurrency.numCores_le_max; omega)
+          Nat.le_trans (by have := SeLe4n.Kernel.Concurrency.twoNumCores_le_max; omega)
             (decide_eq_true_eq.mp hBudget)
         have hChecked := bootFromPlatformChecked_ok_objectIndex_length_le config base hBase
         have hFold := foldl_storeIdleThread_objectIndex_length_le cores base
@@ -6033,7 +6126,9 @@ def bootCNodeShape (cn : CNode) : Prop :=
     and safe space-slot capabilities. -/
 def bootTcbShape (tcb : TCB) : Prop :=
   tcb.pendingMessage = none ∧ tcb.ipcState = .ready ∧
-  tcb.schedContextBinding = .unbound ∧
+  -- WS-SX SX60.1: an initial thread holds its own context, bound by the
+  -- start; no boot thread holds a donated one.
+  (∀ scId owner, tcb.schedContextBinding ≠ .donated scId owner) ∧
   tcb.replyObject = none ∧
   tcb.pendingReceiveReply = none ∧
   -- WS-WQ WQ3.3: a thread on no run queue holds no link of the shared pair
@@ -6055,8 +6150,11 @@ def bootObjectShapeOffLinks (obj : KernelObject) : Prop :=
   (∀ tcb, obj = .tcb tcb → bootTcbShape tcb) ∧
   (∀ vs, obj = .vspaceRoot vs →
     SeLe4n.Platform.RPi5.VSpaceBoot.bootVSpaceRootMappingsSafe vs) ∧
+  -- WS-SX SX60.1: an initial thread's context, bound by the start, has its
+  -- whole budget (`refill_new`).
   (∀ sc, obj = .schedContext sc →
-    schedContextWellFormed sc ∧ sc.boundThread = none ∧ sc.scReply = none ∧
+    schedContextWellFormed sc ∧ (sc.boundThread = none ∨ 0 < sc.budgetRemaining.val) ∧
+      sc.scReply = none ∧
       sc.releaseCoreCode = noReleaseCoreWord ∧ sc.consumed = 0 ∧
       sc.yieldFromCode = 0 ∧ sc.notificationCode = 0) ∧
   (∀ r, obj = .reply r →
@@ -6126,11 +6224,12 @@ theorem bootSafeObject_bootObjectShape {obj : KernelObject} (h : bootSafeObject 
     fun tcb hEq =>
       let t := h.2.2.2.1 tcb hEq
       let r := t.2.2.2.2.2.2.2.2.2
-      ⟨t.1, t.2.1, t.2.2.1, t.2.2.2.1, t.2.2.2.2.1,
+      ⟨t.1, t.2.1, (fun _ _ e => by rw [t.2.2.1] at e; cases e), t.2.2.2.1, t.2.2.2.2.1,
        fun _ => ⟨t.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.1⟩, r.1.1, r.2⟩,
     fun vs hEq =>
       SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeUserVSpaceRoot_mappingsSafe (hMappings vs hEq),
-    h.2.2.2.2.2.1, h.2.2.2.2.2.2.1,
+    fun sc hEq => let c := h.2.2.2.2.2.1 sc hEq; ⟨c.1, Or.inl c.2.1, c.2.2⟩,
+    h.2.2.2.2.2.2.1,
     fun f e => absurd e (h.2.2.2.2.2.2.2.1 f), fun p e => absurd e (h.2.2.2.2.2.2.2.2 p)⟩,
    fun cn hEq => (h.2.2.1 cn hEq).2.2.2,
    fun tcb hEq => (h.2.2.2.1 tcb hEq).2.2.2.2.2.2.2.2.2.1.2⟩
@@ -6165,16 +6264,71 @@ theorem readyIdleThread_spaceSlotCaps_safe (c : SeLe4n.Kernel.Concurrency.CoreId
     rfl
   rw [hN]; rfl
 
+/-- **WS-SX SX60.2**: the idle thread holds its own context, never a donated
+    one. -/
+theorem readyIdleThread_notDonated (c : SeLe4n.Kernel.Concurrency.CoreId) :
+    ∀ scId owner, (readyIdleThread c).schedContextBinding ≠ .donated scId owner := by
+  intro scId owner e
+  have hW := idleSchedContextId_word_ne_zero c
+  unfold TCB.schedContextBinding SchedContextBinding.ofCodes at e
+  simp [readyIdleThread, createIdleThread, hW] at e
+
+/-- **WS-SX SX60.1**: the configured context a bind leaves is boot-shaped: well
+formed, its whole budget positive, bound to its thread, and every link word the
+boot shape reads kept from the stored context. -/
+theorem initialContextOf_shape (slice now : UInt64) (tid : SeLe4n.ThreadId) (sc : SchedContext)
+    (hS : 0 < slice.toNat) (hT : tid.word ≠ 0) :
+    let sc' := initialContextOf slice now tid sc
+    schedContextWellFormed sc' ∧ 0 < sc'.budgetRemaining.val ∧ sc'.boundThread = some tid ∧
+      sc'.scReply = sc.scReply ∧ sc'.releaseCoreCode = noReleaseCoreWord ∧
+      sc'.consumed = sc.consumed ∧ sc'.yieldFromCode = sc.yieldFromCode ∧
+      sc'.notificationCode = sc.notificationCode := by
+  refine ⟨?_, ?_, ?_, rfl, rfl, rfl, rfl, rfl⟩
+  · exact refillNew_schedContextWellFormed _ now (by exact hS) (Nat.le_refl _)
+  · exact hS
+  · simp only [initialContextOf, SchedContext.boundThread]
+    exact SeLe4n.ThreadId.ofLinkCode_linkCode _ (fun h => hT (by cases h; rfl))
+
+/-- **WS-SX SX60.2**: core `c`'s idle thread is bound to core `c`'s idle
+    context. -/
+theorem readyIdleThread_binding (c : SeLe4n.Kernel.Concurrency.CoreId) :
+    (readyIdleThread c).schedContextBinding = .bound (idleSchedContextId c) := by
+  have hW := idleSchedContextId_word_ne_zero c
+  unfold TCB.schedContextBinding SchedContextBinding.ofCodes
+  simp [readyIdleThread, createIdleThread, hW]
+
+/-- **WS-SX SX60.2**: core `c`'s idle context is bound to core `c`'s idle
+    thread. -/
+theorem idleContextOf_boundThread (c : SeLe4n.Kernel.Concurrency.CoreId) :
+    (idleContextOf c).boundThread = some (idleThreadId c) :=
+  (initialContextOf_shape (default : SchedulerState).configDefaultTimeSlice 0 (idleThreadId c)
+    (SchedContext.empty (idleSchedContextId c)) (by decide)
+    (fun h => idleThreadId_ne_reserved c (by
+      cases e : idleThreadId c; rw [e] at h; cases h; rfl))).2.2.1
+
 /-- **WS-BP BP3.5**: the stored idle TCB has the boot shape — it is
     `createIdleThread`'s structure defaults with `threadState := .Ready`, and
     every clean-state field the TCB arm reads is a default. -/
 theorem readyIdleThread_bootObjectShape (c : SeLe4n.Kernel.Concurrency.CoreId) :
     bootObjectShape (.tcb (readyIdleThread c)) := by
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩ <;> intro x hx <;> cases hx
-  · exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩,
+  · exact ⟨rfl, rfl, readyIdleThread_notDonated c, rfl, rfl, fun _ => ⟨rfl, rfl⟩,
       (bootSpaceSlotsSafe_of_check (readyIdleThread_spaceSlotCaps_safe c) (by simp [TCB.spaceLinksClear, readyIdleThread,
         createIdleThread])).1, rfl, rfl⟩
   · simp [TCB.spaceLinksClear, readyIdleThread, createIdleThread]
+
+
+/-- **WS-SX SX60.2**: core `c`'s idle context is boot-shaped: well formed, its
+whole budget positive, and every link word clear. -/
+theorem idleContextOf_bootObjectShape (c : SeLe4n.Kernel.Concurrency.CoreId) :
+    bootObjectShape (.schedContext (idleContextOf c)) := by
+  obtain ⟨hWf, hB, -, hR, hRc, hC, hY, hN⟩ :=
+    initialContextOf_shape (default : SchedulerState).configDefaultTimeSlice 0 (idleThreadId c)
+      (SchedContext.empty (idleSchedContextId c)) (by decide)
+      (fun h => idleThreadId_ne_reserved c (by
+        cases e : idleThreadId c; rw [e] at h; cases h; rfl))
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩ <;> intro x hx <;> cases hx
+  exact ⟨hWf, Or.inr hB, hR, hRc, hC, hY, hN⟩
 
 -- ============================================================================
 -- V4-A4b: Boot-safe object bridge — connect boot state objects to bootSafe
@@ -6338,6 +6492,30 @@ theorem idleSlotsFreshAt_of_idleSlotsReserved
       rw [hEmpty] at hBase
       simp at hBase
 
+/-- **WS-SX SX60.2**: the reservation keeps the idle context slots fresh too. -/
+theorem idleContextSlotsFreshAt_of_idleSlotsReserved
+    (config : PlatformConfig) (h : idleSlotsReserved config = true) :
+    idleContextSlotsFreshAt (bootFromPlatform config) := by
+  have hObjs := idleSlotsReserved_initialObjects config h
+  intro c
+  cases hLook : (bootFromPlatform config).state.objects[(idleSchedContextId c).toObjId]? with
+  | none => rfl
+  | some o =>
+    exfalso
+    have hLook' : (foldObjects config.initialObjects
+        (bootInitial config)).state.objects[(idleSchedContextId c).toObjId]? =
+          some o := by
+      have hb := hLook
+      unfold bootFromPlatform at hb
+      rwa [applyMachineConfig_objects_eq] at hb
+    rcases foldObjects_objects_reachable config.initialObjects _ _ _ hLook' with
+      ⟨e, hMem, hId, _hObj⟩ | hBase
+    · exact idleSchedContextId_toObjId_ne_of_not_isIdleObjId e.id (hObjs e hMem) c hId.symm
+    · have hEmpty : (bootInitial config).state.objects[(idleSchedContextId c).toObjId]? = none := by
+        exact bootInitial_objects_getElem? _ _
+      rw [hEmpty] at hBase
+      simp at hBase
+
 /-- AK8-A: If the base-state has no untyped objects and the config satisfies
 `untypedRegionsDisjoint`, the post-boot object store satisfies the runtime
 `untypedRegionsDisjoint` invariant. Uses `foldObjects_objects_reachable` to
@@ -6433,6 +6611,29 @@ theorem cdtLinksAgree_of_bootEmpty {st : SystemState}
     | tcb t => exact TCB.spaceLinkAt_of_spaceLinksClear ((hClear _ _ hO).2 t rfl) r.slot f
     | _ => rfl
 
+/-- **WS-SX SX60.1**: in a boot-shaped state whose threads and contexts name
+each other, a thread naming a context holds it bound, and the context names it
+back with budget left (`refill_new`'s whole budget). -/
+theorem bootShape_boundContext {st : SystemState}
+    (hBS : ∀ (oid : SeLe4n.ObjId) (obj : KernelObject),
+      st.objects[oid]? = some obj → bootObjectShapeOffLinks obj)
+    (hSCB : schedContextBindingConsistent st) {tid : SeLe4n.ThreadId} {tcb : TCB}
+    {scId : SeLe4n.SchedContextId} (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
+    (hS : tcb.schedContextBinding.scId? = some scId) :
+    tcb.schedContextBinding = .bound scId ∧ ∃ sc, st.objects[scId.toObjId]? = some (.schedContext sc) ∧
+      sc.boundThread = some tid ∧ 0 < sc.budgetRemaining.val := by
+  have hND := ((hBS _ _ hT).2.2.2.1 tcb rfl).2.2.1
+  cases hb : tcb.schedContextBinding with
+  | unbound => rw [hb] at hS; cases hS
+  | donated s o => exact absurd hb (hND s o)
+  | bound s =>
+    rw [hb] at hS; cases hS
+    obtain ⟨sc, hSc, hBt⟩ := hSCB.1 tid tcb hT scId hb
+    refine ⟨rfl, sc, hSc, hBt, ?_⟩
+    rcases ((hBS _ _ hSc).2.2.2.2.2.1 sc rfl).2.1 with h | h
+    · rw [hBt] at h; cases h
+    · exact h
+
 /-- **WS-BP BP3.5**: **the proof-layer invariant bundle of any boot-shaped
     state** — one argument for every boot this tree has, stated over what a
     boot leaves rather than over one boot's construction.
@@ -6470,7 +6671,8 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
     (hRefill : ist.state.refillsSound)
     (hFresh : ist.state.idPoolsFresh) (hPlaced : idPoolsPlaced ist.state.idPools)
     (hCounted : ist.state.idPoolsCounted) (hIndexed : ist.state.objectIndexBounded)
-    (hMappings : ist.state.liveMappingsRecorded) :
+    (hMappings : ist.state.liveMappingsRecorded)
+    (hSCB : schedContextBindingConsistent ist.state) :
     Architecture.proofLayerInvariantBundle ist.state := by
   obtain ⟨hTlb, hShoot, hPerCoreTlb, hPerCoreICache, hAudit⟩ := hFields
   obtain ⟨hComp, hAcyc, hLinks, hTreeShape, hKinds, hGeom, hCarves⟩ := hTree
@@ -6523,15 +6725,18 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
     · -- Z7: donationChainAcyclic (vacuous: boot TCBs have .unbound binding)
       intro tid1 _ tcb1 _ _ _ h1 _ hB1 _
       have hTcb1 := (hBS tid1.toObjId _ h1).2.2.2.1 tcb1 rfl
-      rw [hTcb1.2.2.1] at hB1; cases hB1
+      exact absurd hB1 (hTcb1.2.2.1 _ _)
     · -- Z7: donationOwnerValid (vacuous: no donated bindings at boot)
       intro tid tcb _ _ h hBinding
       have hTcb := (hBS tid.toObjId _ h).2.2.2.1 tcb rfl
-      rw [hTcb.2.2.1] at hBinding; cases hBinding
+      exact absurd hBinding (hTcb.2.2.1 _ _)
     · -- Z7: donationBudgetTransfer (vacuous: all TCBs have .unbound → scId? = none)
-      intro tid1 _ tcb1 _ _ h1 _ _ hB1 _
-      have hTcb1 := (hBS tid1.toObjId _ h1).2.2.2.1 tcb1 rfl
-      simp [hTcb1.2.2.1, SchedContextBinding.scId?] at hB1
+      intro tid1 tid2 tcb1 tcb2 _ h1 h2 hNe hB1 hB2
+      obtain ⟨-, sc1, hSc1, hBt1, -⟩ := bootShape_boundContext hBS hSCB h1 hB1
+      obtain ⟨-, sc2, hSc2, hBt2, -⟩ := bootShape_boundContext hBS hSCB h2 hB2
+      rw [hSc1] at hSc2; cases hSc2
+      rw [hBt1] at hBt2; cases hBt2
+      exact hNe rfl
     · -- WS-SM SM6.D (PR #822): replyCallerLinkage (vacuous — boot TCBs have
       -- replyObject = none, boot Replies have caller = none and boot TCBs are
       -- ready).
@@ -6559,7 +6764,7 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
     · -- IPC de-threading D6: donationOwnerUnique (vacuous — boot TCBs are .unbound).
       intro tidA _ tcbA _ _ _ _ hA _ hBA _
       have hTcb := (hBS tidA.toObjId _ hA).2.2.2.1 tcbA rfl
-      rw [hTcb.2.2.1] at hBA; cases hBA
+      exact absurd hBA (hTcb.2.2.1 _ _)
   -- 4. ipcSchedulerCouplingInvariantBundle
   have hCouplingBundle : ipcSchedulerCouplingInvariantBundle
       ist.state := by
@@ -6613,19 +6818,19 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
       cases hMem
     · -- Z9-A: schedContextStoreConsistent — all TCBs have .unbound binding at boot
       intro tid tcb hObj scId hBinding
-      have hTcbProps := (hBS tid.toObjId _ hObj).2.2.2.1 tcb rfl
-      rw [hTcbProps.2.2.1] at hBinding
-      simp [SchedContextBinding.scId?] at hBinding
+      obtain ⟨-, sc, hSc, -, -⟩ := bootShape_boundContext hBS hSCB hObj hBinding
+      exact ⟨sc, hSc⟩
     · -- Z9-B: schedContextNotDualBound — all TCBs have .unbound at boot, so no scId matches
       intro tid₁ tid₂ tcb₁ tcb₂ scId h₁ h₂ hB₁ hB₂
-      have hTcb₁ := (hBS tid₁.toObjId _ h₁).2.2.2.1 tcb₁ rfl
-      rw [hTcb₁.2.2.1] at hB₁
-      simp [SchedContextBinding.scId?] at hB₁
+      obtain ⟨-, sc1, hSc1, hBt1, -⟩ := bootShape_boundContext hBS hSCB h₁ hB₁
+      obtain ⟨-, sc2, hSc2, hBt2, -⟩ := bootShape_boundContext hBS hSCB h₂ hB₂
+      rw [hSc1] at hSc2; cases hSc2
+      rw [hBt1] at hBt2; cases hBt2; rfl
     · -- Z9-C: schedContextRunQueueConsistent — every boot TCB is `.unbound`,
       -- so no runnable thread names a scheduling context.
       intro tid _ tcb hObj scId hBinding
-      rw [((hBS tid.toObjId _ hObj).2.2.2.1 tcb rfl).2.2.1] at hBinding
-      simp [SchedContextBinding.scId?] at hBinding
+      obtain ⟨-, sc, hSc, -, hPos⟩ := bootShape_boundContext hBS hSCB hObj hBinding
+      exact ⟨sc, hSc, hPos⟩
     · -- AM4-F (AL6-C.hygiene): lifecycleObjectTypeLockstep at boot.
       -- The builder's `hLifecycleConsistent` already witnesses
       -- `objectTypeMetadataConsistent`, which is semantically stronger
@@ -6657,22 +6862,28 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
       | none => trivial
       | some tcb =>
         have hObj := (SystemState.getTcb?_eq_some_iff _ tid tcb).mp hGet
-        simp only [((hBS tid.toObjId _ hObj).2.2.2.1 tcb rfl).2.2.1]
+        show match tcb.schedContextBinding with
+          | .unbound => True
+          | .bound scId | .donated scId _ =>
+            match ist.state.getSchedContext? scId with
+            | some sc => sc.budgetRemaining.val > 0
+            | none => True
+        cases hb : tcb.schedContextBinding with
+        | unbound => trivial
+        | bound s =>
+          obtain ⟨-, sc, hSc, -, hPos⟩ := bootShape_boundContext hBS hSCB hObj (by rw [hb]; rfl)
+          dsimp only
+          rw [(SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hSc]; exact hPos
+        | donated s o => exact absurd hb (((hBS _ _ hObj).2.2.2.1 tcb rfl).2.2.1 s o)
     · -- currentBudgetPositive: current = none at boot
       simp [currentBudgetPositive, hCur]
     · -- schedContextsWellFormed: boot-safe SchedContexts are well-formed (Z9-I)
       intro oid sc hObj
       exact ((hBS oid _ hObj).2.2.2.2.2.1 sc rfl).1
     · exact hReplenish
-    · -- schedContextBindingConsistent: all TCBs have .unbound at boot
-      constructor
-      · intro tid tcb hTcb scId hBound
-        have hTcbProps := (hBS tid.toObjId _ hTcb).2.2.2.1 tcb rfl
-        rw [hTcbProps.2.2.1] at hBound; cases hBound
-      · intro scId sc hSc tid hBound
-        -- At boot, all SchedContexts have boundThread = none (Z9-I bootSafeObject)
-        have hNone := ((hBS scId.toObjId _ hSc).2.2.2.2.2.1 sc rfl).2.1
-        rw [hNone] at hBound; cases hBound
+    · -- schedContextBindingConsistent: WS-SX SX60.1, each initial thread and its
+      -- context name each other
+      exact hSCB
     · exact hEffective
   -- AG7-D, WS-ZA ZA4.4: waitRingsConsistent — boot notifications
   -- have empty queues, no boot TCB is blocked on anything, and no boot TCB
@@ -6826,6 +7037,24 @@ theorem bootFromPlatformChecked_ok_idleSlotsFreshAt (config : PlatformConfig)
       (idleThreadId_toObjId_ne_of_not_isIdleObjId entry.id hVs c).symm]
     exact hFresh c
 
+/-- **WS-SX SX60.2**: a successful checked boot leaves every idle context slot
+    fresh. -/
+theorem bootFromPlatformChecked_ok_idleContextSlotsFreshAt (config : PlatformConfig)
+    (ist : IntermediateState) (h : bootFromPlatformChecked config = .ok ist) :
+    idleContextSlotsFreshAt ist := by
+  obtain ⟨hWf, _, hShape⟩ := bootFromPlatformChecked_ok_shape config ist h
+  have hRes := PlatformConfig.wellFormed_idleSlotsReserved config hWf
+  have hFresh := idleContextSlotsFreshAt_of_idleSlotsReserved config hRes
+  intro c
+  rcases hShape with ⟨_, rfl⟩ | ⟨entry, hSome, rfl⟩
+  · rw [bootEnableInterruptsOp_objects_eq]
+    exact hFresh c
+  · rw [bootEnableInterruptsOp_objects_eq]
+    have hVs := idleSlotsReserved_bootVSpaceRoot config hRes entry hSome
+    rw [installBootVSpaceRoot_objects_ne _ _ _ _
+      (idleSchedContextId_toObjId_ne_of_not_isIdleObjId entry.id hVs c).symm]
+    exact hFresh c
+
 /-- **WS-RR RR5.12** (the boot scheduler, characterised): the production boot
     state's scheduler is the default one — the checked boot leaves it
     (`bootFromPlatformChecked_ok_scheduler_eq`) and the idle fold writes no
@@ -6916,13 +7145,18 @@ theorem bootFromPlatformCheckedWithIdleThreads_preserves_platform_objects
   rw [bootFromPlatformCheckedWithIdleThreads_map_ok config ist hChecked] at h
   injection h with h
   subst h
+  have hFreshS := bootFromPlatformChecked_ok_idleContextSlotsFreshAt config ist hChecked
   rw [foldl_storeIdleThread_objects_frame_of_not_idle
-    SeLe4n.Kernel.Concurrency.allCores ist oid (fun c' _ hEq => ?_)]
+    SeLe4n.Kernel.Concurrency.allCores ist oid (fun c' _ hEq => ?_) (fun c' _ hEq => ?_)]
   · exact hPlat
   · -- If `oid` were an idle slot, freshness (`= none`) would contradict `hPlat`.
     have hAt : ist.state.objects[(idleThreadId c').toObjId]? = some o := by
       rw [hEq]; exact hPlat
     rw [hFresh c'] at hAt
+    simp at hAt
+  · have hAt : ist.state.objects[(idleSchedContextId c').toObjId]? = some o := by
+      rw [hEq]; exact hPlat
+    rw [hFreshS c'] at hAt
     simp at hAt
 
 /-- PR #889 review round 5: after the declared-cores boot, a core the binding
@@ -7076,8 +7310,7 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_objects_of_mem
       unfold idleSlotsReserved at hRes
       simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at hRes
       exact SeLe4n.Kernel.isIdleObjId_false_of_window (hRes.1 e hMem).1
-    rw [foldl_storeIdleThread_objects_frame_of_not_idle cores base e.id
-      (fun c _ => SeLe4n.Kernel.idleThreadId_toObjId_ne_of_not_isIdleObjId e.id hNotIdle c)]
+    rw [foldl_storeIdleThread_objects_frame_of_not_idleObj cores base e.id hNotIdle]
     exact bootFromPlatformChecked_ok_objects_of_mem config base hChecked e hMem
 
 -- ============================================================================
@@ -7158,6 +7391,39 @@ theorem bootFromPlatformChecked_ok_tcb_bootSafeFields (config : PlatformConfig)
     rw [hEmpty] at hBase
     simp at hBase
 
+/-- **WS-SX SX60.1**: every scheduling context a successful checked boot
+    installs is unbound: a configured one passed `bootSafeObjectCheck`. -/
+theorem bootFromPlatformChecked_ok_schedContext_unbound (config : PlatformConfig)
+    (ist : IntermediateState) (h : bootFromPlatformChecked config = .ok ist)
+    (oid : SeLe4n.ObjId) (sc : SchedContext)
+    (hObj : ist.state.objects[oid]? = some (KernelObject.schedContext sc)) :
+    sc.boundThread = none := by
+  obtain ⟨_, hSafe, hShape⟩ := bootFromPlatformChecked_ok_shape config ist h
+  have hPlain : (bootFromPlatform config).state.objects[oid]? =
+      some (KernelObject.schedContext sc) := by
+    rcases hShape with ⟨_, rfl⟩ | ⟨entry, _, rfl⟩
+    · rwa [bootEnableInterruptsOp_objects_eq] at hObj
+    · rw [bootEnableInterruptsOp_objects_eq] at hObj
+      by_cases hEq : entry.id = oid
+      · subst hEq
+        rw [installBootVSpaceRoot_objects_lookup] at hObj
+        exact absurd hObj (by simp)
+      · rwa [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hObj
+  have hLook' : (foldObjects config.initialObjects
+      (bootInitial config)).state.objects[oid]? =
+        some (KernelObject.schedContext sc) := by
+    unfold bootFromPlatform at hPlain
+    rwa [applyMachineConfig_objects_eq] at hPlain
+  rcases foldObjects_objects_reachable config.initialObjects _ _ _ hLook' with
+    ⟨e, hMem, _, hEObj⟩ | hBase
+  · have hCheck : bootSafeObjectCheck e.obj = true := List.all_eq_true.mp hSafe e hMem
+    rw [hEObj] at hCheck
+    exact ((bootSafeObjectCheck_sound _ hCheck).2.2.2.2.2.1 sc rfl).2.1
+  · have hEmpty : (bootInitial config).state.objects[oid]? = none := by
+      exact bootInitial_objects_getElem? _ _
+    rw [hEmpty] at hBase
+    simp at hBase
+
 /-- WS-ZA ZA4.5: the checked boot's run queues agree with its threads' links —
 its queues and ends are the default (empty) ones, and every configured TCB
 claims no run-queue place (`bootSafeTcbCheck`). -/
@@ -7176,16 +7442,20 @@ stored TCB claims no place and no queue is written
 (`storeIdleThreadOnCore_runQueueRefined`). -/
 theorem foldl_storeIdleThread_runQueueRefined (L : List SeLe4n.Kernel.Concurrency.CoreId)
     (ist : IntermediateState) (hR : ist.state.runQueueRefined)
-    (hOff : ∀ c ∈ L, ∀ c', (ist.state.scheduler.runQueueOnCore c').contains (idleThreadId c) = false) :
+    (hOff : ∀ c ∈ L, ∀ c', (ist.state.scheduler.runQueueOnCore c').contains (idleThreadId c) = false)
+    (hOffS : ∀ c ∈ L, ∀ c', (ist.state.scheduler.runQueueOnCore c').contains
+      ⟨(idleSchedContextId c).toObjId.word⟩ = false) :
     (L.foldl storeIdleThread ist).state.runQueueRefined := by
   induction L generalizing ist with
   | nil => exact hR
   | cons x xs ih =>
+    have hS : (storeIdleThread ist x).state.scheduler = ist.state.scheduler :=
+      storeIdleThread_scheduler ist x
     refine ih _ (storeIdleThreadOnCore_runQueueRefined ist.state x
-      ist.hAllTables.objects.1 hR (hOff x List.mem_cons_self)) (fun c hc c' => ?_)
-    rw [show (storeIdleThread ist x).state.scheduler = ist.state.scheduler from
-      storeIdleThread_scheduler ist x]
-    exact hOff c (List.mem_cons_of_mem _ hc) c'
+      ist.hAllTables.objects.1 hR (hOff x List.mem_cons_self) (hOffS x List.mem_cons_self))
+      (fun c hc c' => ?_) (fun c hc c' => ?_)
+    · rw [hS]; exact hOff c (List.mem_cons_of_mem _ hc) c'
+    · rw [hS]; exact hOffS c (List.mem_cons_of_mem _ hc) c'
 
 /-- WS-ZA ZA4.5: and so does the idle boot's. -/
 theorem bootFromPlatformCheckedWithIdleThreads_runQueueRefined (config : PlatformConfig)
@@ -7199,13 +7469,17 @@ theorem bootFromPlatformCheckedWithIdleThreads_runQueueRefined (config : Platfor
     rw [bootFromPlatformCheckedWithIdleThreads_map_ok config ist hChecked] at h
     injection h with h
     subst h
-    refine foldl_storeIdleThread_runQueueRefined _ ist
-      (bootFromPlatformChecked_ok_runQueueRefined config ist hChecked) (fun c _ c' => ?_)
-    have hE : ist.state.scheduler.runQueueOnCore c' = SeLe4n.Kernel.RunQueue.empty := by
+    have hE : ∀ c', ist.state.scheduler.runQueueOnCore c' = SeLe4n.Kernel.RunQueue.empty := by
+      intro c'
       rw [bootFromPlatformChecked_ok_scheduler_eq config ist hChecked]
       exact (default_state_perCoreInitialized c').2.1
-    rw [hE]
-    exact SeLe4n.Kernel.RunQueue.contains_false_of_not_mem (SeLe4n.Kernel.RunQueue.not_mem_empty _)
+    refine foldl_storeIdleThread_runQueueRefined _ ist
+      (bootFromPlatformChecked_ok_runQueueRefined config ist hChecked) (fun c _ c' => ?_)
+      (fun c _ c' => ?_)
+    · rw [hE]
+      exact SeLe4n.Kernel.RunQueue.contains_false_of_not_mem (SeLe4n.Kernel.RunQueue.not_mem_empty _)
+    · rw [hE]
+      exact SeLe4n.Kernel.RunQueue.contains_false_of_not_mem (SeLe4n.Kernel.RunQueue.not_mem_empty _)
 
 /-- **PR #889 review**: every TCB a successful checked boot installs is `.Inactive`
     with a `.ready` IPC state — the two fields `inferThreadState` reads for a thread
@@ -7246,7 +7520,7 @@ theorem bootFromPlatformChecked_ok_tcb_not_idle (config : PlatformConfig)
   · have := idleSlotsReserved_initialObjects config
       (PlatformConfig.wellFormed_idleSlotsReserved config hWf) e hMem
     rw [hId] at this
-    simpa [isIdleObjId, SeLe4n.ThreadId.ofNat, SeLe4n.ObjId.toNat, SeLe4n.ObjId.val] using this
+    exact isIdleThreadId_false_of_isIdleObjId this
   · have hEmpty : (bootInitial config).state.objects[oid]? = none := by
       exact bootInitial_objects_getElem? _ _
     rw [hEmpty] at hBase
@@ -7311,7 +7585,9 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_tcb_quiescent
     (h : bootFromPlatformCheckedWithIdleThreadsFor cores config = .ok ist)
     (oid : SeLe4n.ObjId) (tcb : TCB)
     (hObj : ist.state.objects[oid]? = some (KernelObject.tcb tcb)) :
-    tcb.ipcState = .ready ∧ tcb.schedContextBinding = .unbound := by
+    tcb.ipcState = .ready ∧
+      ((∀ c, oid ≠ (idleThreadId c).toObjId) → tcb.schedContextBinding = .unbound) ∧
+      ∀ scId owner, tcb.schedContextBinding ≠ .donated scId owner := by
   cases hChecked : bootFromPlatformChecked config with
   | error e =>
     rw [bootFromPlatformCheckedWithIdleThreadsFor_rejects_invalid cores config e hChecked] at h
@@ -7323,13 +7599,16 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_tcb_quiescent
       hNd] at h
     injection h with h
     subst h
-    rcases foldl_storeIdleThread_objects_cases cores base oid _ hObj with hBase | ⟨c, _, hEq⟩
+    rcases foldl_storeIdleThread_objects_cases_keyed cores base oid _ hObj with
+      hBase | ⟨c, _, hK, hEq⟩ | ⟨c, _, -, hEq⟩
     · have hFields :=
         bootFromPlatformChecked_ok_tcb_bootSafeFields config base hChecked oid tcb hBase
-      exact ⟨hFields.2.1, hFields.2.2.1⟩
+      refine ⟨hFields.2.1, fun _ => hFields.2.2.1, fun scId owner e => ?_⟩
+      rw [hFields.2.2.1] at e; cases e
     · injection hEq with hEq
       subst hEq
-      exact ⟨rfl, rfl⟩
+      exact ⟨rfl, fun hN => absurd hK (hN c), readyIdleThread_notDonated c⟩
+    · cases hEq
 
 /-- **WS-RR RR8.16**: the boot state satisfies `blockedSenderLabelsEqual`, for
     **every** labelling context.
@@ -7359,8 +7638,8 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_blockedSenderLabelsEqual
     **every** labelling context.
 
     Vacuous for the same structural reason and not by coincidence: `bootSafeTcbCheck`
-    refuses a bound config TCB and the idle fold installs an unbound one, so
-    `replyDonationReturn?` answers `none` at every thread — a donation is something
+    refuses a bound config TCB and the idle fold installs one bound to its own
+    context, never donated, so `replyDonationReturn?` answers `none` at every thread — a donation is something
     the kernel *mints*, and a boot state has minted none. -/
 theorem bootFromPlatformCheckedWithIdleThreadsFor_donationOwnerFlowsToHolder
     (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
@@ -7374,10 +7653,12 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_donationOwnerFlowsToHolder
     cases hLook : lookupTcb ist.state holder with
     | none => rfl
     | some t =>
-      have hUnbound :=
+      have hND :=
         (bootFromPlatformCheckedWithIdleThreadsFor_ok_tcb_quiescent cores config ist h
-          holder.toObjId t (lookupTcb_some_objects ist.state holder t hLook)).2
-      simp only [hUnbound]
+          holder.toObjId t (lookupTcb_some_objects ist.state holder t hLook)).2.2
+      cases hb : t.schedContextBinding with
+      | donated s o => exact absurd hb (hND s o)
+      | _ => simp only [hb]
   rw [hNone] at hRes
   exact absurd hRes (by simp)
 
@@ -7443,8 +7724,15 @@ theorem bootFromPlatformCheckedWithIdleThreads_threadStateConsistent (config : P
         -- — nothing is current or queued on either state.
         have hFrame : ∀ c' ∈ SeLe4n.Kernel.Concurrency.allCores, (idleThreadId c').toObjId ≠ oid :=
           fun c' _ hEq => hIdle ⟨c', hEq⟩
+        have hFrameS : ∀ c' ∈ SeLe4n.Kernel.Concurrency.allCores,
+            (idleSchedContextId c').toObjId ≠ oid := by
+          intro c' _ hEq
+          subst hEq
+          rw [foldl_storeIdleThread_installs_context c' _ ist
+            (SeLe4n.Kernel.Concurrency.mem_allCores c')] at hObj
+          cases hObj
         rw [foldl_storeIdleThread_objects_frame_of_not_idle
-          SeLe4n.Kernel.Concurrency.allCores ist oid hFrame] at hObj
+          SeLe4n.Kernel.Concurrency.allCores ist oid hFrame hFrameS] at hObj
         have hStore := hPlain oid tcb hObj
         obtain ⟨hRun₁, hQ₁⟩ :=
           bootFromPlatformChecked_ok_not_running_not_queued config ist hChecked ⟨oid.word⟩
@@ -7499,11 +7787,12 @@ theorem bootFromPlatformCheckedWithIdleThreads_tcb_cases (config : PlatformConfi
       rw [hChecked] at h
       injection h with h
       subst h
-      rcases foldl_storeIdleThread_objects_cases _ ist oid _ hObj with hB | ⟨c, _, hEq⟩
+      rcases foldl_storeIdleThread_objects_cases _ ist oid _ hObj with hB | ⟨c, _, hEq⟩ | ⟨c, _, hEq⟩
       · have hF := bootFromPlatformChecked_ok_tcb_bootSafeFields config ist hChecked oid tcb hB
         exact Or.inl ⟨hF.2.1, hF.2.2.2.2.2.1, hF.2.2.2.2.2.2.1⟩
       · injection hEq with hEq
         exact Or.inr ⟨c, hEq⟩
+      · cases hEq
 
 /-- **The production boot state satisfies seL4's ready-queue invariant**
     (`currentDequeuedUnique`: `ct_not_in_q`, a current thread runs on one core,
@@ -8324,6 +8613,8 @@ private theorem storeIdleThread_asidPools (ist : IntermediateState)
     (storeIdleThread ist c).state.asidPools = ist.state.asidPools := by
   rw [storeIdleThread_state]
   unfold storeIdleThreadOnCore
+  rw [storeObject_asidPools (SystemState.storeObject_eq_withObjectStored _ _ _)]
+  unfold storeIdleContextOnCore
   exact storeObject_asidPools (SystemState.storeObject_eq_withObjectStored _ _ _)
 
 /-- WS-SX SX53.2 part 4: ...over the fold. -/
@@ -8340,7 +8631,9 @@ private theorem foldl_storeIdleThread_asidPools (L : List SeLe4n.Kernel.Concurre
     object: a slot they write held nothing and holds an idle TCB. -/
 private theorem foldl_storeIdleThread_asidPoolAt? (L : List SeLe4n.Kernel.Concurrency.CoreId)
     (ist : IntermediateState)
-    (hFresh : ∀ c ∈ L, ist.state.objects[(idleThreadId c).toObjId]? = none) (oid : SeLe4n.ObjId) :
+    (hFresh : ∀ c ∈ L, ist.state.objects[(idleThreadId c).toObjId]? = none)
+    (hFreshS : ∀ c ∈ L, ist.state.objects[(idleSchedContextId c).toObjId]? = none)
+    (oid : SeLe4n.ObjId) :
     (L.foldl storeIdleThread ist).state.asidPoolAt? oid = ist.state.asidPoolAt? oid := by
   unfold SystemState.asidPoolAt?
   by_cases hI : ∃ c ∈ L, (idleThreadId c).toObjId = oid
@@ -8349,18 +8642,31 @@ private theorem foldl_storeIdleThread_asidPoolAt? (L : List SeLe4n.Kernel.Concur
     cases hP : (L.foldl storeIdleThread ist).state.objects[(idleThreadId c).toObjId]? with
     | none => rfl
     | some o =>
-      rcases foldl_storeIdleThread_objects_cases L ist _ o hP with h0 | ⟨c', -, rfl⟩
+      rcases foldl_storeIdleThread_objects_cases L ist _ o hP with h0 | ⟨c', -, rfl⟩ | ⟨c', -, rfl⟩
       · rw [hFresh c hc] at h0; cases h0
       · rfl
-  · rw [foldl_storeIdleThread_objects_frame_of_not_idle L ist oid (fun c hc h => hI ⟨c, hc, h⟩)]
+      · rfl
+  by_cases hIS : ∃ c ∈ L, (idleSchedContextId c).toObjId = oid
+  · obtain ⟨c, hc, rfl⟩ := hIS
+    rw [hFreshS c hc]
+    cases hP : (L.foldl storeIdleThread ist).state.objects[(idleSchedContextId c).toObjId]? with
+    | none => rfl
+    | some o =>
+      rcases foldl_storeIdleThread_objects_cases L ist _ o hP with h0 | ⟨c', -, rfl⟩ | ⟨c', -, rfl⟩
+      · rw [hFreshS c hc] at h0; cases h0
+      · rfl
+      · rfl
+  · rw [foldl_storeIdleThread_objects_frame_of_not_idle L ist oid (fun c hc h => hI ⟨c, hc, h⟩)
+      (fun c hc h => hIS ⟨c, hc, h⟩)]
 
 /-- WS-SX SX53.2 part 8: **the idle stores, into free slots, bind as before.** -/
 theorem foldl_storeIdleThread_asidLookup (L : List SeLe4n.Kernel.Concurrency.CoreId)
     (ist : IntermediateState)
-    (hFresh : ∀ c ∈ L, ist.state.objects[(idleThreadId c).toObjId]? = none) :
+    (hFresh : ∀ c ∈ L, ist.state.objects[(idleThreadId c).toObjId]? = none)
+    (hFreshS : ∀ c ∈ L, ist.state.objects[(idleSchedContextId c).toObjId]? = none) :
     (L.foldl storeIdleThread ist).state.asidLookup = ist.state.asidLookup :=
   SystemState.asidLookup_congr (SystemState.asidPoolView_congr (foldl_storeIdleThread_asidPools L ist)
-    (foldl_storeIdleThread_asidPoolAt? L ist hFresh))
+    (foldl_storeIdleThread_asidPoolAt? L ist hFresh hFreshS))
 
 /-- **WS-BP BP3.5, WS-SX SX53.2 part 8**: the idle stores keep the ASID
     bindings consistent when every slot they write starts out free: they bind
@@ -8369,16 +8675,19 @@ theorem foldl_storeIdleThread_asidLookup (L : List SeLe4n.Kernel.Concurrency.Cor
 private theorem foldl_storeIdleThread_preserves_asidBindingsConsistent
     (L : List SeLe4n.Kernel.Concurrency.CoreId) (ist : IntermediateState)
     (hCons : Architecture.asidBindingsConsistent ist.state)
-    (hFresh : ∀ c ∈ L, ist.state.objects[(idleThreadId c).toObjId]? = none) :
+    (hFresh : ∀ c ∈ L, ist.state.objects[(idleThreadId c).toObjId]? = none)
+    (hFreshS : ∀ c ∈ L, ist.state.objects[(idleSchedContextId c).toObjId]? = none) :
     Architecture.asidBindingsConsistent (L.foldl storeIdleThread ist).state :=
-  asidShape_of_rootsKept (foldl_storeIdleThread_asidLookup L ist hFresh)
+  asidShape_of_rootsKept (foldl_storeIdleThread_asidLookup L ist hFresh hFreshS)
     (fun oid r hr => by
-      rw [foldl_storeIdleThread_objects_frame_of_not_idle L ist oid ?_]
+      rw [foldl_storeIdleThread_objects_frame_of_not_idle L ist oid ?_ ?_]
       · exact hr
-      · intro c hc h; subst h; rw [hFresh c hc] at hr; cases hr)
+      · intro c hc h; subst h; rw [hFresh c hc] at hr; cases hr
+      · intro c hc h; subst h; rw [hFreshS c hc] at hr; cases hr)
     (fun oid r hr => by
-      rcases foldl_storeIdleThread_objects_cases L ist oid _ hr with h0 | ⟨c, -, h0⟩
+      rcases foldl_storeIdleThread_objects_cases L ist oid _ hr with h0 | ⟨c, -, h0⟩ | ⟨c, -, h0⟩
       · exact h0
+      · cases h0
       · cases h0)
     hCons
 
@@ -8468,19 +8777,24 @@ theorem bootFromPlatformChecked_ok_notificationBindingReciprocal (config : Platf
     and it lands on a slot no binding names. -/
 theorem foldl_storeIdleThread_notificationBindingReciprocal
     (L : List SeLe4n.Kernel.Concurrency.CoreId) (ist : IntermediateState)
-    (hFresh : idleSlotsFreshAt ist) (hR : notificationBindingReciprocal ist.state) :
+    (hFresh : idleSlotsFreshAt ist) (hFreshS : idleContextSlotsFreshAt ist)
+    (hR : notificationBindingReciprocal ist.state) :
     notificationBindingReciprocal (L.foldl storeIdleThread ist).state := by
   refine .of_boundCodes_agree hR (fun k hk => ?_) (fun k hk => ?_)
   · cases hO : (L.foldl storeIdleThread ist).state.objects[k]? with
     | none => rw [hO] at hk; exact absurd rfl hk
     | some o =>
-      rcases foldl_storeIdleThread_objects_cases L ist k o hO with hB | ⟨c, _, rfl⟩
+      rcases foldl_storeIdleThread_objects_cases L ist k o hO with hB | ⟨c, _, rfl⟩ | ⟨c, _, rfl⟩
       · rw [hB]
       · rw [hO] at hk; exact absurd rfl hk
+      · rw [hO] at hk; exact absurd rfl hk
   · rw [foldl_storeIdleThread_objects_frame_of_not_idle L ist k]
-    intro c _ hEq
-    rw [← hEq, hFresh c] at hk
-    exact hk rfl
+    · intro c _ hEq
+      rw [← hEq, hFresh c] at hk
+      exact hk rfl
+    · intro c _ hEq
+      rw [← hEq, hFreshS c] at hk
+      exact hk rfl
 
 /-- The plain boot activates no interrupt line: every line keeps the empty
     state's inactive state (seL4's `IRQInactive` at boot). -/
@@ -8576,8 +8890,11 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_capObject_of_config
       hNd] at h
     injection h with h
     subst h
-    rcases foldl_storeIdleThread_objects_cases cores base oid obj hObj with hB | ⟨c, _, rfl⟩
+    rcases foldl_storeIdleThread_objects_cases cores base oid obj hObj with
+      hB | ⟨c, _, rfl⟩ | ⟨c, _, rfl⟩
     · exact bootFromPlatformChecked_ok_capObject_of_config config base hChecked oid obj hB s hs
+    rotate_left
+    · exact absurd rfl hs
     · have hc : (readyIdleThread c).spaceCells = Vector.replicate 5 none :=
         readyIdleThread_spaceCells c
       have hn : ∀ (i : Nat) (hi : i < 5),
@@ -8634,8 +8951,7 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_bootVSpaceRoot_present
     obtain ⟨hWf, _, hShape⟩ := bootFromPlatformChecked_ok_shape config base hChecked
     have hNotIdle := idleSlotsReserved_bootVSpaceRoot config
       (PlatformConfig.wellFormed_idleSlotsReserved config hWf) v hv
-    rw [foldl_storeIdleThread_objects_frame_of_not_idle cores base v.id
-      (fun c _ => SeLe4n.Kernel.idleThreadId_toObjId_ne_of_not_isIdleObjId v.id hNotIdle c)]
+    rw [foldl_storeIdleThread_objects_frame_of_not_idleObj cores base v.id hNotIdle]
     rcases hShape with ⟨hNone, -⟩ | ⟨entry, hSome, rfl⟩
     · rw [hv] at hNone; cases hNone
     · rw [hv] at hSome; cases hSome
@@ -8752,9 +9068,10 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_untyped_of_config
       hNd] at h
     injection h with h
     subst h
-    rcases foldl_storeIdleThread_objects_cases cores base oid _ hObj with hB | ⟨c, _, hc⟩
+    rcases foldl_storeIdleThread_objects_cases cores base oid _ hObj with hB | ⟨c, _, hc⟩ | ⟨c, _, hc⟩
     · exact bootFromPlatform_objects_of_config config oid _
         (bootFromPlatformChecked_ok_untyped config base hChecked oid ut hB)
+    · cases hc
     · cases hc
 
 /-- **WS-UC UC8: no thread of the idle-storing boot holds an untyped in a
@@ -8867,9 +9184,10 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_cnode_of_config
       hNd] at h
     injection h with h
     subst h
-    rcases foldl_storeIdleThread_objects_cases cores base oid _ hObj with hB | ⟨c, _, hc⟩
+    rcases foldl_storeIdleThread_objects_cases cores base oid _ hObj with hB | ⟨c, _, hc⟩ | ⟨c, _, hc⟩
     · exact bootFromPlatform_objects_of_config config oid _
         (bootFromPlatformChecked_ok_cnode config base hChecked oid cn hB)
+    · cases hc
     · cases hc
 
 /-- **WS-SX SX2**: **every capability the idle-storing boot installs has seL4's
@@ -9217,8 +9535,9 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_pagesClear
       hNd] at h
     injection h with h
     subst h
-    rcases foldl_storeIdleThread_objects_cases cores base oid o hO with hB | ⟨c, _, rfl⟩
+    rcases foldl_storeIdleThread_objects_cases cores base oid o hO with hB | ⟨c, _, rfl⟩ | ⟨c, _, rfl⟩
     · exact bootFromPlatformChecked_ok_pagesClear config base hChecked oid o hB
+    · exact ⟨fun _ e => (by cases e), fun _ e => (by cases e), fun _ e => (by cases e)⟩
     · exact ⟨fun _ e => (by cases e), fun _ e => (by cases e), fun _ e => (by cases e)⟩
 
 /-- **The idle-storing boot passed the checked boot**, which the root server's
@@ -9386,6 +9705,49 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_freeIndexZero
     rw [hObj] at hCheck
     exact bootSafeObjectCheck_slotCap_freeIndex hCheck hc
 
+
+/-- **WS-SX SX60.1: a step that keeps every object, rewrites a thread past its
+binding, or writes an object that is neither a thread nor a context where none
+was, keeps the binding reciprocity** — the frame each boot stage after the
+starts is. -/
+theorem schedContextBindingConsistent_of_bindingKept {st st' : SystemState}
+    (hNe : ∀ k : SeLe4n.ObjId, st.objects[k]? ≠ none → st'.objects[k]? ≠ none)
+    (hC : ∀ (k : SeLe4n.ObjId) (o : KernelObject), st'.objects[k]? = some o →
+      st.objects[k]? = some o ∨
+      (∃ t t' : TCB, st.objects[k]? = some (.tcb t) ∧ o = .tcb t' ∧
+        t'.schedContextBinding = t.schedContextBinding) ∨
+      ((∀ t, o ≠ .tcb t) ∧ (∀ sc, o ≠ .schedContext sc) ∧
+        ∀ o₀ : KernelObject, st.objects[k]? = some o₀ →
+          (∀ t, o₀ ≠ .tcb t) ∧ ∀ sc, o₀ ≠ .schedContext sc))
+    (h : schedContextBindingConsistent st) : schedContextBindingConsistent st' := by
+  constructor
+  · intro tid tcb' hT' scId hB'
+    have hPre : ∃ tcb, st.objects[tid.toObjId]? = some (.tcb tcb) ∧
+        tcb.schedContextBinding = .bound scId := by
+      rcases hC _ _ hT' with hS | ⟨t, t', hT, he, hb⟩ | ⟨hn, -, -⟩
+      · exact ⟨tcb', hS, hB'⟩
+      · cases he; exact ⟨t, hT, hb ▸ hB'⟩
+      · exact absurd rfl (hn tcb')
+    obtain ⟨tcb, hT, hB⟩ := hPre
+    obtain ⟨sc, hS, hBT⟩ := h.1 tid tcb hT scId hB
+    obtain ⟨o, hO⟩ := Option.ne_none_iff_exists'.mp (hNe _ (by rw [hS]; simp))
+    rcases hC _ _ hO with hS' | ⟨t, t', hT2, _, _⟩ | ⟨-, -, h0⟩
+    · rw [hS] at hS'; cases hS'; exact ⟨sc, hO, hBT⟩
+    · rw [hS] at hT2; cases hT2
+    · exact absurd rfl ((h0 _ hS).2 sc)
+  · intro scId sc hS' tid hBT
+    have hS : st.objects[scId.toObjId]? = some (.schedContext sc) := by
+      rcases hC _ _ hS' with hS | ⟨t, t', _, he, _⟩ | ⟨-, hn, -⟩
+      · exact hS
+      · cases he
+      · exact absurd rfl (hn sc)
+    obtain ⟨tcb, hT, hB⟩ := h.2 scId sc hS tid hBT
+    obtain ⟨o, hO⟩ := Option.ne_none_iff_exists'.mp (hNe _ (by rw [hT]; simp))
+    rcases hC _ _ hO with hT' | ⟨t, t', hT2, rfl, hb⟩ | ⟨-, -, h0⟩
+    · rw [hT] at hT'; cases hT'; exact ⟨tcb, hO, hB⟩
+    · rw [hT] at hT2; cases hT2; exact ⟨t', hO, hb ▸ hB⟩
+    · exact absurd rfl ((h0 _ hT).1 tcb)
+
 /-- **WS-BP BP7.11**: **what a boot leaves, for the bundle to be read off** —
     every object boot-shaped, the untouched fields their defaults, the ASID
     table consistent, the untypeds disjoint, the scheduler the default one but
@@ -9415,7 +9777,9 @@ noncomputable def bootStartShape (ist : IntermediateState) : Prop :=
   notificationBindingReciprocal ist.state ∧
   -- WS-SX SX5.3: every mapping made under an epoch — the root task's IPC
   -- buffer — recorded on a capability, and no thread slot recording one.
-  ist.state.liveMappingsRecorded
+  ist.state.liveMappingsRecorded ∧
+  -- WS-SX SX60.1: each initial thread and its context name each other.
+  schedContextBindingConsistent ist.state
 
 /-- **WS-ZA ZA5.4**: **what the linked boot leaves** — `bootStartShape` with
     the objects read off their derivation links and the empty tree replaced by
@@ -9434,7 +9798,8 @@ noncomputable def bootLinkedShape (ist : IntermediateState) : Prop :=
   Kernel.runQueueBootSound ist.state bootCoreId ∧
   bootDerivationTreeSound ist.state ∧
   notificationBindingReciprocal ist.state ∧
-  ist.state.liveMappingsRecorded
+  ist.state.liveMappingsRecorded ∧
+  schedContextBindingConsistent ist.state
 
 /-- **WS-BP BP7.11**: **the proof-layer bundle of any state of linked boot
     shape.**  The scheduler half of `proofLayerInvariantBundle_of_bootShape`'s
@@ -9446,7 +9811,7 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
     (hIndexed : ist.state.objectIndexBounded) :
     Architecture.proofLayerInvariantBundle ist.state := by
   obtain ⟨hShape, hFields, hAsid, hUntyped, ⟨rq, re, rp, hSch⟩, hRun, ⟨hNodup, hQueue⟩,
-    hTree, hBindings, hMaps⟩ := h
+    hTree, hBindings, hMaps, hSCB⟩ := h
   have hCur : ist.state.scheduler.currentOnCore bootCoreId = none := by
     rw [hSch]; exact (default_state_perCoreInitialized bootCoreId).1
   have hRunnableTcb : ∀ tid, tid ∈ ist.state.scheduler.runnable →
@@ -9504,7 +9869,7 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
         | _ => rfl)
   -- WS-ZA ZA6.4: no boot context is bound, every one is well formed, and the
   -- default release slots queue nothing, so the refill state is sound.
-  have hRefill : ist.state.refillsSound := SystemState.refillsSound_of_empty
+  have hRefill : ist.state.refillsSound := SystemState.refillsSound_of_empty_or_budget
     (fun c => by
       rw [hSch]
       show ((default : SchedulerState).replenishQueueOnCore c).entries = []
@@ -9512,7 +9877,7 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
     (fun oid sc hO => ⟨((hShape _ _ hO).2.2.2.2.2.1 sc rfl).1,
       ((hShape _ _ hO).2.2.2.2.2.1 sc rfl).2.1⟩)
   refine proofLayerInvariantBundle_of_bootShape ist hShape hFields hTree hAsid hUntyped hSched hCur
-    ?_ ?_ hRun hBindings hRel hRefill hFresh hPlaced hCounted hIndexed hMaps
+    ?_ ?_ hRun hBindings hRel hRefill hFresh hPlaced hCounted hIndexed hMaps hSCB
   · have hE : ist.state.scheduler.replenishQueueOnCore bootCoreId = ReplenishQueue.empty := by
       rw [hSch]; exact (default_state_perCoreInitialized bootCoreId).2.2.1
     simp only [replenishQueueValid, hE]
@@ -9565,10 +9930,11 @@ theorem emptyBoot_bootLinkedShape :
       emptyBoot_asidLookup_none _, fun oid _ h => (by rw [hO] at h; cases h)⟩,
     fun o₁ _ _ _ h => (by rw [hO] at h; cases h),
     ⟨_, _, _, rfl⟩, ?_, ⟨?_, fun tid hMem => ?_⟩, ?_, fun k => ?_,
-    fun _ _ _ _ _ _ h => (by rw [hO] at h; cases h), fun _ _ _ _ h => (by rw [hO] at h; cases h),
+    ⟨fun _ _ _ _ _ _ h => (by rw [hO] at h; cases h), fun _ _ _ _ h => (by rw [hO] at h; cases h),
     fun r l i h => absurd (SeLe4n.Kernel.Architecture.walkTable_of_root_none
       (by unfold SystemState.getVSpaceRoot?; rw [hO]) l i) h,
-    fun _ _ h => (by rw [hO] at h; cases h)⟩
+    fun _ _ h => (by rw [hO] at h; cases h)⟩,
+    fun _ _ h => (by rw [hO] at h; cases h), fun _ _ h => (by rw [hO] at h; cases h)⟩
   · intro c
     refine SystemState.runQueueRefinedOnCore_of_empty (default_state_perCoreInitialized c).2.1
       (PerCoreVector.replicate_get _ _ c) (fun t => ?_)
@@ -9695,7 +10061,8 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_asidLookup_configured
     injection h with h
     subst h
     rw [foldl_storeIdleThread_asidLookup cores base
-      (fun c _ => bootFromPlatformChecked_ok_idleSlotsFreshAt config base hChecked c)] at hL
+      (fun c _ => bootFromPlatformChecked_ok_idleSlotsFreshAt config base hChecked c)
+      (fun c _ => bootFromPlatformChecked_ok_idleContextSlotsFreshAt config base hChecked c)] at hL
     exact bootFromPlatformChecked_ok_asidLookup_configured config base hChecked a oid hL
 
 /-- WS-SX SX53.2 part 4, part 8: **the checked, idle-storing boot's pool table
@@ -9744,6 +10111,7 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape
     subst h
     obtain ⟨hWf, _, _⟩ := bootFromPlatformChecked_ok_shape config base hChecked
     have hFresh := bootFromPlatformChecked_ok_idleSlotsFreshAt config base hChecked
+    have hFreshS := bootFromPlatformChecked_ok_idleContextSlotsFreshAt config base hChecked
     have hBaseSch := bootFromPlatformChecked_ok_scheduler_eq config base hChecked
     have hSch : (cores.foldl storeIdleThread base).state.scheduler =
         (default : SystemState).scheduler := by
@@ -9755,18 +10123,20 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape
         (bootFromPlatformChecked_ok_bootQuiescentFields config base hChecked),
       foldl_storeIdleThread_preserves_asidBindingsConsistent cores base
         (bootFromPlatformChecked_ok_asidBindingsConsistent config base hChecked)
-        (fun c _ => hFresh c),
+        (fun c _ => hFresh c) (fun c _ => hFreshS c),
       ?_, ⟨_, _, _, hSch⟩,
       foldl_storeIdleThread_runQueueRefined cores base
-        (bootFromPlatformChecked_ok_runQueueRefined config base hChecked) (fun c _ c' => ?_),
-      ⟨?_, ?_⟩, foldl_storeIdleThread_notificationBindingReciprocal cores base hFresh
-        (bootFromPlatformChecked_ok_notificationBindingReciprocal config base hChecked), ?_⟩
-    · -- Every object: the checked boot's, or an idle TCB.
+        (bootFromPlatformChecked_ok_runQueueRefined config base hChecked) (fun c _ c' => ?_)
+        (fun c _ c' => ?_),
+      ⟨?_, ?_⟩, foldl_storeIdleThread_notificationBindingReciprocal cores base hFresh hFreshS
+        (bootFromPlatformChecked_ok_notificationBindingReciprocal config base hChecked), ?_, ?_⟩
+    · -- Every object: the checked boot's, an idle TCB or an idle context.
       intro oid obj hObj
       rcases foldl_storeIdleThread_objects_cases cores base oid obj hObj with
-        hB | ⟨c, _, rfl⟩
+        hB | ⟨c, _, rfl⟩ | ⟨c, _, rfl⟩
       · exact bootFromPlatformChecked_ok_bootObjectShape config base hChecked oid obj hB
       · exact readyIdleThread_bootObjectShape c
+      · exact idleContextOf_bootObjectShape c
     · -- The untypeds are the plain boot's, whose regions the placement
       -- conjunct keeps apart.
       refine untypedRegionsDisjoint_of_untyped_subset
@@ -9778,10 +10148,17 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape
             (bootFromPlatform_bootQuiescentFields config).1.symm)) ?_
       intro oid ut hObj
       rcases foldl_storeIdleThread_objects_cases cores base oid _ hObj with
-        hB | ⟨c, _, hEq⟩
+        hB | ⟨c, _, hEq⟩ | ⟨c, _, hEq⟩
       · exact bootFromPlatformChecked_ok_untyped config base hChecked oid ut hB
       · cases hEq
+      · cases hEq
     · -- No queue holds anything at the start of the fold.
+      have hE : base.state.scheduler.runQueueOnCore c' = SeLe4n.Kernel.RunQueue.empty := by
+        rw [hBaseSch]; exact (default_state_perCoreInitialized c').2.1
+      rw [hE]
+      exact SeLe4n.Kernel.RunQueue.contains_false_of_not_mem
+        (SeLe4n.Kernel.RunQueue.not_mem_empty _)
+    · -- Nor does any queue hold an idle context's id.
       have hE : base.state.scheduler.runQueueOnCore c' = SeLe4n.Kernel.RunQueue.empty := by
         rw [hBaseSch]; exact (default_state_perCoreInitialized c').2.1
       rw [hE]
@@ -9800,8 +10177,9 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape
       have hNoT : ∀ (rid : SeLe4n.ObjId) (root : VSpaceRoot),
           (cores.foldl storeIdleThread base).state.objects[rid]? = some (.vspaceRoot root) →
           ∀ j, root.topEntries.entryIs j 0 0 := fun rid root hR => by
-        rcases foldl_storeIdleThread_objects_cases cores base rid _ hR with hB | ⟨c, _, hEq⟩
+        rcases foldl_storeIdleThread_objects_cases cores base rid _ hR with hB | ⟨c, _, hEq⟩ | ⟨c, _, hEq⟩
         · exact bootFromPlatformChecked_ok_noTables config base hChecked rid root hB
+        · cases hEq
         · cases hEq
       refine SystemState.liveMappingsRecorded_of_noLiveLeaves
         (fun rid root hR => .inl
@@ -9814,14 +10192,79 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape
             have hRo := (SystemState.getVSpaceRoot?_eq_some_iff _ _ _).1 hR
             exact SeLe4n.Kernel.Architecture.walkTable_of_top_clear hRo (hNoT rid root hRo) l i) h0)
         (fun id t hT => by
-          rcases foldl_storeIdleThread_objects_cases cores base id _ hT with hB | ⟨c, _, hEq⟩
+          rcases foldl_storeIdleThread_objects_cases cores base id _ hT with hB | ⟨c, _, hEq⟩ | ⟨c, _, hEq⟩
           · exact absurd hB (bootFromPlatformChecked_ok_noPageTables config base hChecked id t)
+          · cases hEq
           · cases hEq)
-      · rcases foldl_storeIdleThread_objects_cases cores base tid _ hT with hB | ⟨c, _, hEq⟩
+      · rcases foldl_storeIdleThread_objects_cases cores base tid _ hT with hB | ⟨c, _, hEq⟩ | ⟨c, _, hEq⟩
         · exact ((bootFromPlatformChecked_ok_bootObjectShape config base hChecked tid _ hB).1.2.2.2.1
             t rfl).2.2.2.2.2.2.1.2.2 sl cap hc
         · cases hEq
           exact ((readyIdleThread_bootObjectShape c).1.2.2.2.1 _ rfl).2.2.2.2.2.2.1.2.2
             sl cap hc
+        · cases hEq
 
+    · -- WS-SX SX60.1, SX60.2: no configured thread or context is bound yet
+      -- (`bootSafeObjectCheck`), and each idle thread and its idle context name
+      -- each other.
+      constructor
+      · intro tid tcb hT scId hB
+        rcases foldl_storeIdleThread_objects_cases_keyed cores base _ _ hT with
+          hT0 | ⟨c, hc, hK, hEq⟩ | ⟨c, _, -, hEq⟩
+        · rw [(bootFromPlatformChecked_ok_tcb_bootSafeFields config base hChecked _ tcb hT0).2.2.1]
+            at hB
+          cases hB
+        · injection hEq with hEq
+          subst hEq
+          rw [readyIdleThread_binding] at hB
+          cases hB
+          have hTid : tid = idleThreadId c :=
+            congrArg (fun o : SeLe4n.ObjId => (⟨o.word⟩ : SeLe4n.ThreadId)) hK
+          subst hTid
+          exact ⟨_, foldl_storeIdleThread_installs_context c cores base hc,
+            idleContextOf_boundThread c⟩
+        · cases hEq
+      · intro scId sc hS tid hB
+        rcases foldl_storeIdleThread_objects_cases_keyed cores base _ _ hS with
+          hS0 | ⟨c, _, -, hEq⟩ | ⟨c, hc, hK, hEq⟩
+        · rw [bootFromPlatformChecked_ok_schedContext_unbound config base hChecked _ sc hS0] at hB
+          cases hB
+        · cases hEq
+        · injection hEq with hEq
+          subst hEq
+          rw [idleContextOf_boundThread] at hB
+          cases hB
+          have hSc : scId = idleSchedContextId c := SeLe4n.SchedContextId.toObjId_injective _ _ hK
+          subst hSc
+          exact ⟨_, foldl_storeIdleThread_installs c cores base hc,
+            Or.inl (readyIdleThread_binding c)⟩
+
+/-- **WS-SX SX60.1, SX60.2**: every scheduling context the idle boot holds is
+unbound or a core's idle context: a configured one passed
+`bootSafeObjectCheck`. -/
+theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_schedContext_unbound
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId)
+    (config : PlatformConfig) (ist : IntermediateState)
+    (h : bootFromPlatformCheckedWithIdleThreadsFor cores config = .ok ist)
+    (oid : SeLe4n.ObjId) (sc : SchedContext)
+    (hS : ist.state.objects[oid]? = some (KernelObject.schedContext sc)) :
+    sc.boundThread = none ∨
+      ∃ c ∈ cores, oid = (idleSchedContextId c).toObjId ∧ sc = idleContextOf c := by
+  cases hChecked : bootFromPlatformChecked config with
+  | error e =>
+    rw [bootFromPlatformCheckedWithIdleThreadsFor_rejects_invalid cores config e hChecked] at h
+    cases h
+  | ok base =>
+    have hNd := bootFromPlatformCheckedWithIdleThreadsFor_ok_nodup cores config ist h
+    rw [bootFromPlatformCheckedWithIdleThreadsFor_map_ok cores config base hChecked
+      (bootFromPlatformCheckedWithIdleThreadsFor_ok_affinitiesDeclared cores config ist h)
+      hNd] at h
+    injection h with h
+    subst h
+    rcases foldl_storeIdleThread_objects_cases_keyed cores base _ _ hS with
+      hS0 | ⟨c, _, -, hEq⟩ | ⟨c, hc, hK, hEq⟩
+    · exact .inl (bootFromPlatformChecked_ok_schedContext_unbound config base hChecked _ sc hS0)
+    · cases hEq
+    · injection hEq with hEq
+      exact .inr ⟨c, hc, hK, hEq⟩
 end SeLe4n.Platform.Boot

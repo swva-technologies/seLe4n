@@ -221,7 +221,7 @@ theorem quiescentThreadsKept.of_yieldWrites {s s' : SystemState}
     simp only [Option.map_some, Option.some.injEq] at e
     have hq0 : t.yieldToCode = 0 := (threadLinksQuiescent_codes q).2.2.2.2.2.2.2.2.2.2.2
     have h0 : t'.yieldToCode = 0 := by
-      have hk := hU.zero (k := y.toObjId) (fun h => h) (by
+      have hk := hU.zero (k := y.toObjId) (fun _ h => h) (by
         rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp ht]; exact hq0)
       rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp hb] at hk; exact hk
     refine ⟨t', rfl, (by have k := congrArg TCB.tid e; exact k), ?_⟩
