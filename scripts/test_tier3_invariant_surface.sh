@@ -5198,7 +5198,6 @@ run_negative_check "INVARIANT" rg -n 'a notification bound to a thread outlives 
 run_check "INVARIANT" rg -n 'the replace retires the root, releases its ASID and unrecords it' tests/VSpaceCapabilityBindingSuite.lean
 run_check "INVARIANT" rg -n '^import SeLe4n\.Kernel\.Capability\.Invariant\.Preservation\.ThreadSpaceCopy$' SeLe4n/Kernel/Capability/Invariant/Preservation.lean
 run_check "INVARIANT" rg -n '^theorem resolveSetSpaceAt_ok_sources($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n '^theorem resolveCallerCapObject_ok($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n '^theorem resolveCallerCapSlot_ok($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
 # seL4-MCS's decodeSetSpace: the fault endpoint, the CSpace root and the
 # VSpace root are extra capabilities 0, 1 and 2, a message naming fewer is
@@ -8955,7 +8954,6 @@ run_check "INVARIANT" rg -n -F -- 'let result = unsafe { lean_initialize_live_co
 run_check "INVARIANT" rg -U -n '^        if \[\[ "\$\{lean\}" -eq 1 && "\$\{exercisers\}" -ne 1 \]\] \\\n            && ! python3 "\$\{REPO_ROOT\}/scripts/check_kernel_image\.py" --exclusion-only \\\n                --excludes "\$\{LEAN_EXERCISER_ARCHIVE\}" "\$\{KERNEL_BIN\}"; then$' scripts/qemu_boot_lib.sh
 # WS-SX SX2: an error's discriminant is read off its words, rebuilding no error;
 # the boot entries are the ones the image links.
-run_check "INVARIANT" rg -n '^theorem toDiscriminant_ofPayloadWords\b' SeLe4n/Model/KernelErrorWords.lean
 run_check "INVARIANT" rg -n '^  \[rpi5BootEntry, qemuVirtBootEntry, qemuVirtExerciserBootEntry, rpi5ExerciserBootEntry\]$' SeLe4n/Testing/BootEntryContract.lean
 run_check "INVARIANT" rg -n -F -- '"lean_kernel_main_qemu_virt",' rust/sele4n-hal/build.rs
 run_check "INVARIANT" rg -n -F -- 'println!("cargo:rustc-env=SELE4N_BOARD_LINK_SCRIPT={board_script}");' rust/sele4n-hal/build.rs

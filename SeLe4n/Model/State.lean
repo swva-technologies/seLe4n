@@ -7330,21 +7330,6 @@ theorem SystemState.BookkeepingKept.of_objects_eq {st st' : SystemState}
     SystemState.BookkeepingKept st' st :=
   ⟨hI, hS, hT, fun x => by rw [hO], by rw [hO]; exact Nat.le_refl _, hPl⟩
 
-/-- A step whose objects agree, through a kind-keeping reading `f`, with the old
-ones at every key — and which writes none of the ghosts — moves no bookkeeping. -/
-theorem SystemState.BookkeepingKept.of_map {st st' : SystemState} (f : KernelObject → KernelObject)
-    (hf : ∀ o, (f o).objectType = o.objectType)
-    (hA : ∀ k : SeLe4n.ObjId, (st'.objects[k]?).map f = (st.objects[k]?).map f)
-    (hI : st'.objectIndex = st.objectIndex) (hS : st'.objectIndexSet = st.objectIndexSet)
-    (hT : st'.lifecycle.objectTypes = st.lifecycle.objectTypes)
-    (hOC : st.objects.capacity ≤ st'.objects.capacity := by capacity_kept)
-    (hPl : st'.idPools = st.idPools ∧ st'.cdt.carves = st.cdt.carves := by
-      first | exact ⟨rfl, rfl⟩ | exact ⟨by assumption, rfl⟩ | assumption) :
-    SystemState.BookkeepingKept st' st :=
-  ⟨hI, hS, hT, fun x => by
-    have e := congrArg (Option.map KernelObject.objectType) (hA x)
-    simpa only [Option.map_map, Function.comp_def, hf] using e, hOC, hPl⟩
-
 theorem SystemState.BookkeepingKept.of_kindPreserving {st st' : SystemState}
     (h : kindPreservingWrite st st') : SystemState.BookkeepingKept st' st :=
   ⟨h.ghosts.index, h.ghosts.indexSet, h.ghosts.types, fun x => by

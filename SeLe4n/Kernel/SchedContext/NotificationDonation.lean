@@ -416,36 +416,6 @@ theorem maybeDonateSchedContext_registersAgree (st : SystemState) (n : SeLe4n.Ob
   maybeDonateSchedContext_induct (fun a b => registersAgree b a) st n tid
     (registersAgree.refl _) (fun vS vT _ _ => schedContextBindPerform_registersAgree st vS vT hInv)
 
-/-- **The bind's perform writes the object store and the scheduler alone.** -/
-theorem schedContextBindPerform_onlyObjectsSchedulerDiffer (st : SystemState)
-    (vScId : SeLe4n.ValidObjId) (vTid : SeLe4n.ValidThreadId) :
-    SystemState.onlyObjectsSchedulerDiffer (SchedContextOps.schedContextBindPerform st vScId vTid) st := by
-  have hM : ∀ (s : SystemState) (c : Concurrency.CoreId),
-      SystemState.onlyObjectsSchedulerDiffer (s.markReschedulePendingOnCore c) s :=
-    fun _ _ => ⟨rfl, fun h => ⟨h, fun _ => rfl⟩⟩
-  have hP : ∀ (s : SystemState) (c : Concurrency.CoreId) (x : SeLe4n.SchedContextId),
-      SystemState.onlyObjectsSchedulerDiffer (s.releasePlace c x) s :=
-    fun s c x => ⟨(SystemState.releasePlace_releaseOnlyWrite s c x).fields,
-      (SystemState.releasePlace_releaseOnlyWrite s c x).asidPoolObjects⟩
-  unfold SchedContextOps.schedContextBindPerform
-  split
-  · exact .refl st
-  split
-  · exact .refl st
-  refine (hP _ _ _).trans ?_
-  split
-  · exact (hM _ _).trans ((SystemState.runEnqueueOnCore_onlyObjectsSchedulerDiffer _ _ _ _).trans
-      ((SystemState.onlyObjectsSchedulerDiffer.updateTcb _ _ _).trans (.rewriteObject _ _ _ _)))
-  · exact (SystemState.onlyObjectsSchedulerDiffer.updateTcb _ _ _).trans (.rewriteObject _ _ _ _)
-
-/-- **A donation writes the object store and the scheduler alone**: the audit
-trail, the machine and every other field are the state's. -/
-theorem maybeDonateSchedContext_onlyObjectsSchedulerDiffer (st : SystemState) (n : SeLe4n.ObjId)
-    (t : SeLe4n.ThreadId) :
-    SystemState.onlyObjectsSchedulerDiffer (maybeDonateSchedContext st n t) st :=
-  maybeDonateSchedContext_induct (fun a b => SystemState.onlyObjectsSchedulerDiffer b a) st n t
-    (.refl st) (fun vS vT _ _ => schedContextBindPerform_onlyObjectsSchedulerDiffer st vS vT)
-
 /-! ### seL4-MCS `maybeReturnSchedContext` -/
 
 /-- **seL4-MCS `maybeReturnSchedContext`'s guard** (`notification.h`): the

@@ -49,17 +49,6 @@ theorem endpointCallCrossCoreDispatchChecked_waitersInvExt {ctx : LabelingContex
   · exact (QueueLabelsGrowFrame.endpointCallCrossCoreDispatch hInv hRings hRQ hU).invExt
   · exact hInv
 
-/-- **A step that keeps every record view keeps every endpoint waiter.** -/
-theorem EndpointWaitersShrink.of_views {st st' : SystemState}
-    (hv : ∀ k : SeLe4n.ObjId, recordViewOf st'.objects[k]? = recordViewOf st.objects[k]?) :
-    EndpointWaitersShrink st st' := fun x t' _ hT hW => by
-  have hO := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
-  have h1 := hv x.toObjId
-  rw [hO, recordViewOf_tcb] at h1
-  obtain ⟨tcb, hT0, hEq⟩ := KernelRecords.tcb_of_view h1.symm
-  have hi : tcb.ipcState = _ := congrArg TcbRecordView.ipc hEq
-  exact ⟨tcb, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT0, hi ▸ hW⟩
-
 /-- A `.ready` caller waits on no ring. -/
 theorem CallerReady.ringWait_none {st : SystemState} {t : SeLe4n.ThreadId} (h : CallerReady st t) :
     ∀ x, st.objects[t.toObjId]? = some (.tcb x) → x.ipcState.ringWait? = none := fun x hx => by

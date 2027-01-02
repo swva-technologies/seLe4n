@@ -85,9 +85,6 @@ theorem of_pending_eq (h : st'.pendingPhysicalWrites = st.pendingPhysicalWrites)
     WritesStage P k st st' :=
   ⟨[], by simp [h], Nat.zero_le _, by simp⟩
 
-/-- An equal state is the same stage. -/
-theorem of_eq (h : st' = st) : WritesStage P k st st' := h ▸ refl P k st
-
 /-- **Recording a list appends that list.** -/
 theorem recordPhysicalWrites (st : SystemState) (ws : List PhysicalWrite)
     (hLen : ws.length ≤ k) (hP : ∀ w ∈ ws, P w) :

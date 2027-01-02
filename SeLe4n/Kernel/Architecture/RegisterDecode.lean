@@ -1580,11 +1580,4 @@ theorem routedLength_of_decodeWord {rf : SeLe4n.RegisterFile} {mi : MessageInfo}
   · next hw => exact Nat.lt_of_le_of_lt (UInt64.le_iff_toNat_le.mp hw) (by decide)
   · decide
 
-theorem routedLength_of_decode {rf : SeLe4n.RegisterFile} {mi : MessageInfo}
-    (h : Architecture.RegisterDecode.decodeMsgInfo
-      (readReg rf SeLe4n.arm64DefaultLayout.msgInfoReg) = .ok mi) :
-    routedLength rf = mi.length := by
-  rw [← Architecture.RegisterDecode.decodeMsgInfoWord_readReg] at h
-  exact routedLength_of_decodeWord h
-
 end SeLe4n.Kernel

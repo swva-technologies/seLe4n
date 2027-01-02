@@ -264,11 +264,6 @@ register, a capability cell or a table index. -/
 @[simp] theorem ThreadId.word64_toNat (id : ThreadId) : id.word64.toNat = id.word.toNat :=
   UInt32.toNat_toUInt64 _
 
-/-- Two ids with one 64-bit word are one id. -/
-@[simp] theorem ThreadId.word64_inj {a b : ThreadId} : a.word64 = b.word64 ↔ a = b := by
-  cases a; cases b
-  rw [← UInt64.toNat_inj, ThreadId.word64_toNat, ThreadId.word64_toNat, UInt32.toNat_inj, ThreadId.mk.injEq]
-
 /-- The default id is the reserved 0. -/
 noncomputable instance : Inhabited ThreadId := ⟨⟨0⟩⟩
 

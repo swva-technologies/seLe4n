@@ -394,7 +394,6 @@ open SeLe4n.Kernel.Concurrency
 #check @maybeDonateSchedContext_lowEquivalent
 #check @boundSignalHidden.woken
 #check @sendSignalOnCore_lowEquivalent
-#check @maybeDonateSchedContext_onlyObjectsSchedulerDiffer
 #check @maybeReturnSchedContext
 #check @maybeReturnSchedContextFast_eq
 #check @maybeReturnSchedContext_cases

@@ -9,20 +9,6 @@
 
 import SeLe4n.Kernel.IPC.Operations
 
-namespace SeLe4n.Model.Endpoint
-
-/-- The send side's first-waiter word names the send side's first waiter. -/
-theorem ofLinkCode_headCodeOf_send (e : Endpoint) :
-    SeLe4n.ThreadId.ofLinkCode (e.headCodeOf false) = e.sendHead :=
-  (headOf_eq e false).symm
-
-/-- The receive side's first-waiter word names the receive side's first waiter. -/
-theorem ofLinkCode_headCodeOf_recv (e : Endpoint) :
-    SeLe4n.ThreadId.ofLinkCode (e.headCodeOf true) = e.recvHead :=
-  (headOf_eq e true).symm
-
-end SeLe4n.Model.Endpoint
-
 namespace SeLe4n.Kernel
 
 open SeLe4n.Model

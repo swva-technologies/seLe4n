@@ -61,32 +61,6 @@ noncomputable def resolveReplyRecvReplyR (st : SystemState) (tid : SeLe4n.Thread
       | some prevCaller => .ok (some (rid, prevCaller, none, rcap.rights.mem .grant))
       | none => .ok none
 
-/-- The caller a reply-receive's reply resolves to is never the reserved id
-`⟨0⟩`: the reply's caller word links it (`SeLe4n.ThreadId.ofLinkCode`), so its
-id is the nonzero code the answered caller's code carries. -/
-theorem resolveReplyRecvReplyR_caller_ne {st : SystemState} {tid : SeLe4n.ThreadId}
-    {replyAddr : SeLe4n.CPtr} {rid : SeLe4n.ReplyId} {c : SeLe4n.ThreadId}
-    {b : Option SeLe4n.Badge} {g : Bool}
-    (h : resolveReplyRecvReplyR st tid replyAddr = .ok (some (rid, c, b, g))) : c.val ≠ 0 := by
-  unfold resolveReplyRecvReplyR at h
-  dsimp only at h
-  split at h
-  · cases h
-  · split at h
-    · next hA =>
-      cases h
-      unfold replyAnsweredCaller? at hA
-      cases hr : st.getReply? _ with
-      | none => rw [hr] at hA; cases hA
-      | some r =>
-        rw [hr] at hA
-        intro e
-        apply SeLe4n.ThreadId.ofLinkCode_ne_reserved r.callerCode
-        rw [show (⟨0⟩ : SeLe4n.ThreadId) = c by
-          cases c; simp only [SeLe4n.ThreadId.val_eq_zero_iff] at e; rw [e]]
-        exact hA
-    · cases h
-
 /-- **Whether a reply-receive's reply half replies to no one** (WS-SX SX7.2):
 its reply capability resolves (`resolveReplyRecvReplyR`) to a reply object
 with no caller blocked on it, so seL4-MCS's `doReplyTransfer` returns and the

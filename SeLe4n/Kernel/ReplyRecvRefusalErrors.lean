@@ -867,26 +867,7 @@ theorem replyRecvReceiveEndpoint_error_notLookup {ctx : LabelingContext} {gate :
   subst h
   rfl
 
-/-! ### The after-reply refusal's taint (WS-SX SX36) -/
-
-/-- The caller an answering reply answers waits for it. -/
-theorem replyRecvCallerAwaitsReply_of_answering {ctx : LabelingContext} {gate : SyscallGate}
-    {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {st : SystemState}
-    {rid : SeLe4n.ReplyId} {prev : SeLe4n.ThreadId} {badge : Option SeLe4n.Badge} {grant : Bool}
-    (h : replyRecvAnsweringReply? ctx gate decoded tid st = some (rid, prev, badge, grant)) :
-    replyRecvCallerAwaitsReply st prev = true := by
-  unfold replyRecvAnsweringReply? at h
-  split at h
-  · cases h
-  · split at h
-    · rename_i c _
-      split at h
-      · rename_i hAns
-        cases h
-        unfold replyRecvReplyAnswers at hAns
-        exact (Bool.and_eq_true_iff.1 hAns).2
-      · cases h
-    · cases h
+/-! ### The after-reply refusal's capability fault (WS-SX SX36) -/
 
 /-- **A reply-receive whose receive the entry refused after its reply raises no
 capability fault where its receive capability resolved on entry, or reports the

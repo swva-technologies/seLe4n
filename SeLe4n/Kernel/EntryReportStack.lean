@@ -126,10 +126,6 @@ of `popEntryReport_eq`. -/
     st.popEntryReport.scheduler = st.scheduler := by
   rw [SystemState.popEntryReport_eq]
 
-@[simp] theorem _root_.SeLe4n.Model.SystemState.popEntryReport_cdt (st : SystemState) :
-    st.popEntryReport.cdt = st.cdt := by
-  rw [SystemState.popEntryReport_eq]
-
 @[simp] theorem _root_.SeLe4n.Model.SystemState.popEntryReport_getObject? (st : SystemState)
     (o : SeLe4n.ObjId) : st.popEntryReport.getObject? o = st.getObject? o := rfl
 

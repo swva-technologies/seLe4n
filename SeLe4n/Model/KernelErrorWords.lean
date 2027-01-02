@@ -15,9 +15,7 @@ import SeLe4n.Model.KernelError
 Each `KernelError`'s canonical discriminant (the label the syscall return
 convention carries, `Kernel/Architecture/SyscallReturn.lean`) and its payload
 words (seL4's `setMRs_syscall_error` and `setMRs_lookup_failure`), and the
-error rebuilt from them.  Below the system state, so the declassification
-refusal ledger (`InformationFlow/RefusalRecord.lean`) can hold a refusal's
-error as these words and build no error on the entry path.
+error rebuilt from them.
 -/
 
 namespace SeLe4n.Model.KernelError
@@ -203,7 +201,7 @@ the **least** strict upper bound and cannot drift up either.  Before it existed
 the number was written out at nine sites across Lean, the suites and three Rust
 crates, and WS-RR RR7.14 found one of them stated as prose in a trace line that
 kept saying `57` while the check beside it had moved to `58`. -/
-def kernelErrorEncodingBound : Nat := 63
+noncomputable def kernelErrorEncodingBound : Nat := 63
 
 /-- **Retired discriminants**, reserved and never reassigned: `11`, the
 `mappingConflict` a map onto an entry already in use answered before it answered
@@ -222,7 +220,7 @@ refused its onward hop, before the two-way notification gates and the boot's
 label check made that hop the identity flow, and `57`, the `ipcCancelled` a
 cancelled IPC answered before a cancelled IPC restarted its system call
 (WS-SX SX4).  No variant has one, and `ofDiscriminant?` decodes one to `none`. -/
-def retiredDiscriminants : List Nat := [11, 14, 24, 25, 35, 37, 54, 55, 56, 57]
+noncomputable def retiredDiscriminants : List Nat := [11, 14, 24, 25, 35, 37, 54, 55, 56, 57]
 
 /-- **One past the largest discriminant the ABI carries**: the codes below it
 are the ones a frame may encode and `rust/sele4n-types/src/error.rs` mirrors;
@@ -305,22 +303,6 @@ theorem toDiscriminant_ofDiscriminant? :
   · decide
   · rfl
 
-/-- Every number decodes to an error exactly when it is below
-`kernelErrorEncodingBound` and not retired. -/
-theorem ofDiscriminant?_isSome_iff (n : Nat) :
-    (ofDiscriminant? n).isSome =
-      (decide (n < kernelErrorEncodingBound) && !retiredDiscriminants.contains n) := by
-  match n with
-  | 0  | 1  | 2  | 3  | 4  | 5  | 6  | 7  | 8  | 9
-  | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19
-  | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29
-  | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39
-  | 40 | 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48 | 49
-  | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59
-  | 60 | 61 | 62 => rfl
-  | n + 63 => simp [ofDiscriminant?, kernelErrorEncodingBound, retiredDiscriminants] <;>
-      exact decide_eq_false (by omega)
-
 /-- The retired `allocationMisaligned` discriminant names no error. -/
 theorem ofDiscriminant?_retired : ofDiscriminant? 37 = none := rfl
 
@@ -347,8 +329,8 @@ theorem ofDiscriminant?_retired_childIdCollision : ofDiscriminant? 25 = none := 
 /-! ### The error a caller may read
 
 An internal code (`isInternal`) is handed from an arm to the seam and answered
-there; every frame and every record the seam writes takes an error through
-`abi`, so no internal code reaches a register or the refusal ledger. -/
+there; every frame the seam writes takes an error through `abi`, so no
+internal code reaches a register. -/
 
 /-- **The error the seam answers for `e`**: `e` itself inside the ABI; an
 internal code that reaches a frame answers `illegalState` (`deleteStuck`'s
@@ -446,56 +428,12 @@ noncomputable def withPayloadWords : KernelError → UInt64 → UInt64 → UInt6
   | .untypedRegionExhausted _, w0, _, _, _, _ => .untypedRegionExhausted w0
   | e, _, _, _, _, _ => e
 
-/-- `withPayloadWords` as it runs: a payload of zeros is the closed constant,
-so rebuilding a refusal that carries no data builds nothing. -/
-noncomputable def withPayloadWordsFast : KernelError → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → KernelError
-  | .invalidCapability _, w0, _, _, _, _ =>
-      if w0 = 0 then .invalidCapability 0 else .invalidCapability w0
-  | .invalidArgument _, w0, _, _, _, _ =>
-      if w0 = 0 then .invalidArgument 0 else .invalidArgument w0
-  | .rangeError _ _, w0, w1, _, _, _ => .rangeError w0 w1
-  | .failedLookup _ _, w0, w1, w2, w3, w4 =>
-      .failedLookup (w0 != 0) (LookupFault.ofWords w1 w2 w3 w4)
-  | .untypedRegionExhausted _, w0, _, _, _, _ =>
-      if w0 = 0 then .untypedRegionExhausted 0 else .untypedRegionExhausted w0
-  | e, _, _, _, _, _ => e
-
-@[csimp] theorem withPayloadWords_eq_fast : @withPayloadWords = @withPayloadWordsFast := by
-  funext e w0 w1 w2 w3 w4
-  cases e <;> simp only [withPayloadWords, withPayloadWordsFast] <;> split <;> simp_all
-
 /-- The error whose discriminant is `d` and whose payload words are `w0`–`w4`
 (`illegalState` for a discriminant that names none). -/
 @[inline] noncomputable def ofPayloadWords (d : Nat) (w0 w1 w2 w3 w4 : UInt64) : KernelError :=
   match ofDiscriminant? d with
   | some e => e.withPayloadWords w0 w1 w2 w3 w4
   | none => .illegalState
-
-/-- The payload words never move an error's discriminant. -/
-theorem toDiscriminant_withPayloadWords (e : KernelError) (w0 w1 w2 w3 w4 : UInt64) :
-    (e.withPayloadWords w0 w1 w2 w3 w4).toDiscriminant = e.toDiscriminant := by
-  cases e <;> rfl
-
-/-- The discriminant of the error a code and its payload words spell
-(`toDiscriminant_ofPayloadWords`), read off the code alone, so the error is
-never built. -/
-@[inline] def discriminantOfCode (d : Nat) : Nat :=
-  if (decide (d < kernelErrorEncodingBound) && !retiredDiscriminants.contains d) = true then d
-  else illegalState.toDiscriminant
-
-theorem toDiscriminant_ofPayloadWords (d : Nat) (w0 w1 w2 w3 w4 : UInt64) :
-    (ofPayloadWords d w0 w1 w2 w3 w4).toDiscriminant = discriminantOfCode d := by
-  unfold ofPayloadWords discriminantOfCode
-  rw [← ofDiscriminant?_isSome_iff]
-  cases h : ofDiscriminant? d with
-  | none => rfl
-  | some e =>
-    have hS : (ofDiscriminant? d).isSome = true := by rw [h]; rfl
-    rw [ofDiscriminant?_isSome_iff, Bool.and_eq_true, decide_eq_true_eq,
-      Bool.not_eq_true'] at hS
-    have hD := toDiscriminant_ofDiscriminant?.1 d hS.1 hS.2
-    rw [h, Option.map_some, Option.some.injEq] at hD
-    simp only [Option.isSome_some, ↓reduceIte, toDiscriminant_withPayloadWords, hD]
 
 /-- **An error is its discriminant and its payload words.** -/
 theorem ofPayloadWords_payloadWord (e : KernelError) :

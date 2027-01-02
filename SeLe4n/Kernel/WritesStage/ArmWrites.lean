@@ -202,17 +202,6 @@ theorem tcbBindNotificationArm {bind : SeLe4n.ObjId → SeLe4n.ThreadId → Kern
     · exact hb h
   · cases h
 
-/-- A fold of ledger-keeping steps keeps the ledger. -/
-theorem foldl_kept {α : Type} (f : SystemState → α → SystemState)
-    (hf : ∀ s a, (f s a).physicalWrites = s.physicalWrites ∧
-      (f s a).physicalWritesDrained = s.physicalWritesDrained) :
-    ∀ (l : List α) (s : SystemState), (l.foldl f s).physicalWrites = s.physicalWrites ∧
-      (l.foldl f s).physicalWritesDrained = s.physicalWritesDrained
-  | [], _ => ⟨rfl, rfl⟩
-  | a :: l, s => by
-    obtain ⟨h1, h2⟩ := foldl_kept f hf l (f s a)
-    exact ⟨h1.trans (hf s a).1, h2.trans (hf s a).2⟩
-
 /-- The receive arm on a resolved endpoint: a signal completion, a failed
 non-blocking receive, or the rendezvous followed by the delivered message's
 staging. -/

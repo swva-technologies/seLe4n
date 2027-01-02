@@ -834,14 +834,6 @@ theorem refillsSoundExcept_of_kept {S : SeLe4n.SchedContextId → Prop} {st st' 
     (hR' : st'.releaseQueueRefined) (h : st.refillsSoundExcept S) : st'.refillsSoundExcept S :=
   refillsSoundExcept_of_keptOff (P := fun _ => False) (.of_kept hK hQ) (fun _ h => h.elim) hR' h
 
-/-- ...and sound. -/
-theorem refillsSound_of_kept {st st' : SystemState} (hK : RefillViewsKept st' st)
-    (hQ : ∀ c, (st'.scheduler.replenishQueueOnCore c).entries =
-      (st.scheduler.replenishQueueOnCore c).entries)
-    (hR' : st'.releaseQueueRefined) (h : st.refillsSound) : st'.refillsSound :=
-  (refillsSound_iff_except _).mpr
-    (refillsSoundExcept_of_kept hK hQ hR' ((refillsSound_iff_except _).mp h))
-
 /-- A context kept in view from a state sound off `S`, not in `S`, is well
 formed. -/
 theorem refillsSoundExcept.wellFormed_of_view {S : SeLe4n.SchedContextId → Prop}

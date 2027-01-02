@@ -25,19 +25,11 @@ Domain 0 is conventionally the lowest (most public) domain. The compiled kernel
 compares and exports the word; `id` is the proof view. -/
 structure SecurityDomain where
   word : UInt64
-  deriving DecidableEq
-
-/-- WS-G1: Hash instance for HashMap/HashSet keying. -/
-@[inline] instance : Hashable SecurityDomain where
-  hash a := hash a.word
 
 namespace SecurityDomain
 
 /-- The domain's number. -/
 @[inline] def id (d : SecurityDomain) : Nat := d.word.toNat
-
-/-- The public (lowest) domain. -/
-def lowest : SecurityDomain := ⟨0⟩
 
 /-- WS-H14d: Construct a SecurityDomain from a Nat, reduced to a word. -/
 @[inline] def ofNat (n : Nat) : SecurityDomain := ⟨UInt64.ofNat n⟩
@@ -65,15 +57,5 @@ theorem ext {a b : SecurityDomain} (h : a.id = b.id) : a = b := by
   cases a; cases b; exact congrArg _ (UInt64.toNat_inj.mp h)
 
 end SecurityDomain
-
-/-- WS-H14a: EquivBEq for SecurityDomain. -/
-instance : EquivBEq SecurityDomain := ⟨⟩
-/-- WS-H14a: LawfulBEq for SecurityDomain. -/
-instance : LawfulBEq SecurityDomain where
-  eq_of_beq h := eq_of_beq h
-  rfl := beq_self_eq_true _
-/-- WS-H14a: LawfulHashable for SecurityDomain. -/
-instance : LawfulHashable SecurityDomain where
-  hash_eq _ _ h := by cases eq_of_beq h; rfl
 
 end SeLe4n.Kernel

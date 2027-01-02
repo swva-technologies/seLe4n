@@ -646,10 +646,6 @@ noncomputable def securityLabelMaskAllows (mask : UInt64) (a b : SecurityDomain)
   decide (a.word < 4) && decide (b.word < 4) &&
     ((mask >>> (a.word * 4 + b.word)) &&& 1) == 1
 
-/-- The empty mask admits nothing. -/
-@[simp] theorem securityLabelMaskAllows_zero (a b : SecurityDomain) : securityLabelMaskAllows 0 a b = false := by
-  simp [securityLabelMaskAllows]
-
 /-- A domain relation's mask over the four legacy domains. -/
 noncomputable def securityLabelMaskOf (r : SecurityDomain → SecurityDomain → Bool) : UInt64 :=
   (List.range 16).foldl
@@ -2061,7 +2057,7 @@ The embedding is injective, so nothing about the legacy lattice is lost in the
 *labels*.  `linearOrder` on the embedded domains does **not** reproduce
 `securityFlowsTo`: it is a strict over-approximation, and `linearOrder_is_not_faithful_to_legacy` names the single
 pair where it differs. -/
-def embedSecurityLabel (l : SecurityLabel) : SecurityDomain :=
+noncomputable def embedSecurityLabel (l : SecurityLabel) : SecurityDomain :=
   match l.confidentiality, l.integrity with
   | .low,  .untrusted => ⟨0⟩
   | .low,  .trusted   => ⟨1⟩

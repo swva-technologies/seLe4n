@@ -3062,28 +3062,6 @@ noncomputable def resolveCallerCapObject (callerTid : SeLe4n.ThreadId) (addr : S
   | .error e => .error e
   | .ok (_, cap, oid) => .ok (cap, oid)
 
-/-- What `resolveCallerCapObject` answers is a capability the caller holds in
-its own CSpace, carrying the right asked for, naming the object returned. -/
-theorem resolveCallerCapObject_ok (callerTid : SeLe4n.ThreadId) (addr : SeLe4n.CPtr)
-    (right : Option AccessRight) (st : SystemState) (cap : Capability) (oid : SeLe4n.ObjId)
-    (h : resolveCallerCapObject callerTid addr right st = .ok (cap, oid)) :
-    ∃ (callerTcb : TCB) (ref : CSpaceAddr),
-      st.getTcb? callerTid = some callerTcb ∧
-      lookupSlot callerTcb addr st = .ok ref ∧
-      SystemState.lookupSlotCap st ref = some cap ∧
-      cap.admitsRight right = true ∧ cap.target = .object oid := by
-  unfold resolveCallerCapObject at h
-  cases hS : resolveCallerCapSlot callerTid addr right st with
-  | error e => rw [hS] at h; cases h
-  | ok r =>
-    obtain ⟨ref, cap', oid'⟩ := r
-    rw [hS] at h
-    simp only [Except.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    obtain ⟨callerTcb, hT, hRes, hL, hR, hTg⟩ :=
-      resolveCallerCapSlot_ok callerTid addr right st ref cap' oid' hS
-    exact ⟨callerTcb, ref, hT, hRes, hL, hR, hTg⟩
-
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
 /-- **WS-BP BP7.1 (`v0.36.11`), WS-SX SX6.5: the three slots a `.tcbSetSpace`
