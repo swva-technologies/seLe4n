@@ -63,7 +63,7 @@
     {
      "operation": "Map a page",
      "scenario": "mapped-frame-map",
-     "ceiling": 17711,
+     "ceiling": 17517,
      "sel4": "PageMap"
     },
     {
@@ -124,7 +124,7 @@
     {
      "operation": "operation 9",
      "scenario": "four-pages-frame-map-4",
-     "ceiling": 17711
+     "ceiling": 17517
     },
     {
      "operation": "operation 10",
