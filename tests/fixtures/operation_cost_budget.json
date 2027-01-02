@@ -25,9 +25,9 @@
     {
      "operation": "ReplyRecv, reply and wait",
      "scenario": "reply-recv",
-     "ceiling": 22107,
+     "ceiling": 22184,
      "sel4": "ReplyRecv",
-     "raised": "32-bit object ids (v0.38.28): 22035 -> 22107 (+72). An id held in a 64-bit word (a capability's target, an ASID pool entry, a register) is checked below 2^32 before it names an object, refused and never truncated; traced against 46c2f4672 by function, the rest of the rise is those checks and the capability slot decode's range clamp."
+     "raised": "32-bit object ids (v0.38.28): 22035 -> 22107 (+72). An id held in a 64-bit word (a capability's target, an ASID pool entry, a register) is checked below 2^32 before it names an object, refused and never truncated; traced against 46c2f4672 by function, the rest of the rise is those checks and the capability slot decode's range clamp. Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here the server that replies and waits is bound; not traced by function, and within 13 of the noise allowance: 22107 -> 22184 (+77)."
     },
     {
      "operation": "Send to a waiting receiver",
@@ -38,8 +38,8 @@
     {
      "operation": "Send that blocks",
      "scenario": "send-blocks",
-     "ceiling": 12862,
-     "raised": "32-bit object ids (v0.38.28): 12794 -> 12862 (+68). An id held in a 64-bit word (a capability's target, an ASID pool entry, a register) is checked below 2^32 before it names an object, refused and never truncated; traced against 46c2f4672 by function, the rest of the rise is those checks and the capability slot decode's range clamp."
+     "ceiling": 12935,
+     "raised": "32-bit object ids (v0.38.28): 12794 -> 12862 (+68). An id held in a 64-bit word (a capability's target, an ASID pool entry, a register) is checked below 2^32 before it names an object, refused and never truncated; traced against 46c2f4672 by function, the rest of the rise is those checks and the capability slot decode's range clamp. Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here the blocking sender is bound; not traced by function, and within 9 of the noise allowance: 12862 -> 12935 (+73)."
     },
     {
      "operation": "Signal, nobody waiting",
@@ -56,8 +56,9 @@
     {
      "operation": "Yield",
      "scenario": "yield",
-     "ceiling": 10871,
-     "sel4": "Yield"
+     "ceiling": 11678,
+     "sel4": "Yield",
+     "raised": "Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here the caller is bound, so Yield charges its context (seL4's chargeBudget: the round-robin fold and the move to the back of its priority) instead of the unbound slice expiry, which goes when unbound threads stop running: 10871 -> 11678 (+807)."
     },
     {
      "operation": "Map a page",
@@ -85,8 +86,8 @@
     {
      "operation": "operation 1",
      "scenario": "grant-reply-root-receives",
-     "ceiling": 16243,
-     "raised": "32-bit object ids (v0.38.28): 16151 -> 16243 (+92). An id held in a 64-bit word (a capability's target, an ASID pool entry, a register) is checked below 2^32 before it names an object, refused and never truncated; traced against 46c2f4672 by function, the rest of the rise is those checks and the capability slot decode's range clamp."
+     "ceiling": 16317,
+     "raised": "32-bit object ids (v0.38.28): 16151 -> 16243 (+92). An id held in a 64-bit word (a capability's target, an ASID pool entry, a register) is checked below 2^32 before it names an object, refused and never truncated; traced against 46c2f4672 by function, the rest of the rise is those checks and the capability slot decode's range clamp. Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here the receiving root is bound; not traced by function, and within 10 of the noise allowance: 16243 -> 16317 (+74)."
     },
     {
      "operation": "operation 2",
@@ -137,25 +138,26 @@
     },
     {
      "operation": "operation 15",
-     "scenario": "third-root-waits",
-     "ceiling": 12860
+     "scenario": "head-server-waits",
+     "ceiling": 12579
     },
     {
      "operation": "operation 16",
      "scenario": "chain-server-reply-recv-installs-cap",
-     "ceiling": 40264,
-     "raised": "32-bit object ids (v0.38.28): 40107 -> 40264 (+157). An id held in a 64-bit word (a capability's target, an ASID pool entry, a register) is checked below 2^32 before it names an object, refused and never truncated; traced against 46c2f4672 by function, the rest of the rise is those checks and the capability slot decode's range clamp."
+     "ceiling": 40668,
+     "raised": "32-bit object ids (v0.38.28): 40107 -> 40264 (+157). An id held in a 64-bit word (a capability's target, an ASID pool entry, a register) is checked below 2^32 before it names an object, refused and never truncated; traced against 46c2f4672 by function, the rest of the rise is those checks and the capability slot decode's range clamp. Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here the chain server is bound and takes no loan, so the reply path returns the caller's context rather than a loan to the server; not traced by function: 40264 -> 40668 (+404)."
     },
     {
      "operation": "operation 17",
      "scenario": "held-take-reply-recv-long-carved-configure",
-     "ceiling": 13170,
-     "raised": "32-bit object ids (v0.38.28): 13071 -> 13170 (+99). An id held in a 64-bit word (a capability's target, an ASID pool entry, a register) is checked below 2^32 before it names an object, refused and never truncated; traced against 46c2f4672 by function, the rest of the rise is those checks and the capability slot decode's range clamp."
+     "ceiling": 13574,
+     "raised": "32-bit object ids (v0.38.28): 13071 -> 13170 (+99). An id held in a 64-bit word (a capability's target, an ASID pool entry, a register) is checked below 2^32 before it names an object, refused and never truncated; traced against 46c2f4672 by function, the rest of the rise is those checks and the capability slot decode's range clamp. Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here the thread the configured context is bound to is itself bound from boot; not traced by function: 13170 -> 13574 (+404)."
     },
     {
      "operation": "operation 18",
      "scenario": "held-take-reply-recv-installs-cap-bind-lender",
-     "ceiling": 13234
+     "ceiling": 13669,
+     "raised": "Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here the lender is a bound thread; not traced by function: 13234 -> 13669 (+435)."
     },
     {
      "operation": "operation 19",
@@ -170,7 +172,8 @@
     {
      "operation": "operation 21",
      "scenario": "queued-sender-long-resume-partner",
-     "ceiling": 12451
+     "ceiling": 13410,
+     "raised": "Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here the resumed partner is bound, so Resume checks its context's refill before placing it, as seL4's schedContext_resume does (the cause read from the code, not traced by function): 12451 -> 13410 (+959)."
     },
     {
      "operation": "operation 22",
@@ -189,8 +192,9 @@
     },
     {
      "operation": "operation 25",
-     "scenario": "cross-core-home-root",
-     "ceiling": 10609
+     "scenario": "cross-core-home-server",
+     "ceiling": 11196,
+     "raised": "Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. The root no longer changes its own core (it orchestrates every scenario, bound); the server it moves is bound, so SetAffinity also moves its context's home core (read from the code, not traced by function): 10609 -> 11196 (+587)."
     },
     {
      "operation": "operation 26",
@@ -199,7 +203,7 @@
     },
     {
      "operation": "operation 27",
-     "scenario": "bound-signal-unbind-root",
+     "scenario": "bound-signal-unbind-receiver",
      "ceiling": 10072
     },
     {
@@ -262,7 +266,8 @@
     {
      "operation": "operation 41",
      "scenario": "caps-no-grant-send-yield",
-     "ceiling": 11020
+     "ceiling": 12570,
+     "raised": "Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here the caller is bound, so Yield charges its context (seL4's chargeBudget) instead of the unbound slice expiry, which goes when unbound threads stop running: 11020 -> 12570 (+1550)."
     },
     {
      "operation": "operation 42",
@@ -387,7 +392,7 @@
    ],
    "median": {
     "operation": "median of every round trip",
-    "ceiling": 14228
+    "ceiling": 13788
    }
   }
  }
