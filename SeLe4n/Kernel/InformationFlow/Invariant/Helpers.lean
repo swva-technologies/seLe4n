@@ -290,8 +290,11 @@ theorem releaseUnlinkOn (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId
   · exact refl s st
 
 theorem releaseRemoveOn (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) (s : SeLe4n.SchedContextId) :
-    releaseWriteAt s (st.releaseRemoveOn c s) st :=
-  congr rfl (releaseUnlinkOn st c s)
+    releaseWriteAt s (st.releaseRemoveOn c s) st := by
+  unfold SystemState.releaseRemoveOn
+  split
+  · exact congr rfl (releaseUnlinkOn st c s)
+  · exact refl s st
 
 theorem releaseLinkIn (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) (s : SeLe4n.SchedContextId) (t : UInt64) :
     releaseWriteAt s (st.releaseLinkIn c s t) st := by

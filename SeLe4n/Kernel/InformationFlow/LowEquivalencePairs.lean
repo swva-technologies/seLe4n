@@ -522,8 +522,13 @@ theorem releaseUnlinkOn_pair {a b : SystemState} (c : CoreId)
 
 theorem releaseRemoveOn_pair {a b : SystemState} (c : CoreId)
     (h : releaseSlotAgrees ctx observer s a b) :
-    releaseSlotAgrees ctx observer s (a.releaseRemoveOn c s) (b.releaseRemoveOn c s) :=
-  releaseUnlinkOn_pair c h
+    releaseSlotAgrees ctx observer s (a.releaseRemoveOn c s) (b.releaseRemoveOn c s) := by
+  have hq := (h.reads c).1
+  unfold SystemState.releaseRemoveOn
+  rw [hq]
+  split
+  · exact releaseUnlinkOn_pair c h
+  · exact h
 
 theorem releaseInsertOn_pair {a b : SystemState} (c : CoreId) (t : UInt64)
     (h : releaseSlotAgrees ctx observer s a b) :

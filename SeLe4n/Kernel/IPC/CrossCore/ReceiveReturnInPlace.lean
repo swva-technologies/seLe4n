@@ -64,8 +64,11 @@ theorem releaseUnlinkOn_keepsFinds (st : SystemState) (c : CoreId) (s : SeLe4n.S
   · exact .refl _
 
 theorem releaseRemoveOn_keepsFinds (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) :
-    (st.releaseRemoveOn c s).objectsKeepFinds st :=
-  releaseUnlinkOn_keepsFinds st c s
+    (st.releaseRemoveOn c s).objectsKeepFinds st := by
+  unfold SystemState.releaseRemoveOn
+  split
+  · exact releaseUnlinkOn_keepsFinds st c s
+  · exact .refl _
 
 section ReturnInPlace
 

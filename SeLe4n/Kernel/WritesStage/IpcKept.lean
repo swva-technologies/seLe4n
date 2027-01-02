@@ -461,12 +461,18 @@ set_option maxHeartbeats 1000000 in
 set_option maxHeartbeats 1000000 in
 @[simp] theorem releaseRemoveOn_physicalWrites (st : SystemState) (a1 a2) :
     (SeLe4n.Model.SystemState.releaseRemoveOn st a1 a2).physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Model.SystemState.releaseRemoveOn; ledger_pure
+  unfold SeLe4n.Model.SystemState.releaseRemoveOn SeLe4n.Model.SystemState.releaseRemoveQueued
+  split
+  · exact releaseUnlinkOn_physicalWrites st a1 a2
+  · rfl
 
 set_option maxHeartbeats 1000000 in
 @[simp] theorem releaseRemoveOn_physicalWritesDrained (st : SystemState) (a1 a2) :
     (SeLe4n.Model.SystemState.releaseRemoveOn st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Model.SystemState.releaseRemoveOn; ledger_pure
+  unfold SeLe4n.Model.SystemState.releaseRemoveOn SeLe4n.Model.SystemState.releaseRemoveQueued
+  split
+  · exact releaseUnlinkOn_physicalWritesDrained st a1 a2
+  · rfl
 
 set_option maxHeartbeats 1000000 in
 @[simp] theorem releaseLinkIn_physicalWrites (st : SystemState) (a1 a2 a3) :
