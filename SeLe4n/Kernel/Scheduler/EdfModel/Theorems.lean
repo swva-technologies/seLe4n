@@ -21,7 +21,7 @@ The proof, in four parts:
 3. **The demand lemma** (`demand_le_dbf`): from a time `t₁` after which every
    window with a deadline by `D` opens, a context's ticks with deadline by `D`
    before `D`, with what it still holds for `D`, are at most `dbf`.
-4. **The busy interval** (`guarantee`): a context that holds `a` ticks with
+4. **The busy interval** (`Run.guarantee`): a context that holds `a` ticks with
    deadline `D` and stays ready until `D` receives them, when the domain's
    contexts are admitted to its share of the slots. -/
 
@@ -37,12 +37,6 @@ theorem sumAmounts_append (l₁ l₂ : List Refill) :
   induction l₁ with
   | nil => simp [sumAmounts]
   | cons r rs ih => simp [sumAmounts, ih]; omega
-
-/-- A refill's amount is at most the sum. -/
-theorem amount_le_sumAmounts {r : Refill} : ∀ {l : List Refill}, r ∈ l → r.amount ≤ sumAmounts l
-  | _ :: _, List.Mem.head _ => by simp [sumAmounts]
-  | _ :: _, List.Mem.tail _ h => by
-    have := amount_le_sumAmounts h; simp only [sumAmounts]; omega
 
 /-- `schedule_used` adds the used amount. -/
 theorem sumAmounts_scheduleUsed (full : Bool) (u : Refill) :
@@ -542,15 +536,6 @@ theorem Srv.AtLeast.release {c : Config} {now M : Nat} {s : Srv} (h : s.AtLeast 
     · exact h
   · exact h
 
-/-- The tick keeps the floor. -/
-theorem Srv.AtLeast.afterTick {c : Config} {now M : Nat} {s : Srv} (hc : c.valid) (ran : Bool)
-    (hi : s.Inv c now) (h : s.AtLeast M) : (s.afterTick c now ran).AtLeast M := by
-  unfold Srv.afterTick
-  apply Srv.AtLeast.release
-  split
-  · exact h.charge hc hi
-  · exact h
-
 /-- After a charge at the head's start `φ`, every later position is past `φ`. -/
 theorem Srv.atLeast_charge {c : Config} {now : Nat} {s : Srv} (hc : c.valid) (hi : s.Inv c now)
     (hh : 0 < s.head) : (s.charge c).AtLeast (s.start + 1) := by
@@ -713,14 +698,6 @@ theorem length_le_of_sorted_in : ∀ (l : List Nat) (lo hi : Nat), l.Pairwise (�
       (fun y hy => ⟨hp'.1 y hy, (hin y (List.mem_cons_of_mem _ hy)).2⟩)
     simp only [List.length_cons]; omega
 
-/-- A filter and its complement split a list. -/
-theorem length_filter_add_not {α : Type} (p : α → Bool) : ∀ l : List α,
-    (l.filter p).length + (l.filter (fun x => !p x)).length = l.length
-  | [] => rfl
-  | x :: xs => by
-    have := length_filter_add_not p xs
-    cases h : p x <;> simp [h] <;> omega
-
 /-- Division and remainder of `P * k + x` for `x < P`. -/
 theorem div_mod_of_lt {P x : Nat} (k : Nat) (hx : x < P) :
     (P * k + x) / P = k ∧ (P * k + x) % P = x := by
@@ -743,7 +720,11 @@ theorem length_le_windows (Q P : Nat) (hP : 0 < P) (ℓ lo : Nat) (l : List Nat)
       rw [List.filter_eq_self.mpr]
       intro x hx; have := hin x hx; simp only [decide_eq_true_eq]; omega
     omega
-  · have hsplit := length_filter_add_not (fun x => decide (x < lo + P)) l
+  · have hsplit : (l.filter (fun x => decide (x < lo + P))).length
+        + (l.filter (fun x => !decide (x < lo + P))).length = l.length := by
+      rw [List.length_eq_countP_add_countP (fun x => decide (x < lo + P)) (l := l),
+        List.countP_eq_length_filter, List.countP_eq_length_filter]
+      congr 2
     have h1 : (l.filter (fun x => decide (x < lo + P))).length ≤ Q := by
       have h := hw lo
       have : countIn l lo (lo + P) = (l.filter (fun x => decide (x < lo + P))).length := by
@@ -1425,7 +1406,7 @@ budget in a window closing at `D > t₀`, and whose thread wants to run until
 `D`, uses that window's budget by `D` — at some time in `(t₀, D]` its head is
 used up or no longer closes at `D`.  Blocking and waking of every other thread,
 and EDF's ties, are the adversary's. -/
-theorem guarantee {n : Nat} {cfg : Fin n → Config} {slot : Nat → Nat} (R : Run n cfg slot)
+theorem Run.guarantee {n : Nat} {cfg : Fin n → Config} {slot : Nat → Nat} (R : Run n cfg slot)
     (hc : ∀ j, (cfg j).valid) (h0 : ∀ j, (R.state 0 j).Inv (cfg j) 0)
     (hr0 : ∀ j, (R.state 0 j).Released 0)
     {d s C : Nat} (hC : 0 < C) (hsC : s ≤ C) (hsup : SupplyBound slot d s C)

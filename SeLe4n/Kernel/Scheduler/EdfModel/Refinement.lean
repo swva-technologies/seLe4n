@@ -358,15 +358,6 @@ theorem mergeOverlapping_abs : ∀ (n : Nat) (sc : SchedContext),
         · rw [hr]; simp only [List.map_cons, mergeHead, absRefill]
           simp only [Budget.val] at he' ⊢; simp [he']
 
-/-- A context holds at most `maxReplenishments` pending refills. -/
-theorem replenishments_length_le (sc : SchedContext) :
-    sc.replenishments.length ≤ maxReplenishments := by
-  have := sc.tailUsed_le
-  rw [SchedContext.replenishments_length]
-  unfold refillTailCapacity maxReplenishments at this
-  unfold maxReplenishments
-  split <;> omega
-
 /-- **The unblock is the kernel's.**  The model's unblock at `t` is
 `refillUnblockCheck` of a sporadic context (budget below period; a round-robin
 context is never unblocked), while `t`, the head and the pending amounts fit
@@ -387,7 +378,7 @@ theorem absCtx_refillUnblockCheck (sc : SchedContext) (t : UInt64) (deadline : N
   · have hm := hiff.mp h
     simp only [h, and_self, ↓reduceIte, hm]
     have := mergeOverlapping_abs maxReplenishments { sc with periodStart := t }
-      (by rw [replenishments_startUpdate]; exact replenishments_length_le sc)
+      (by rw [replenishments_startUpdate]; exact sc.replenishments_length_le)
       (by rw [replenishments_startUpdate]; exact hfit)
     rw [replenishments_startUpdate] at this
     refine Srv.ext' ?_ ?_ ?_ rfl rfl
