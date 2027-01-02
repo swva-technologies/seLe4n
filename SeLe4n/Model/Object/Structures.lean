@@ -58,7 +58,7 @@ noncomputable def PagePermissions.readOnly : PagePermissions :=
 
 /-- WS-H11/H-02: W^X — a permission set that is not both writable and executable.
 The kernel's own boot mappings hold it; user mappings need not, as in seL4. -/
-def PagePermissions.wxCompliant (p : PagePermissions) : Bool :=
+noncomputable def PagePermissions.wxCompliant (p : PagePermissions) : Bool :=
   !(p.write && p.execute)
 
 /-- T6-A: readOnly permissions are W^X compliant. -/

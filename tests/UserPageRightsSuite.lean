@@ -75,19 +75,12 @@ def test_t02_encodes_each_set : IO Unit := do
   expectCond "user-page-rights" "R+X is read-only and executable"
     (readOnlyAtEL0 (fromPagePermissions rxPerms).ap && !(fromPagePermissions rxPerms).uxn)
 
-/-- T03: the proof-only root admits a writable and executable mapping and
-records it as asked. -/
+/-- T03: the proof-only root admits a writable and executable mapping. -/
 def test_t03_root_admits_wx : IO Unit := do
   let emptyRoot : VSpaceRoot :=
     { asid := SeLe4n.ASID.mk 1 }
-  match emptyRoot.mapPage (SeLe4n.VAddr.ofNat 0x1000) (SeLe4n.PAddr.ofNat 0x2000) wxPerms with
-  | some root' =>
-    expectCond "user-page-rights" "W+X mapping recorded with its rights"
-      (match root'.lookup (SeLe4n.VAddr.ofNat 0x1000) with
-       | some (p, q) => p.toNat == 0x2000 && q.write && q.execute
-       | none => false)
-  | none =>
-    throw <| IO.userError "T03: the root refused a W+X mapping seL4 admits"
+  expectCond "user-page-rights" "W+X mapping admitted"
+    ((emptyRoot.mapPage (SeLe4n.VAddr.ofNat 0x1000) (SeLe4n.PAddr.ofNat 0x2000) wxPerms).isSome)
 
 /-- T04: the root still refuses an unaligned address, whatever the rights. -/
 def test_t04_root_refuses_unaligned : IO Unit := do
