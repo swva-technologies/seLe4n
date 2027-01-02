@@ -1606,7 +1606,16 @@ def schedulerGuarantees : List Name := [
   ``SeLe4n.Model.SystemState.setConsumed_writesTcbScOnly,
   ``SeLe4n.Model.TCB.eq_withRunAndSpaceLinks_of_eq,
   ``SeLe4n.Model.TCB.withConsumedMsg_false,
-  ``SeLe4n.Model.TCB.withConsumedMsg_true]
+  ``SeLe4n.Model.TCB.withConsumedMsg_true,
+  -- the EDF model over the sporadic refills (`Scheduler/EdfModel`): its
+  -- guarantee, the domain supply it assumes, and its refill steps as the
+  -- kernel's own functions
+  ``SeLe4n.Kernel.EdfModel.Run.guarantee,
+  ``SeLe4n.Kernel.EdfModel.blockSlot_supply,
+  ``SeLe4n.Kernel.EdfModel.absCtx_refillBudgetCheck,
+  ``SeLe4n.Kernel.EdfModel.absCtx_chargeRefills,
+  ``SeLe4n.Kernel.EdfModel.absCtx_releaseReadyHead,
+  ``SeLe4n.Kernel.EdfModel.absCtx_refillUnblockCheck]
 
 /-- Concurrency: lock sets, lock footprints and per-core state. -/
 def concurrencyGuarantees : List Name := [
