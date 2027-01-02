@@ -774,8 +774,8 @@ theorem length_le_windows (Q P : Nat) (hP : 0 < P) (ℓ lo : Nat) (l : List Nat)
     rw [he] at hq
     rw [hq.1, hq.2, Nat.mul_succ]
     omega
-termination_by ℓ
-decreasing_by omega
+  termination_by ℓ
+  decreasing_by omega
 
 /-- The demand bound from a list of charge positions: each in a window
 `[α, α + Q)` that opens at or after `t₁` and closes by `D`, at most `Q` of them
